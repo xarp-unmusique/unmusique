@@ -1,5 +1,3 @@
-- Live YouTube video in the card, with a pop-out player you can move and resize
-- Up to 60 fps when the video is on screen; hide-browser button keeps it playing
-- Works with all major browsers
-- Ctrl + scroll to resize Unmusique
-- Updates now arrive automatically
+- New: after an update, a blue window shows what was added and fixed
+- Update prompt: red glowing symbol, install and restart in one click
+- Your settings carry over through every update

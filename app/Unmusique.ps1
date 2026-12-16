@@ -2782,7 +2782,14 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.2.0'
+$AppVersion = '1.2.1'
+# <notes> (filled in from notes.txt when a version is published)
+$AppNotes = @'
+- New: after an update, a blue window shows what was added and fixed
+- Update prompt: red glowing symbol, install and restart in one click
+- Your settings carry over through every update
+'@
+# </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
 $Upd = [hashtable]::Synchronized(@{ Busy = $false; Ready = $false; Version = ''; Notes = ''; Staged = $null; Error = ''; Prompted = '' })
 function Start-UpdateCheck {
@@ -2901,8 +2908,16 @@ $updXaml = @'
   </Grid>
 </Window>
 '@
-function Show-UpdatePrompt {
-    $uw = [Windows.Markup.XamlReader]::Parse($updXaml)
+function Show-UpdatePrompt([switch]$Done) {
+    $xml = $updXaml
+    if ($Done) {
+        foreach ($pair in @(@('#FF2A3A','#2A8CFF'), @('#FF6B6B','#7CC4FF'), @('#E5112A','#1E6FE8'), @('#8E0A1C','#0B2F8F'),
+                            @('#40FF3B4E','#403B8EFF'), @('#FF8A94','#8AC4FF'), @('#FF3B4E','#3B8EFF'), @('#B10D22','#0D3DB1'))) {
+            $xml = $xml.Replace($pair[0], $pair[1])
+        }
+        $xml = $xml.Replace('Text="Update available"', 'Text="Updated"').Replace('Text="Your settings carry over."', 'Text="Your settings were kept."')
+    }
+    $uw = [Windows.Markup.XamlReader]::Parse($xml)
     $UU = @{}
     foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','Card','CardY','Ver','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
     # the mark's shape, filled red
@@ -2913,13 +2928,22 @@ function Show-UpdatePrompt {
         $ib = New-Object Windows.Media.ImageBrush $mb; $ib.Stretch = 'Uniform'
         $UU.MarkRed.OpacityMask = $ib
     }
-    $UU.Ver.Text = 'v' + $AppVersion + '  >  v' + $Upd.Version
-    $UU.Notes.Text = $(if ($Upd.Notes) { $Upd.Notes } else { 'Fixes and improvements.' })
+    if ($Done) {
+        $UU.Ver.Text = 'Now on v' + $AppVersion
+        $UU.Notes.Text = $(if ($AppNotes.Trim()) { $AppNotes.Trim() } else { 'Fixes and improvements.' })
+        $UU.Later.Visibility = 'Collapsed'; $UU.Install.Content = 'Got it'
+        $UU.Install.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
+    } else {
+        $UU.Ver.Text = 'v' + $AppVersion + '  >  v' + $Upd.Version
+        $UU.Notes.Text = $(if ($Upd.Notes) { $Upd.Notes } else { 'Fixes and improvements.' })
+    }
     $UU.Later.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
-    $UU.Install.Add_Click({ param($src, $e)
-        $src.IsEnabled = $false; $src.Content = 'Installing...'
-        if (-not (Apply-Update)) { $src.Content = 'Already up to date'; }
-    })
+    if (-not $Done) {
+        $UU.Install.Add_Click({ param($src, $e)
+            $src.IsEnabled = $false; $src.Content = 'Installing...'
+            if (-not (Apply-Update)) { $src.Content = 'Already up to date' }
+        })
+    }
     $uw.Add_MouseLeftButtonDown({ param($src, $e) try { $src.DragMove() } catch {} })
     $uw.Add_Closed({ $script:UpdWin = $null })
     $script:UpdWin = $uw
@@ -2936,11 +2960,18 @@ function Show-UpdatePrompt {
     $UU.MarkGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $pulse)
     Anim $UU.Card $OP 1 420 650 'Soft'; Anim $UU.CardY $TY 0 520 650 'Out'
 }
+$LastVerPath = Join-Path $DataDir 'last-version.txt'
+$JustUpdated = $false
+try {
+    if (Test-Path $LastVerPath) { $JustUpdated = ((Get-Content -Path $LastVerPath -Raw).Trim() -ne $AppVersion) }
+    Set-Content -Path $LastVerPath -Value $AppVersion
+} catch {}
 $UpdTicks = 0
 $updTimer = New-Object Windows.Threading.DispatcherTimer
 $updTimer.Interval = [TimeSpan]::FromSeconds(5)
 $updTimer.Add_Tick({
     $script:UpdTicks++
+    if ($UpdTicks -eq 1 -and $JustUpdated) { Show-UpdatePrompt -Done }
     if ($UpdTicks -eq 3 -or ($UpdTicks % 4320) -eq 0) { Start-UpdateCheck }      # ~15 s after start, then every 6 h
     if ($Upd.Ready -and $Upd.Prompted -ne $Upd.Version -and -not $UpdWin) { $Upd.Prompted = $Upd.Version; Show-UpdatePrompt }
 })
