@@ -3060,8 +3060,10 @@ $OrbSX = [Windows.Media.ScaleTransform]::ScaleXProperty
 $OrbSY = [Windows.Media.ScaleTransform]::ScaleYProperty
 
 function Get-LogoSpot {
-    # the centre of the pill's artwork square, in screen units (that's where the logo lands in the intro too)
-    try { return $UI.PillArtBox.TranslatePoint((New-Object Windows.Point(21, 21)), $window) } catch { return (New-Object Windows.Point(56, 52)) }
+    # the centre of the minimize button: the logo appears right where you clicked it, and the widget
+    # comes back with that button under the logo
+    try { $UI.WinGrid.UpdateLayout(); return $UI.MiniBtn.TranslatePoint((New-Object Windows.Point(14, 14)), $window) }
+    catch { return (New-Object Windows.Point((310 * $S.Scale), (56 * $S.Scale))) }
 }
 function Pop-Orb([double]$from, [double]$to, [int]$ms) {
     foreach ($prop in $OrbSX, $OrbSY) {
@@ -3165,13 +3167,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.6'
+$AppVersion = '1.4.7'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- New: minimize Unmusique down to just its logo. Use the new button at the top right of the card (or "Minimize to logo" in the tray menu)
-- The logo floats on top of everything; drag it anywhere, click it to bring the full widget back right where it is
-- It glows softly in your accent colour while music is playing, and hovering it shows what's playing
-- Unmusique remembers if you left it minimized and starts that way next time
+- The minimized logo now appears exactly where you click the minimize button, instead of off to the left
+- Clicking the logo brings the widget back with the minimize button right under it
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

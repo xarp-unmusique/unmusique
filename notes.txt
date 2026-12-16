@@ -1,5 +1,3 @@
-tags: New features
-- New: minimize Unmusique down to just its logo. Use the new button at the top right of the card (or "Minimize to logo" in the tray menu)
-- The logo floats on top of everything; drag it anywhere, click it to bring the full widget back right where it is
-- It glows softly in your accent colour while music is playing, and hovering it shows what's playing
-- Unmusique remembers if you left it minimized and starts that way next time
+tags: Bug fixes
+- The minimized logo now appears exactly where you click the minimize button, instead of off to the left
+- Clicking the logo brings the widget back with the minimize button right under it
