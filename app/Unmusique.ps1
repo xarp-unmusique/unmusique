@@ -2800,6 +2800,13 @@ function Start-UpdateCheck {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $wc = New-Object Net.WebClient
             $wc.Headers['User-Agent'] = 'Unmusique-updater'
+            # pin to the newest commit so GitHub's few-minute cache can't hand back an old version
+            try {
+                $wc.Headers['Accept'] = 'application/vnd.github.sha'
+                $sha = $wc.DownloadString('https://api.github.com/repos/xarp-unmusique/unmusique/commits/main').Trim()
+                if ($sha -match '^[0-9a-f]{40}$') { $base = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/' + $sha }
+            } catch {}
+            $wc.Headers.Remove('Accept')
             $man = $wc.DownloadString($base + '/version.json?t=' + [DateTime]::UtcNow.Ticks) | ConvertFrom-Json
             if ([version][string]$man.version -le [version]$cur) { $updSync.Busy = $false; return }
             $stage = Join-Path $env:TEMP ('unmusique-update-' + [string]$man.version)
