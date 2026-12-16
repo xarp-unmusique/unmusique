@@ -2782,12 +2782,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.2.1'
+$AppVersion = '1.2.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- New: after an update, a blue window shows what was added and fixed
-- Update prompt: red glowing symbol, install and restart in one click
-- Your settings carry over through every update
+- Test update: nothing was added or fixed, this one is just to show the update animation
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

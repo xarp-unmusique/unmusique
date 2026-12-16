@@ -1,3 +1,1 @@
-- New: after an update, a blue window shows what was added and fixed
-- Update prompt: red glowing symbol, install and restart in one click
-- Your settings carry over through every update
+- Test update: nothing was added or fixed, this one is just to show the update animation
