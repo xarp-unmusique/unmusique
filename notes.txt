@@ -1,1 +1,3 @@
-- Only one Unmusique can be open at a time. Opening it again just brings the open one to the front
+tags: Quality of life, Visual polish
+- The update screen now just sums up what an update is about; the full list of changes shows here, after updating
+- Slimmer, rounded scrollbar on the update screens

@@ -3006,14 +3006,15 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.2'
+$AppVersion = '1.4.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Only one Unmusique can be open at a time. Opening it again just brings the open one to the front
+- The update screen now just sums up what an update is about; the full list of changes shows here, after updating
+- Slimmer, rounded scrollbar on the update screens
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
-$Upd = [hashtable]::Synchronized(@{ Busy = $false; Ready = $false; Version = ''; Notes = ''; Staged = $null; Error = ''; Prompted = '' })
+$Upd = [hashtable]::Synchronized(@{ Busy = $false; Ready = $false; Version = ''; Notes = ''; Tags = @(); Staged = $null; Error = ''; Prompted = '' })
 function Start-UpdateCheck {
     if ($Upd.Busy -or $Upd.Ready) { return }
     $Upd.Busy = $true
@@ -3049,6 +3050,7 @@ function Start-UpdateCheck {
             $updSync.Staged = @{ Dir = $stage; Files = $files }
             $updSync.Version = [string]$man.version
             $updSync.Notes = [string]$man.notes
+            $updSync.Tags = @($man.tags | ForEach-Object { [string]$_ })
             $updSync.Ready = $true
         } catch { $updSync.Error = $_.Exception.Message }
         $updSync.Busy = $false
@@ -3097,6 +3099,30 @@ $updXaml = @'
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="5"/><Setter Property="MinWidth" Value="5"/><Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Border CornerRadius="3" Background="#0FFFFFFF">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border x:Name="t" CornerRadius="3" Background="#66FF8A94" MinHeight="22"/>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="#AAFF8A94"/></Trigger>
+                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="t" Property="Background" Value="#DDFF8A94"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
   </Window.Resources>
   <Grid>
     <!-- the red glowing mark -->
@@ -3121,8 +3147,9 @@ $updXaml = @'
       <StackPanel>
         <TextBlock Text="Update available" Foreground="#FFFFFF" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center"/>
         <TextBlock x:Name="Ver" Foreground="#FF8A94" FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
-          <TextBlock x:Name="Notes" Foreground="#C9C6D4" FontFamily="Segoe UI" FontSize="12.5" TextWrapping="Wrap" LineHeight="18"/>
+        <WrapPanel x:Name="Tags" HorizontalAlignment="Center" Margin="0,14,0,2"/>
+        <ScrollViewer x:Name="NotesBox" MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+          <TextBlock x:Name="Notes" Foreground="#C9C6D4" FontFamily="Segoe UI" FontSize="12.5" TextWrapping="Wrap" LineHeight="18" Margin="0,0,12,0"/>
         </ScrollViewer>
         <TextBlock x:Name="Info" Text="Your settings carry over." Foreground="#8E8B99" FontFamily="Segoe UI" FontSize="11.5" HorizontalAlignment="Center" Margin="0,12,0,0"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
@@ -3149,7 +3176,7 @@ function Show-UpdatePrompt([switch]$Done) {
     }
     $uw = [Windows.Markup.XamlReader]::Parse($xml)
     $UU = @{}
-    foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','Card','CardY','Ver','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
+    foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','Card','CardY','Ver','Tags','NotesBox','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
     # the mark's shape, filled red
     $markPng = Join-Path $AppDir 'mark.png'
     if (Test-Path $markPng) {
@@ -3161,11 +3188,26 @@ function Show-UpdatePrompt([switch]$Done) {
     if ($Done) {
         $UU.Ver.Text = 'Now on v' + $AppVersion
         $UU.Notes.Text = $(if ($AppNotes.Trim()) { $AppNotes.Trim() } else { 'Fixes and improvements.' })
-        $UU.Later.Visibility = 'Collapsed'; $UU.Install.Content = 'Got it'
+        $UU.Later.Visibility = 'Collapsed'; $UU.Install.Content = 'Got it'; $UU.Tags.Visibility = 'Collapsed'
         $UU.Install.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
     } else {
         $UU.Ver.Text = 'v' + $AppVersion + '  >  v' + $Upd.Version
-        $UU.Notes.Text = $(if ($Upd.Notes) { $Upd.Notes } else { 'Fixes and improvements.' })
+        # the red prompt only sums the update up ("Bug fixes", "New features"...); the full list shows in the blue window afterwards
+        $tagList = @($Upd.Tags | Where-Object { $_ })
+        if (-not $tagList.Count) { $tagList = @(([string]$Upd.Notes) -split '\s*[,\u00B7]\s*' | Where-Object { $_ -and $_.Length -le 28 }) }
+        if (-not $tagList.Count) { $tagList = @('Fixes and improvements') }
+        foreach ($tagText in $tagList) {
+            $chip = New-Object Windows.Controls.Border
+            $chip.CornerRadius = New-Object Windows.CornerRadius 12; $chip.Padding = New-Object Windows.Thickness 12,5,12,5
+            $chip.Margin = New-Object Windows.Thickness 4; $chip.BorderThickness = New-Object Windows.Thickness 1
+            $chip.Background = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#26FF3B4E'))
+            $chip.BorderBrush = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#66FF3B4E'))
+            $chipText = New-Object Windows.Controls.TextBlock
+            $chipText.Text = [string]$tagText; $chipText.FontFamily = 'Segoe UI'; $chipText.FontSize = 12.5; $chipText.FontWeight = 'SemiBold'
+            $chipText.Foreground = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#FFD0D5'))
+            $chip.Child = $chipText; [void]$UU.Tags.Children.Add($chip)
+        }
+        $UU.NotesBox.Visibility = 'Collapsed'
     }
     $UU.Later.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
     if (-not $Done) {
