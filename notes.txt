@@ -1,2 +1,2 @@
-- Fixed: the video ran a little behind the audio. It now stays matched, smoothly catching up instead of jumping
-- Fixed: captions no longer turn on by themselves in the video player
+- Fixed: the video ran about a second behind the audio. It now plays a second ahead to match
+- New: hold Alt and scroll over the video to fine-tune the sync (0.1 s steps, remembered)

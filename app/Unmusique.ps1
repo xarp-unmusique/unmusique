@@ -472,7 +472,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Follow = $false; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0
+    Profiles = $null; Follow = $false; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; VidLead = 1.0
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -497,6 +497,7 @@ try {
         if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Active = [string]$o.Target; $S.Edit = $S.Active }
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
+        if ($null -ne $o.VidLead) { $S.VidLead = [Math]::Min([double]3, [Math]::Max([double]-1, [double]$o.VidLead)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
             foreach ($pn in 'Spotify', 'Browser', 'Other') {
@@ -550,7 +551,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; VidLead = $S.VidLead } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -2226,10 +2227,11 @@ function Sync-WvPlayer {
     if (-not $Wv.Ctl -or -not $Wv.Ctl.CoreWebView2) { return }
     $pos = [Math]::Max([double]0, [double](Get-Pos)).ToString('0.00', $inv)
     $play = $(if ($M.Playing) { 'true' } else { 'false' })
+    $lead = ([double]$S.VidLead).ToString('0.00', $inv)
     # aim slightly ahead (the browser's reported position is a moment old), nudge speed for small gaps, jump for big ones
     $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=true;" +
           "try{var p=document.getElementById('movie_player');if(p&&p.unloadModule){p.unloadModule('captions');p.unloadModule('cc');}}catch(x){}" +
-          "if(play)t+=0.18;var d=t-v.currentTime;" +
+          "if(play)t+=$lead;var d=t-v.currentTime;" +
           "if(t>0&&Math.abs(d)>1.0){v.currentTime=t+(play?0.12:0);v.playbackRate=1;}" +
           "else if(play&&Math.abs(d)>0.05){v.playbackRate=Math.max(0.8,Math.min(1.25,1+d*0.8));}else{v.playbackRate=1;}" +
           "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return d;})($pos,$play)"
@@ -2334,6 +2336,7 @@ function Open-PopOut {
         $PopUI.Inner.Clip = New-Object Windows.Media.RectangleGeometry ((New-Object Windows.Rect 0, 0, ([Math]::Max([double]0, $src.ActualWidth - 2)), ([Math]::Max([double]0, $src.ActualHeight - 2)))), 13, 13
     })
     $pw.Add_MouseWheel({ param($src, $e)
+        if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Alt) { Nudge-VideoSync $e.Delta; return }
         # scroll to resize
         $nw = [Math]::Max([double]240, [Math]::Min([double]1600, $src.Width * $(if ($e.Delta -gt 0) { 1.08 } else { 0.926 })))
         $src.Width = $nw; $src.Height = [Math]::Round($nw * 9 / 16)
@@ -2364,6 +2367,14 @@ function Toggle-HideBrowser {
 $UI.HideBrowserBtn.Add_Click({ Toggle-HideBrowser })
 $UI.PopOutBtn.Add_Click({ Open-PopOut })
 $UI.VideoBtn.Add_Click({ if ($PopOpen) { Close-PopOut $true } else { Set-VideoMode (-not $VideoOn) } })
+function Nudge-VideoSync([int]$delta) {
+    $S.VidLead = [Math]::Round([Math]::Min([double]3, [Math]::Max([double]-1, $S.VidLead + $(if ($delta -gt 0) { 0.1 } else { -0.1 }))), 2)
+    Queue-Save
+    $txt = 'Video sync: ' + $(if ($S.VidLead -ge 0) { '+' } else { '' }) + $S.VidLead.ToString('0.0', $inv) + ' s'
+    Show-LyricNote $txt
+}
+$UI.VideoLayer.Add_PreviewMouseWheel({ param($src, $e)
+    if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Alt) { Nudge-VideoSync $e.Delta; $e.Handled = $true } })
 $UI.VideoLayer.Add_MouseLeftButtonDown({ param($src, $e) if ($e.ClickCount -ge 2 -and $VideoOk) { [UmMirror]::Focus() } })
 
 $UI.LyricsBtn.Add_Click({
@@ -2970,11 +2981,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.3.2'
+$AppVersion = '1.3.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed: the video ran a little behind the audio. It now stays matched, smoothly catching up instead of jumping
-- Fixed: captions no longer turn on by themselves in the video player
+- Fixed: the video ran about a second behind the audio. It now plays a second ahead to match
+- New: hold Alt and scroll over the video to fine-tune the sync (0.1 s steps, remembered)
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
