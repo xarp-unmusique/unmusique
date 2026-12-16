@@ -1,3 +1,2 @@
-tags: Quality of life, Visual polish
-- The update screen now just sums up what an update is about; the full list of changes shows here, after updating
-- Slimmer, rounded scrollbar on the update screens
+tags: Quality of life
+- EQ presets no longer scroll sideways: they wrap onto extra rows and fill the space under the preamp, so every preset is visible at once

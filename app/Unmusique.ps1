@@ -633,7 +633,7 @@ $xaml = @'
       <Setter Property="Background" Value="#1FFFFFFF"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Margin" Value="0,0,6,7"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -858,9 +858,7 @@ $xaml = @'
                 <TextBlock x:Name="PreText" Text="+0.0 dB" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
                            Width="64" TextAlignment="Right"/>
               </Grid>
-              <ScrollViewer x:Name="ChipScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,14,0,0">
-                <StackPanel x:Name="Chips" Orientation="Horizontal"/>
-              </ScrollViewer>
+              <WrapPanel x:Name="Chips" Orientation="Horizontal" Margin="0,14,0,0"/>
               <Grid x:Name="SaveRow" Margin="0,10,0,0" Visibility="Collapsed">
                 <TextBox x:Name="SaveName" Height="30" Padding="9,5" Background="#1AFFFFFF" Foreground="#E9E9F0" BorderBrush="#33FFFFFF"
                          CaretBrush="#FFFFFF" FontSize="12.5" VerticalContentAlignment="Center"/>
@@ -934,7 +932,7 @@ foreach ($n in 'VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn'
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
                'EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
-               'ChipScroll','Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
+               'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
     $UI[$n] = $window.FindName($n)
@@ -2641,8 +2639,7 @@ $UI.SaveName.Add_KeyDown({ param($src, $e)
     }
     $UI.SaveRow.Visibility = 'Collapsed'
     $e.Handled = $true })
-$UI.ChipScroll.Add_PreviewMouseWheel({ param($src, $e)
-    $UI.ChipScroll.ScrollToHorizontalOffset($UI.ChipScroll.HorizontalOffset - $e.Delta * 0.6); $e.Handled = $true })
+
 
 # preamp = the volume boost (0 to +12 dB)
 function Update-Preamp {
@@ -3006,11 +3003,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.3'
+$AppVersion = '1.4.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The update screen now just sums up what an update is about; the full list of changes shows here, after updating
-- Slimmer, rounded scrollbar on the update screens
+- EQ presets no longer scroll sideways: they wrap onto extra rows and fill the space under the preamp, so every preset is visible at once
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
