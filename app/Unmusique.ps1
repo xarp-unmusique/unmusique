@@ -1574,7 +1574,9 @@ public static class UmViz {
 # Live YouTube video: mirrors the video playing in your browser into the card (background capture, ~15 fps)
 $VideoOk = $false
 try {
-    Add-Type -Language CSharp -ReferencedAssemblies $wpfRefs -TypeDefinition @'
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $mirrorRefs = $wpfRefs + @([System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location)
+    Add-Type -Language CSharp -ReferencedAssemblies $mirrorRefs -TypeDefinition @'
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -1582,8 +1584,52 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Automation;
+using System.Text.RegularExpressions;
 
 public static class UmMirror {
+    // which YouTube video the browser has open (read from its address bar), for Unmusique's own player
+    public static volatile string VideoId = "";
+    public static volatile bool PlayerMode;
+    static AutomationElement urlEl; static IntPtr urlWnd = IntPtr.Zero; static DateTime urlAt = DateTime.MinValue;
+    static readonly Regex IdRx = new Regex(@"(?:[?&]v=|youtu\.be/|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})", RegexOptions.Compiled);
+    static string ReadUrl(IntPtr h) {
+        try {
+            if (urlEl == null || urlWnd != h) {
+                urlEl = null; urlWnd = h;
+                var root = AutomationElement.FromHandle(h);
+                var edit = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
+                var named = new OrCondition(
+                    new PropertyCondition(AutomationElement.NameProperty, "Address and search bar"),
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "urlbar-input"),
+                    new PropertyCondition(AutomationElement.NameProperty, "Search or enter address"),
+                    new PropertyCondition(AutomationElement.NameProperty, "Search or enter web address"));
+                urlEl = root.FindFirst(TreeScope.Descendants, new AndCondition(edit, named));
+                if (urlEl == null) {
+                    // other languages / browsers: any text box that holds a YouTube address
+                    foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, edit)) {
+                        object vp;
+                        if (e.TryGetCurrentPattern(ValuePattern.Pattern, out vp)) {
+                            string v = ((ValuePattern)vp).Current.Value;
+                            if (v != null && v.IndexOf("youtu", StringComparison.OrdinalIgnoreCase) >= 0) { urlEl = e; break; }
+                        }
+                    }
+                }
+            }
+            if (urlEl == null) return null;
+            object p;
+            if (urlEl.TryGetCurrentPattern(ValuePattern.Pattern, out p)) return ((ValuePattern)p).Current.Value;
+        } catch { urlEl = null; }
+        return null;
+    }
+    static void PollVideoId(IntPtr h) {
+        if ((DateTime.Now - urlAt).TotalMilliseconds < 1200) return;
+        urlAt = DateTime.Now;
+        string u = ReadUrl(h);
+        if (u == null) return;
+        var m = IdRx.Match(u);
+        if (m.Success) VideoId = m.Groups[1].Value;
+    }
     public const int OW = 640, OH = 360;
     public static volatile bool Enabled;
     public static volatile bool Fresh;
@@ -1708,7 +1754,9 @@ public static class UmMirror {
                     IntPtr f = FindYouTube(); lastFind = DateTime.Now;
                     if (f != Hwnd) { Hwnd = f; haveRect = false; heat = null; }
                 }
-                if (Hwnd == IntPtr.Zero) { Status = "Play a YouTube video in your browser\n(keep its tab open)"; Thread.Sleep(400); continue; }
+                if (Hwnd == IntPtr.Zero) { VideoId = ""; Status = "Play a YouTube video in your browser\n(keep its tab open)"; Thread.Sleep(400); continue; }
+                PollVideoId(Hwnd);
+                if (PlayerMode) { Status = ""; Thread.Sleep(250); continue; }   // Unmusique is playing the video itself: no capturing needed
                 if (IsIconic(Hwnd)) { Status = "Your browser is minimized\nUse the hide-browser button instead of minimizing"; Thread.Sleep(400); continue; }
                 RECT r; GetWindowRect(Hwnd, out r);
                 int w = r.R - r.L, h = r.B - r.T;
@@ -2045,6 +2093,7 @@ $vidPump = { if ($VideoOk -and ($VideoOn -or $PopOpen) -and [UmMirror]::Fresh) {
 $vidTimer.Add_Tick({
     if (-not $VideoOk) { return }
     [UmMirror]::Enabled = (($VideoOn -and $UI.CardLayer.Opacity -gt 0.05) -or $PopOpen)
+    try { Update-WvPlayer } catch { $Wv.Failed = $true; Write-VideoLog ('player error: ' + $_.Exception.Message) }
     $msg = [UmMirror]::Status
     if ($UI.VideoStatus.Text -ne $msg) { $UI.VideoStatus.Text = $msg }
     $UI.VideoImg.Opacity = $(if ($msg) { 0.25 } else { 1 })
@@ -2070,6 +2119,7 @@ function Set-VideoMode([bool]$on) {
         Anim $UI.Viz $OP 0 240 0 'Soft'
         $UI.PopOutBtn.Visibility = 'Visible'; $UI.HideBrowserBtn.Visibility = 'Visible'
         try { Ensure-ChromeFix } catch {}
+        try { Start-WebView2Fetch } catch {}
         $vidTimer.Start()
         $UI.VideoBtn.Foreground = Brush (Acc)
         if (-not $UI.ArtBox.IsMouseOver) { Set-ArtChrome $false }
@@ -2082,6 +2132,133 @@ function Set-VideoMode([bool]$on) {
         $vidHide = New-Object Windows.Threading.DispatcherTimer; $vidHide.Interval = [TimeSpan]::FromMilliseconds(280)
         $vidHide.Add_Tick({ param($src, $e) $src.Stop(); if (-not $VideoOn) { $UI.VideoLayer.Visibility = 'Collapsed' } }); $vidHide.Start()
     }
+}
+
+# ---- Unmusique's own player: plays the same YouTube video (muted, kept in sync with the browser),
+#      so it stays smooth even when the browser is covered or minimized. Uses Microsoft's WebView2 (Edge engine).
+$WvDir = Join-Path $DataDir 'webview2'
+$Wv = @{ Ready = $false; Failed = $false; Ctl = $null; Id = ''; Fetch = $null; Tick = 0; Started = $false }
+$WvCss = @'
+(function(){
+  var css = "html,body,ytd-app{background:#000!important;overflow:hidden!important}" +
+    "#masthead-container,ytd-masthead,#secondary,#below,#related,ytd-comments,tp-yt-app-drawer,ytd-mini-guide-renderer,ytd-popup-container," +
+    "tp-yt-iron-overlay-backdrop,.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay," +
+    ".ytp-ce-element,.ytp-cards-teaser,.ytp-paid-content-overlay,.ytp-watermark,.iv-branding,.ytp-spinner{display:none!important}" +
+    "video.html5-main-video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;" +
+    "object-fit:contain!important;z-index:2147483646!important;background:#000!important}";
+  function add(){ if (document.getElementById("um-style")) return; var s=document.createElement("style"); s.id="um-style"; s.textContent=css;
+    (document.head||document.documentElement).appendChild(s); }
+  add(); document.addEventListener("DOMContentLoaded", add);
+  setInterval(function(){ add(); var v=document.querySelector("video"); if (v) v.muted = true; }, 800);
+})();
+'@
+function Write-VideoLog([string]$logText) { try { Add-Content -Path (Join-Path $DataDir 'video.log') -Value ((Get-Date).ToString('s') + ' ' + $logText) } catch {} }
+function Start-WebView2Fetch {
+    if ($Wv.Started) { return }
+    $Wv.Started = $true
+    $core = Join-Path $WvDir 'Microsoft.Web.WebView2.Core.dll'
+    if ((Test-Path $core) -and (Test-Path (Join-Path $WvDir 'Microsoft.Web.WebView2.Wpf.dll')) -and (Test-Path (Join-Path $WvDir 'WebView2Loader.dll'))) {
+        $Wv.Fetch = [hashtable]::Synchronized(@{ Done = $true; Ok = $true; Error = '' }); return
+    }
+    $Wv.Fetch = [hashtable]::Synchronized(@{ Done = $false; Ok = $false; Error = '' })
+    $wps = [powershell]::Create()
+    [void]$wps.AddScript({
+        param($dir, $fsync)
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $wc = New-Object Net.WebClient; $wc.Headers['User-Agent'] = 'Unmusique'
+            $idx = $wc.DownloadString('https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json') | ConvertFrom-Json
+            $ver = @($idx.versions | Where-Object { $_ -notmatch '-' })[-1]
+            $tmp = Join-Path $env:TEMP ('unmusique-webview2-' + $ver + '.zip')
+            $wc.DownloadFile('https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/' + $ver + '/microsoft.web.webview2.' + $ver + '.nupkg', $tmp)
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $arch = if ([Environment]::Is64BitProcess) { 'win-x64' } else { 'win-x86' }
+            $zip = [IO.Compression.ZipFile]::OpenRead($tmp)
+            $libs = @($zip.Entries | Where-Object { $_.FullName -match '^lib/net4\d+/Microsoft\.Web\.WebView2\.(Core|Wpf)\.dll$' } | Sort-Object FullName -Descending)
+            foreach ($name in 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll') {
+                $ent = $libs | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+                if ($ent) { [IO.Compression.ZipFileExtensions]::ExtractToFile($ent, (Join-Path $dir $name), $true) }
+            }
+            $ld = $zip.Entries | Where-Object { $_.FullName -eq ('runtimes/' + $arch + '/native/WebView2Loader.dll') } | Select-Object -First 1
+            if ($ld) { [IO.Compression.ZipFileExtensions]::ExtractToFile($ld, (Join-Path $dir 'WebView2Loader.dll'), $true) }
+            $zip.Dispose()
+            $fsync.Ok = $true
+        } catch { $fsync.Error = $_.Exception.Message }
+        $fsync.Done = $true
+    }).AddArgument($WvDir).AddArgument($Wv.Fetch)
+    [void]$wps.BeginInvoke()
+}
+function Load-WebView2 {
+    try {
+        Add-Type -Path (Join-Path $WvDir 'Microsoft.Web.WebView2.Core.dll')
+        Add-Type -Path (Join-Path $WvDir 'Microsoft.Web.WebView2.Wpf.dll')
+        try { [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($WvDir) } catch {}
+        if (-not ('Microsoft.Web.WebView2.Wpf.WebView2CompositionControl' -as [type])) { Write-VideoLog 'WebView2 composition control missing'; return $false }
+        return $true
+    } catch { Write-VideoLog ('WebView2 load failed: ' + $_.Exception.Message); return $false }
+}
+function New-WvPlayer {
+    try {
+        $c = New-Object Microsoft.Web.WebView2.Wpf.WebView2CompositionControl
+        $cprops = New-Object Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
+        $cprops.UserDataFolder = Join-Path $DataDir 'webview2-data'
+        $c.CreationProperties = $cprops
+        $c.IsHitTestVisible = $false
+        $c.Add_CoreWebView2InitializationCompleted({ param($src, $e)
+            if (-not $e.IsSuccess) { $Wv.Failed = $true; Write-VideoLog ('WebView2 start failed: ' + $e.InitializationException); return }
+            $cw = $src.CoreWebView2
+            $cw.IsMuted = $true
+            $cw.Settings.AreDefaultContextMenusEnabled = $false
+            $cw.Settings.IsStatusBarEnabled = $false
+            [void]$cw.AddScriptToExecuteOnDocumentCreatedAsync($WvCss)
+        })
+        $Wv.Ctl = $c
+    } catch { $Wv.Failed = $true; Write-VideoLog ('WebView2 player failed: ' + $_.Exception.Message) }
+}
+function Sync-WvPlayer {
+    if (-not $Wv.Ctl -or -not $Wv.Ctl.CoreWebView2) { return }
+    $pos = [Math]::Max([double]0, [double](Get-Pos)).ToString('0.00', $inv)
+    $play = $(if ($M.Playing) { 'true' } else { 'false' })
+    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=true;if(t>0&&Math.abs(v.currentTime-t)>1.5)v.currentTime=t;" +
+          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return v.currentTime;})($pos,$play)"
+    try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
+}
+# runs from the video timer: use the own player when it's ready and the browser shows a YouTube video
+function Update-WvPlayer {
+    if ($Wv.Failed) { [UmMirror]::PlayerMode = $false; return }
+    if (-not $Wv.Ready) {
+        if ($Wv.Fetch -and $Wv.Fetch.Done) {
+            if ($Wv.Fetch.Ok -and (Load-WebView2)) { $Wv.Ready = $true } else { $Wv.Failed = $true; if ($Wv.Fetch.Error) { Write-VideoLog ('WebView2 download failed: ' + $Wv.Fetch.Error) } }
+        }
+        return
+    }
+    $id = [UmMirror]::VideoId
+    $want = ($VideoOn -or $PopOpen) -and $id
+    if (-not $want) {
+        [UmMirror]::PlayerMode = $false
+        if ($Wv.Ctl -and $Wv.Ctl.Visibility -eq 'Visible') { $Wv.Ctl.Visibility = 'Collapsed'; try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync("var v=document.querySelector('video');if(v)v.pause();") } catch {} }
+        $UI.VideoImg.Visibility = 'Visible'
+        return
+    }
+    if (-not $Wv.Ctl) { New-WvPlayer; if (-not $Wv.Ctl) { return } }
+    # live in the pop-out when it's open, otherwise in the card
+    $host2 = $(if ($PopOpen -and $PopUI.Inner) { $PopUI.Inner } else { $UI.VideoLayer })
+    if ($Wv.Ctl.Parent -ne $host2) {
+        if ($Wv.Ctl.Parent) { $Wv.Ctl.Parent.Children.Remove($Wv.Ctl) }
+        [void]$host2.Children.Insert(0, $Wv.Ctl)
+    }
+    if ($Wv.Id -ne $id) {
+        $Wv.Id = $id
+        $start = [int][Math]::Max([double]0, [double](Get-Pos))
+        $Wv.Ctl.Source = New-Object Uri ('https://www.youtube.com/watch?v=' + $id + '&t=' + $start + 's')
+    }
+    $Wv.Ctl.Visibility = 'Visible'
+    $UI.VideoImg.Visibility = 'Collapsed'
+    if ($PopOpen) { $PopUI.Img.Visibility = 'Collapsed' }
+    [UmMirror]::PlayerMode = $true
+    $Wv.Tick++
+    if ($Wv.Tick % 10 -eq 0) { Sync-WvPlayer }
 }
 
 # ---- pop-out player: its own floating, resizable window
@@ -2782,10 +2959,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.2.4'
+$AppVersion = '1.3.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Another test update: still nothing changed, just one more look at the animation
+- Fixed: YouTube video freezing or stuttering when the browser is covered, in the background or minimized
+- Unmusique now plays the same video itself (muted, kept in sync with your browser), so it stays smooth
+- Works with Edge, Chrome and other browsers; the first time, it downloads a small Microsoft component (WebView2)
+- If the built-in player can't start, it falls back to the old capture method automatically
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
