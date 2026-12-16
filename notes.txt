@@ -1,3 +1,5 @@
-tags: Quality of life
-- Spotify and other music apps now come first: if Spotify is playing, the widget shows it even when a YouTube video or another browser tab is also playing
-- A browser video only takes over when it's the only thing actually playing
+tags: New features
+- New: minimize Unmusique down to just its logo. Use the new button at the top right of the card (or "Minimize to logo" in the tray menu)
+- The logo floats on top of everything; drag it anywhere, click it to bring the full widget back right where it is
+- It glows softly in your accent colour while music is playing, and hovering it shows what's playing
+- Unmusique remembers if you left it minimized and starts that way next time

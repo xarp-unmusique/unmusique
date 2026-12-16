@@ -478,7 +478,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0
+    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -502,6 +502,7 @@ try {
         if ($null -ne $o.Left) { $S.Left = [double]$o.Left; $S.Top = [double]$o.Top }
         if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Active = [string]$o.Target; $S.Edit = $S.Active }
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
+        if ($o.Mini) { $S.Mini = $true }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
@@ -556,7 +557,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -758,10 +759,11 @@ $xaml = @'
                   <Button x:Name="PopOutBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE8A7;" Visibility="Collapsed" ToolTip="Pop the video out into its own player"/>
                 </StackPanel>
                 <StackPanel x:Name="ArtButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0">
-                  <Button x:Name="VideoBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE714;" Margin="0,0,6,0" ToolTip="Live YouTube video from your browser"/>
-                  <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE790;" Margin="0,0,6,0" ToolTip="Accent colour"/>
-                  <Button x:Name="LyricsBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE720;" Margin="0,0,6,0" ToolTip="Lyrics"/>
-                  <Button x:Name="EqBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE9E9;" ToolTip="Equalizer"/>
+                  <Button x:Name="VideoBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE714;" Margin="0,0,5,0" ToolTip="Live YouTube video from your browser"/>
+                  <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE790;" Margin="0,0,5,0" ToolTip="Accent colour"/>
+                  <Button x:Name="LyricsBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE720;" Margin="0,0,5,0" ToolTip="Lyrics"/>
+                  <Button x:Name="EqBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE9E9;" Margin="0,0,5,0" ToolTip="Equalizer"/>
+                  <Button x:Name="MiniBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE921;" ToolTip="Minimize to the logo (click the logo to bring it back)"/>
                 </StackPanel>
               </Grid>
             </Border>
@@ -927,7 +929,7 @@ $xaml = @'
 
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
 $UI = @{}
-foreach ($n in 'VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
+foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
@@ -2861,7 +2863,7 @@ $UI.PreTrack.Add_MouseWheel({ param($src, $e)
 # ------------------------------------------------------------------ timers
 $mediaTimer = New-Object Windows.Threading.DispatcherTimer
 $mediaTimer.Interval = [TimeSpan]::FromMilliseconds(800)
-$mediaTimer.Add_Tick({ if ($window.IsVisible) { Poll-Media } })
+$mediaTimer.Add_Tick({ if ($window.IsVisible -or $MiniOn) { Poll-Media } })
 
 $frameTimer = New-Object Windows.Threading.DispatcherTimer
 $frameTimer.Interval = [TimeSpan]::FromMilliseconds(33)
@@ -2914,7 +2916,7 @@ function Update-TrayItems {
     if ($Tray.Lyrics) { $Tray.Lyrics.Checked = [bool]$S.Lyrics }
     if ($Tray.Startup) { $Tray.Startup.Checked = (Test-Startup) }
 }
-function Show-Widget { $window.Show(); [void]$window.Activate() }
+function Show-Widget { if ($MiniOn) { Restore-FromLogo; return }; $window.Show(); [void]$window.Activate() }
 $oneTimer = New-Object Windows.Threading.DispatcherTimer
 $oneTimer.Interval = [TimeSpan]::FromMilliseconds(350)
 $oneTimer.Add_Tick({ try { if ($OneShow.WaitOne(0)) { Show-Widget; if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' } } } catch {} })
@@ -2933,6 +2935,7 @@ try {
     $miShow = $menu.Items.Add('Show widget')
     $miShow.Font = New-Object System.Drawing.Font('Segoe UI', 9.5, [System.Drawing.FontStyle]::Bold)
     $miHide = $menu.Items.Add('Hide widget')
+    $miMini = $menu.Items.Add('Minimize to logo / restore')
     [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
     $Tray.Boost = $menu.Items.Add('Boost and EQ on')
     $Tray.Lyrics = $menu.Items.Add('Show lyrics')
@@ -2954,7 +2957,8 @@ try {
     $ni.ContextMenuStrip = $menu
 
     $miShow.Add_Click({ Show-Widget })
-    $miHide.Add_Click({ $window.Hide() })
+    $miHide.Add_Click({ if ($MiniOn) { $OrbWin.Hide() } else { $window.Hide() } })
+    $miMini.Add_Click({ if ($MiniOn) { Restore-FromLogo } else { Minimize-ToLogo } })
     $Tray.Boost.Add_Click({ $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save })
     $Tray.Lyrics.Add_Click({ $S.Lyrics = -not $S.Lyrics; Update-LyricsBtn; if (-not $S.Lyrics) { Set-LyricText '' } else { $Ly.Current = -2 }; Update-TrayItems; Queue-Save })
     $Tray.Startup.Add_Click({
@@ -2965,7 +2969,7 @@ try {
         }
         Update-TrayItems })
     $miExit.Add_Click({ $window.Close() })
-    $ni.Add_MouseDoubleClick({ if ($window.IsVisible) { $window.Hide() } else { Show-Widget } })
+    $ni.Add_MouseDoubleClick({ if ($window.IsVisible -or ($MiniOn -and $OrbWin.IsVisible)) { if ($MiniOn) { $OrbWin.Hide() } else { $window.Hide() } } else { Show-Widget } })
     $ni.Visible = $true
     $Tray.Icon = $ni
     Update-TrayItems
@@ -3012,8 +3016,145 @@ $window.Add_PreviewKeyDown({ param($src, $e)
         'Escape' { Collapse; $e.Handled = $true }
     } })
 
+# ------------------------------------------------------------------ minimize to just the logo
+# A small floating Unmusique mark. Drag it anywhere; click it to bring the full widget back.
+# It glows in the accent colour while something is playing.
+$MiniOn = $false
+$orbXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Unmusique" Width="112" Height="112" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" Opacity="0">
+  <Grid x:Name="OrbRoot">
+    <Grid x:Name="Orb" Width="64" Height="64" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
+      <Grid.RenderTransform><ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+      <Ellipse x:Name="OrbGlow" Margin="-6" Opacity="0" IsHitTestVisible="False">
+        <Ellipse.Fill><SolidColorBrush x:Name="OrbGlowBrush" Color="#7AA2FF"/></Ellipse.Fill>
+        <Ellipse.Effect><BlurEffect Radius="16"/></Ellipse.Effect>
+      </Ellipse>
+      <Ellipse StrokeThickness="1">
+        <Ellipse.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0.3,1">
+            <GradientStop Color="#F2161519" Offset="0"/><GradientStop Color="#F70B0B0E" Offset="1"/>
+          </LinearGradientBrush>
+        </Ellipse.Fill>
+        <Ellipse.Stroke>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
+            <GradientStop Color="#55FFFFFF" Offset="0"/><GradientStop Color="#14FFFFFF" Offset="0.5"/><GradientStop Color="#30FFFFFF" Offset="1"/>
+          </LinearGradientBrush>
+        </Ellipse.Stroke>
+        <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.55" Color="#000000"/></Ellipse.Effect>
+      </Ellipse>
+      <Image x:Name="OrbLogo" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+    </Grid>
+  </Grid>
+</Window>
+'@
+$OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
+$OrbUI = @{}
+foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo') { $OrbUI[$n] = $OrbWin.FindName($n) }
+$OrbUI.OrbLogo.Source = $markBmp
+$OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
+$OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
+$OrbSX = [Windows.Media.ScaleTransform]::ScaleXProperty
+$OrbSY = [Windows.Media.ScaleTransform]::ScaleYProperty
+
+function Get-LogoSpot {
+    # the centre of the pill's artwork square, in screen units (that's where the logo lands in the intro too)
+    try { return $UI.PillArtBox.TranslatePoint((New-Object Windows.Point(21, 21)), $window) } catch { return (New-Object Windows.Point(56, 52)) }
+}
+function Pop-Orb([double]$from, [double]$to, [int]$ms) {
+    foreach ($prop in $OrbSX, $OrbSY) {
+        $pa = New-Object Windows.Media.Animation.DoubleAnimation
+        $pa.From = $from; $pa.To = $to; $pa.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds($ms))
+        $be = New-Object Windows.Media.Animation.BackEase; $be.EasingMode = 'EaseOut'; $be.Amplitude = 0.45; $pa.EasingFunction = $be
+        $OrbUI.OrbScale.BeginAnimation($prop, $pa)
+    }
+}
+function Minimize-ToLogo {
+    if ($MiniOn) { return }
+    $script:MiniOn = $true
+    $k = [double]$S.Scale
+    $OrbScaleT.ScaleX = $k; $OrbScaleT.ScaleY = $k
+    $OrbWin.Width = 112 * $k; $OrbWin.Height = 112 * $k
+    $spot = Get-LogoSpot
+    $OrbWin.Left = $window.Left + $spot.X - 56 * $k
+    $OrbWin.Top = $window.Top + $spot.Y - 56 * $k
+    if ($S.Expanded) { Collapse }
+    $hideMain = New-Object Windows.Media.Animation.DoubleAnimation
+    $hideMain.To = 0; $hideMain.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(160))
+    $hideMain.Add_Completed({ if ($MiniOn) { $window.Hide(); $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 1 } })
+    $window.BeginAnimation([Windows.Window]::OpacityProperty, $hideMain)
+    $OrbWin.Show()
+    Anim $OrbWin $OP 1 200
+    Pop-Orb 0.55 1 420
+    Update-Orb
+    Queue-Save
+}
+function Restore-FromLogo {
+    if (-not $MiniOn) { return }
+    $script:MiniOn = $false
+    $k = [double]$S.Scale
+    $spot = Get-LogoSpot
+    $wa = [Windows.SystemParameters]::WorkArea
+    $nl = $OrbWin.Left + 56 * $k - $spot.X; $nt = $OrbWin.Top + 56 * $k - $spot.Y
+    $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
+    $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - 120 * $k))
+    $window.Left = $nl; $window.Top = $nt
+    $OrbWin.BeginAnimation($OP, $null); $OrbWin.Opacity = 0; $OrbWin.Hide()
+    $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 0
+    $window.Show(); [void]$window.Activate()
+    Anim $window $OP 1 220
+    Queue-Save
+}
+$OrbWasPlaying = $null
+function Update-Orb {
+    if (-not $MiniOn) { return }
+    try { $OrbUI.OrbGlowBrush.Color = Col (Acc) } catch {}
+    $tip = $(if ($M.Title) { $M.Title + $(if ($M.Artist) { ' - ' + $M.Artist } else { '' }) } else { 'Unmusique' })
+    if ([string]$OrbUI.Orb.ToolTip -ne $tip) { $OrbUI.Orb.ToolTip = $tip }
+    if ($OrbWasPlaying -ne [bool]$M.Playing) {
+        $script:OrbWasPlaying = [bool]$M.Playing
+        if ($M.Playing) {
+            $ga = New-Object Windows.Media.Animation.DoubleAnimation
+            $ga.From = 0.18; $ga.To = 0.55; $ga.AutoReverse = $true
+            $ga.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+            $ga.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1400)); $ga.EasingFunction = New-Ease 'Soft'
+            $OrbUI.OrbGlow.BeginAnimation($OP, $ga)
+        } else { Anim $OrbUI.OrbGlow $OP 0 400 }
+    }
+}
+$orbPulse = New-Object Windows.Threading.DispatcherTimer
+$orbPulse.Interval = [TimeSpan]::FromMilliseconds(500)
+$orbPulse.Add_Tick({ try { Update-Orb } catch {} })
+$orbPulse.Start()
+
+# drag to move; a click without moving brings the widget back
+$OrbUI.Orb.Add_MouseEnter({ Pop-Orb $OrbUI.OrbScale.ScaleX 1.08 220 })
+$OrbUI.Orb.Add_MouseLeave({ Pop-Orb $OrbUI.OrbScale.ScaleX 1 220 })
+$OrbUI.Orb.Add_MouseLeftButtonDown({ param($src, $e)
+    $startL = $OrbWin.Left; $startT = $OrbWin.Top
+    try { $OrbWin.DragMove() } catch {}
+    if ([Math]::Abs($OrbWin.Left - $startL) + [Math]::Abs($OrbWin.Top - $startT) -lt 4) { Restore-FromLogo }
+    else {
+        # remember the spot: the widget comes back (and starts next time) right where the logo is
+        $k = [double]$S.Scale; $spot = Get-LogoSpot
+        $window.Left = $OrbWin.Left + 56 * $k - $spot.X; $window.Top = $OrbWin.Top + 56 * $k - $spot.Y
+        Queue-Save
+    }
+    $e.Handled = $true })
+$OrbWin.Add_PreviewMouseWheel({ param($src, $e)
+    if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
+        Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 }))
+        $OrbScaleT.ScaleX = $S.Scale; $OrbScaleT.ScaleY = $S.Scale
+        $ow = 112 * $S.Scale; $cx = $OrbWin.Left + $OrbWin.Width / 2; $cy = $OrbWin.Top + $OrbWin.Height / 2
+        $OrbWin.Width = $ow; $OrbWin.Height = $ow; $OrbWin.Left = $cx - $ow / 2; $OrbWin.Top = $cy - $ow / 2
+        $e.Handled = $true } })
+$UI.MiniBtn.Add_Click({ Minimize-ToLogo })
+
 $window.Add_Closed({
     Release-SingleInstance
+    try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
     try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
     try { Set-BrowserMuted $false } catch {}
     try { $saveTimer.Stop(); Save-All } catch {}
@@ -3024,11 +3165,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.5'
+$AppVersion = '1.4.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Spotify and other music apps now come first: if Spotify is playing, the widget shows it even when a YouTube video or another browser tab is also playing
-- A browser video only takes over when it's the only thing actually playing
+- New: minimize Unmusique down to just its logo. Use the new button at the top right of the card (or "Minimize to logo" in the tray menu)
+- The logo floats on top of everything; drag it anywhere, click it to bring the full widget back right where it is
+- It glows softly in your accent colour while music is playing, and hovering it shows what's playing
+- Unmusique remembers if you left it minimized and starts that way next time
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -3270,7 +3413,8 @@ $updTimer.Start()
 # ------------------------------------------------------------------ opening animation
 $introTimer = New-Object Windows.Threading.DispatcherTimer
 $introTimer.Interval = [TimeSpan]::FromMilliseconds(2150)
-$introTimer.Add_Tick({ $introTimer.Stop(); $UI.Splash.Visibility = 'Collapsed'; $mediaTimer.Start(); $volTimer.Start(); Update-FloatLyric -Force })
+$introTimer.Add_Tick({ $introTimer.Stop(); $UI.Splash.Visibility = 'Collapsed'; $mediaTimer.Start(); $volTimer.Start(); Update-FloatLyric -Force
+    if ($S.Mini) { Minimize-ToLogo } })
 
 function Start-Intro {
     $UI.WinGrid.UpdateLayout()
