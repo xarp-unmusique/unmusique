@@ -453,6 +453,31 @@ public static class UmAudio {
     }
 
     public static bool HasApp(string proc) { try { return FindApp(proc) != null; } catch { return false; } }
+
+    static int ForAll(string proc, Action<IUmSimpleVolume> act) {
+        int hits = 0;
+        try {
+            IUmSessionManager2 mgr = Activate("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F") as IUmSessionManager2;
+            if (mgr == null) return 0;
+            IUmSessionEnumerator en;
+            if (mgr.GetSessionEnumerator(out en) != 0 || en == null) return 0;
+            int n; en.GetCount(out n);
+            for (int i = 0; i < n; i++) {
+                object s; en.GetSession(i, out s);
+                IUmSessionControl2 c = s as IUmSessionControl2;
+                if (c == null) continue;
+                uint pid; c.GetProcessId(out pid);
+                try {
+                    if (string.Equals(Process.GetProcessById((int)pid).ProcessName, proc, StringComparison.OrdinalIgnoreCase)) {
+                        IUmSimpleVolume v = s as IUmSimpleVolume; if (v != null) { act(v); hits++; }
+                    }
+                } catch { }
+            }
+        } catch { }
+        return hits;
+    }
+    public static int SetAppMute(string proc, bool mute) { Guid g = Guid.Empty; return ForAll(proc, v => v.SetMute(mute, ref g)); }
+    public static int SetAppVolumeAll(string proc, float level) { Guid g = Guid.Empty; return ForAll(proc, v => v.SetMasterVolume(level, ref g)); }
 }
 '@
     $AudioOk = $true
@@ -1636,6 +1661,7 @@ public static class UmMirror {
     public static volatile bool Fresh;
     public static volatile string Status = "";
     public static IntPtr Hwnd = IntPtr.Zero;
+    public static volatile string BrowserProc = "";
     static readonly object gate = new object();
     static byte[] outBuf = new byte[OW * OH * 4];
     static byte[] work = new byte[OW * OH * 4];
@@ -1736,7 +1762,7 @@ public static class UmMirror {
             uint pid; GetWindowThreadProcessId(h, out pid);
             try {
                 string pn = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();
-                foreach (var b in Browsers) if (pn == b) { found = h; return false; }
+                foreach (var b in Browsers) if (pn == b) { found = h; BrowserProc = pn; return false; }
             } catch { }
             return true;
         }, IntPtr.Zero);
@@ -2127,7 +2153,7 @@ function Set-VideoMode([bool]$on) {
     } else {
         Anim $UI.VideoLayer $OP 0 260 0 'Soft'; Anim $UI.Viz $OP 1 320 0 'Soft'
         $UI.PopOutBtn.Visibility = 'Collapsed'; $UI.HideBrowserBtn.Visibility = 'Collapsed'
-        if (-not $PopOpen) { $vidTimer.Stop(); if ($VideoOk) { [UmMirror]::Enabled = $false } }
+        if (-not $PopOpen) { $vidTimer.Stop(); if ($VideoOk) { [UmMirror]::Enabled = $false; [UmMirror]::PlayerMode = $false }; Set-BrowserMuted $false; if ($Wv.Ctl) { $Wv.Ctl.Visibility = 'Collapsed'; try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync("var v=document.querySelector('video');if(v)v.pause();") } catch {} } }
         $UI.VideoBtn.ClearValue([Windows.Controls.Control]::ForegroundProperty)
         Set-ArtChrome $true
         $vidHide = New-Object Windows.Threading.DispatcherTimer; $vidHide.Interval = [TimeSpan]::FromMilliseconds(280)
@@ -2138,7 +2164,7 @@ function Set-VideoMode([bool]$on) {
 # ---- Unmusique's own player: plays the same YouTube video (muted, kept in sync with the browser),
 #      so it stays smooth even when the browser is covered or minimized. Uses Microsoft's WebView2 (Edge engine).
 $WvDir = Join-Path $DataDir 'webview2'
-$Wv = @{ Ready = $false; Failed = $false; Ctl = $null; Id = ''; Fetch = $null; Tick = 0; Started = $false }
+$Wv = @{ Ready = $false; Failed = $false; Ctl = $null; Id = ''; Fetch = $null; Tick = 0; Started = $false; MutedProc = ''; LastVol = -1 }
 $WvCss = @'
 (function(){
   if (window.__umVideoOnly) { var st=document.getElementById("um-style"); if (st) return; }
@@ -2153,7 +2179,7 @@ $WvCss = @'
   function add(){ if (document.getElementById("um-style")) return; var s=document.createElement("style"); s.id="um-style"; s.textContent=css;
     (document.head||document.documentElement).appendChild(s); }
   add(); document.addEventListener("DOMContentLoaded", add);
-  if (!window.__umTimer) window.__umTimer = setInterval(function(){ add(); var v=document.querySelector("video"); if (v) v.muted = true; }, 800);
+  if (!window.__umTimer) window.__umTimer = setInterval(add, 800);
 })();
 '@
 function Write-VideoLog([string]$logText) { try { Add-Content -Path (Join-Path $DataDir 'video.log') -Value ((Get-Date).ToString('s') + ' ' + $logText) } catch {} }
@@ -2212,7 +2238,7 @@ function New-WvPlayer {
         $c.Add_CoreWebView2InitializationCompleted({ param($src, $e)
             if (-not $e.IsSuccess) { $Wv.Failed = $true; Write-VideoLog ('WebView2 start failed: ' + $e.InitializationException); return }
             $cw = $src.CoreWebView2
-            $cw.IsMuted = $true
+            $cw.IsMuted = $false
             $cw.Settings.AreDefaultContextMenusEnabled = $false
             $cw.Settings.IsStatusBarEnabled = $false
             [void]$cw.AddScriptToExecuteOnDocumentCreatedAsync($WvCss)
@@ -2227,19 +2253,38 @@ function Sync-WvPlayer {
     if (-not $Wv.Ctl -or -not $Wv.Ctl.CoreWebView2) { return }
     $pos = [Math]::Max([double]0, [double](Get-Pos)).ToString('0.00', $inv)
     $play = $(if ($M.Playing) { 'true' } else { 'false' })
-    $lead = ([double]$S.VidLead).ToString('0.00', $inv)
-    # aim slightly ahead (the browser's reported position is a moment old), nudge speed for small gaps, jump for big ones
-    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=true;" +
+    # picture and sound come from this one player, so they're always in sync; it just follows the browser
+    # (play/pause, seeks, next video). Small differences don't matter because the browser is muted.
+    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=false;if(v.playbackRate!==1)v.playbackRate=1;" +
           "try{var p=document.getElementById('movie_player');if(p&&p.unloadModule){p.unloadModule('captions');p.unloadModule('cc');}}catch(x){}" +
-          "if(play)t+=$lead;var d=t-v.currentTime;" +
-          "if(t>0&&Math.abs(d)>1.0){v.currentTime=t+(play?0.12:0);v.playbackRate=1;}" +
-          "else if(play&&Math.abs(d)>0.05){v.playbackRate=Math.max(0.8,Math.min(1.25,1+d*0.8));}else{v.playbackRate=1;}" +
-          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return d;})($pos,$play)"
+          "if(t>0&&Math.abs(t-v.currentTime)>2.5)v.currentTime=t;" +
+          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return 1;})($pos,$play)"
     try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($WvCss); [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
+    # the browser's volume (and Unmusique's volume slider) carries over to this player
+    if ($Wv.MutedProc) {
+        $bv = [UmAudio]::GetVolume($Wv.MutedProc)
+        if ($bv -ge 0 -and [Math]::Abs($bv - $Wv.LastVol) -gt 0.01) { $Wv.LastVol = $bv; [void][UmAudio]::SetAppVolumeAll('msedgewebview2', $bv) }
+    }
 }
+# mute the browser while Unmusique's player is the one you hear; give its sound back afterwards
+$MutedFile = Join-Path $DataDir 'muted-browser.txt'
+function Set-BrowserMuted([bool]$on) {
+    if ($on) {
+        $bp = [UmMirror]::BrowserProc
+        if (-not $bp -or $Wv.MutedProc -eq $bp) { return }
+        if ($Wv.MutedProc) { [void][UmAudio]::SetAppMute($Wv.MutedProc, $false) }
+        if ([UmAudio]::SetAppMute($bp, $true) -gt 0) { $Wv.MutedProc = $bp; $Wv.LastVol = -1; try { Set-Content -Path $MutedFile -Value $bp } catch {} }
+    } elseif ($Wv.MutedProc) {
+        [void][UmAudio]::SetAppMute($Wv.MutedProc, $false); $Wv.MutedProc = ''
+        try { Remove-Item -Path $MutedFile -ErrorAction SilentlyContinue } catch {}
+    }
+}
+# if Unmusique was closed unexpectedly while a browser was muted, unmute it now
+try { if (Test-Path $MutedFile) { $mp = (Get-Content -Path $MutedFile -Raw).Trim(); if ($mp) { [void][UmAudio]::SetAppMute($mp, $false) }; Remove-Item $MutedFile -ErrorAction SilentlyContinue } } catch {}
+
 # runs from the video timer: use the own player when it's ready and the browser shows a YouTube video
 function Update-WvPlayer {
-    if ($Wv.Failed) { [UmMirror]::PlayerMode = $false; return }
+    if ($Wv.Failed) { [UmMirror]::PlayerMode = $false; Set-BrowserMuted $false; return }
     if (-not $Wv.Ready) {
         if ($Wv.Fetch -and $Wv.Fetch.Done) {
             if ($Wv.Fetch.Ok -and (Load-WebView2)) { $Wv.Ready = $true } else { $Wv.Failed = $true; if ($Wv.Fetch.Error) { Write-VideoLog ('WebView2 download failed: ' + $Wv.Fetch.Error) } }
@@ -2250,6 +2295,7 @@ function Update-WvPlayer {
     $want = ($VideoOn -or $PopOpen) -and $id
     if (-not $want) {
         [UmMirror]::PlayerMode = $false
+        Set-BrowserMuted $false
         if ($Wv.Ctl -and $Wv.Ctl.Visibility -eq 'Visible') { $Wv.Ctl.Visibility = 'Collapsed'; try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync("var v=document.querySelector('video');if(v)v.pause();") } catch {} }
         $UI.VideoImg.Visibility = 'Visible'
         return
@@ -2270,6 +2316,7 @@ function Update-WvPlayer {
     $UI.VideoImg.Visibility = 'Collapsed'
     if ($PopOpen) { $PopUI.Img.Visibility = 'Collapsed' }
     [UmMirror]::PlayerMode = $true
+    Set-BrowserMuted $true
     $Wv.Tick++
     if ($Wv.Tick % 5 -eq 0) { Sync-WvPlayer }      # twice a second
 }
@@ -2321,7 +2368,7 @@ function Close-PopOut([bool]$backIn) {
     try { $PopWin.Close() } catch {}
     $script:PopWin = $null
     if ($backIn) { Set-VideoMode $true }
-    elseif (-not $VideoOn) { $vidTimer.Stop(); if ($VideoOk) { [UmMirror]::Enabled = $false } }
+    elseif (-not $VideoOn) { $vidTimer.Stop(); if ($VideoOk) { [UmMirror]::Enabled = $false; [UmMirror]::PlayerMode = $false }; Set-BrowserMuted $false; if ($Wv.Ctl) { $Wv.Ctl.Visibility = 'Collapsed'; try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync("var v=document.querySelector('video');if(v)v.pause();") } catch {} } }
 }
 function Open-PopOut {
     if ($PopWin) { $PopWin.Activate(); return }
@@ -2336,7 +2383,6 @@ function Open-PopOut {
         $PopUI.Inner.Clip = New-Object Windows.Media.RectangleGeometry ((New-Object Windows.Rect 0, 0, ([Math]::Max([double]0, $src.ActualWidth - 2)), ([Math]::Max([double]0, $src.ActualHeight - 2)))), 13, 13
     })
     $pw.Add_MouseWheel({ param($src, $e)
-        if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Alt) { Nudge-VideoSync $e.Delta; return }
         # scroll to resize
         $nw = [Math]::Max([double]240, [Math]::Min([double]1600, $src.Width * $(if ($e.Delta -gt 0) { 1.08 } else { 0.926 })))
         $src.Width = $nw; $src.Height = [Math]::Round($nw * 9 / 16)
@@ -2367,15 +2413,6 @@ function Toggle-HideBrowser {
 $UI.HideBrowserBtn.Add_Click({ Toggle-HideBrowser })
 $UI.PopOutBtn.Add_Click({ Open-PopOut })
 $UI.VideoBtn.Add_Click({ if ($PopOpen) { Close-PopOut $true } else { Set-VideoMode (-not $VideoOn) } })
-function Nudge-VideoSync([int]$delta) {
-    $S.VidLead = [Math]::Round([Math]::Min([double]3, [Math]::Max([double]-1, $S.VidLead + $(if ($delta -gt 0) { 0.1 } else { -0.1 }))), 2)
-    $S.VidLeadSet = $true
-    Queue-Save
-    $txt = 'Video sync: ' + $(if ($S.VidLead -ge 0) { '+' } else { '' }) + $S.VidLead.ToString('0.0', $inv) + ' s'
-    Show-LyricNote $txt
-}
-$UI.VideoLayer.Add_PreviewMouseWheel({ param($src, $e)
-    if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Alt) { Nudge-VideoSync $e.Delta; $e.Handled = $true } })
 $UI.VideoLayer.Add_MouseLeftButtonDown({ param($src, $e) if ($e.ClickCount -ge 2 -and $VideoOk) { [UmMirror]::Focus() } })
 
 $UI.LyricsBtn.Add_Click({
@@ -2974,6 +3011,7 @@ $window.Add_PreviewKeyDown({ param($src, $e)
 
 $window.Add_Closed({
     try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
+    try { Set-BrowserMuted $false } catch {}
     try { $saveTimer.Stop(); Save-All } catch {}
     if ($Tray.Icon) { $Tray.Icon.Visible = $false; $Tray.Icon.Dispose() }
     [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown()
@@ -2982,11 +3020,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.3.4'
+$AppVersion = '1.4.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed: the video ran too far ahead of the audio. Default sync is now 0.4 s
-- Fine-tune any time: hold Alt and scroll over the video (0.1 s steps)
+- Reworked the YouTube player: picture and sound now come from Unmusique's player together, so they're always perfectly in sync. Nothing to adjust
+- Your browser is muted only while the video player is showing, and its sound comes right back when you close it
+- Play, pause, skip and seeking still control your browser, and the player follows along
+- The volume slider still works for the video
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

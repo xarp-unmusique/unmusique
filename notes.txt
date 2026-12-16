@@ -1,2 +1,4 @@
-- Fixed: the video ran too far ahead of the audio. Default sync is now 0.4 s
-- Fine-tune any time: hold Alt and scroll over the video (0.1 s steps)
+- Reworked the YouTube player: picture and sound now come from Unmusique's player together, so they're always perfectly in sync. Nothing to adjust
+- Your browser is muted only while the video player is showing, and its sound comes right back when you close it
+- Play, pause, skip and seeking still control your browser, and the player follows along
+- The volume slider still works for the video
