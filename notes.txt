@@ -1,2 +1,2 @@
-- Fixed: the video ran about a second behind the audio. It now plays a second ahead to match
-- New: hold Alt and scroll over the video to fine-tune the sync (0.1 s steps, remembered)
+- Fixed: the video ran too far ahead of the audio. Default sync is now 0.4 s
+- Fine-tune any time: hold Alt and scroll over the video (0.1 s steps)

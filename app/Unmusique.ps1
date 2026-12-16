@@ -472,7 +472,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Follow = $false; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; VidLead = 1.0
+    Profiles = $null; Follow = $false; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; VidLead = 0.4; VidLeadSet = $false
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -497,7 +497,7 @@ try {
         if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Active = [string]$o.Target; $S.Edit = $S.Active }
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
-        if ($null -ne $o.VidLead) { $S.VidLead = [Math]::Min([double]3, [Math]::Max([double]-1, [double]$o.VidLead)) }
+        if ($o.VidLeadSet -and $null -ne $o.VidLead) { $S.VidLead = [Math]::Min([double]3, [Math]::Max([double]-1, [double]$o.VidLead)); $S.VidLeadSet = $true }
         if ($o.Profiles) {
             $S.Profiles = @{}
             foreach ($pn in 'Spotify', 'Browser', 'Other') {
@@ -551,7 +551,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; VidLead = $S.VidLead } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; VidLead = $S.VidLead; VidLeadSet = $S.VidLeadSet } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -2369,6 +2369,7 @@ $UI.PopOutBtn.Add_Click({ Open-PopOut })
 $UI.VideoBtn.Add_Click({ if ($PopOpen) { Close-PopOut $true } else { Set-VideoMode (-not $VideoOn) } })
 function Nudge-VideoSync([int]$delta) {
     $S.VidLead = [Math]::Round([Math]::Min([double]3, [Math]::Max([double]-1, $S.VidLead + $(if ($delta -gt 0) { 0.1 } else { -0.1 }))), 2)
+    $S.VidLeadSet = $true
     Queue-Save
     $txt = 'Video sync: ' + $(if ($S.VidLead -ge 0) { '+' } else { '' }) + $S.VidLead.ToString('0.0', $inv) + ' s'
     Show-LyricNote $txt
@@ -2981,11 +2982,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.3.3'
+$AppVersion = '1.3.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed: the video ran about a second behind the audio. It now plays a second ahead to match
-- New: hold Alt and scroll over the video to fine-tune the sync (0.1 s steps, remembered)
+- Fixed: the video ran too far ahead of the audio. Default sync is now 0.4 s
+- Fine-tune any time: hold Alt and scroll over the video (0.1 s steps)
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
