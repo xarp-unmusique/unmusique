@@ -2782,10 +2782,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.2.3'
+$AppVersion = '1.2.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Test update: nothing changed, just showing off the update animation again
+- Another test update: still nothing changed, just one more look at the animation
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
