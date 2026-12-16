@@ -1,0 +1,2997 @@
+﻿#  Unmusique - a floating music widget with lyrics, a volume booster and a 10-band EQ for Windows
+#  It drives Equalizer APO, which processes audio inside the Windows audio engine itself.
+#  Gain and EQ there are plain IIR filters with no lookahead or extra buffer, so nothing
+#  in this app adds audio delay.
+
+param([switch]$Setup)
+
+# If anything goes wrong, show the error on screen and save it, instead of failing silently.
+trap {
+    $msg = ($_ | Out-String) + "`r`nAt: " + $_.InvocationInfo.PositionMessage
+    $log = Join-Path $env:APPDATA 'Unmusique\error.log'
+    try { New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null; Set-Content -Path $log -Value $msg } catch {}
+    try {
+        Add-Type -AssemblyName PresentationFramework
+        [System.Windows.MessageBox]::Show("Unmusique couldn't start. Send this to Claude:`n`n$msg`n(Also saved to $log)", 'Unmusique') | Out-Null
+    } catch { Write-Host $msg }
+    exit 1
+}
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+
+$AppDir    = Split-Path -Parent $PSCommandPath
+$BoostFile = 'unmusique.txt'
+$DataDir   = Join-Path $env:APPDATA 'Unmusique'
+$StatePath = Join-Path $DataDir 'state.json'
+$PresetPath = Join-Path $DataDir 'presets.json'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+
+$VOL_MIN = 100; $VOL_MAX = 400
+$EQ_MAX = 12
+$Freqs  = [double[]](32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+$FreqLabels = '32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'
+$BandQ = 1.41
+$BassFc = 105; $BassGain = 6
+
+# ------------------------------------------------------------------ run as Unmusique.exe
+# Windows shows a program's own icon on the taskbar. Running inside powershell.exe means PowerShell's icon,
+# so on first launch Unmusique builds a tiny Unmusique.exe (with its logo) using the C# compiler that ships
+# with Windows, points its shortcuts at it, and from then on runs inside that.
+$ExePath = Join-Path $AppDir 'Unmusique.exe'
+$InExe = ([Diagnostics.Process]::GetCurrentProcess().ProcessName -eq 'Unmusique')
+$UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Unmusique'
+$RunKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+
+function Build-Launcher {
+    $src = @'
+using System;
+using System.IO;
+using System.Threading;
+using System.Runtime.InteropServices;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+
+static class UnmusiqueHost {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr h, string text, string caption, uint type);
+
+    [STAThread]
+    static int Main() {
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        string script = Path.Combine(dir, "Unmusique.ps1");
+        try {
+            InitialSessionState iss = InitialSessionState.CreateDefault();
+            iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+            using (Runspace rs = RunspaceFactory.CreateRunspace(iss)) {
+                rs.ApartmentState = ApartmentState.STA;
+                rs.ThreadOptions = PSThreadOptions.UseCurrentThread;
+                rs.Open();
+                using (PowerShell ps = PowerShell.Create()) {
+                    ps.Runspace = rs;
+                    ps.AddCommand(script);
+                    ps.Invoke();
+                }
+            }
+            return 0;
+        } catch (Exception ex) {
+            try {
+                string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Unmusique");
+                Directory.CreateDirectory(log);
+                File.WriteAllText(Path.Combine(log, "error.log"), ex.ToString());
+            } catch { }
+            MessageBoxW(IntPtr.Zero, "Unmusique couldn't start. Send this to Claude:\n\n" + ex.Message, "Unmusique", 0x10);
+            return 1;
+        }
+    }
+}
+'@
+    $cp = New-Object System.CodeDom.Compiler.CompilerParameters
+    $cp.GenerateExecutable = $true
+    $cp.GenerateInMemory = $false
+    $cp.OutputAssembly = $ExePath
+    $ico = Join-Path $AppDir 'Unmusique.ico'
+    $cp.CompilerOptions = '/target:winexe /optimize+ /win32icon:"' + $ico + '"'
+    [void]$cp.ReferencedAssemblies.Add('System.dll')
+    [void]$cp.ReferencedAssemblies.Add('System.Core.dll')
+    [void]$cp.ReferencedAssemblies.Add([System.Management.Automation.PSObject].Assembly.Location)
+    Add-Type -TypeDefinition $src -Language CSharp -CompilerParameters $cp
+}
+
+function Update-Shortcuts {
+    $sh = New-Object -ComObject WScript.Shell
+    $links = @((Join-Path ([Environment]::GetFolderPath('Programs')) 'Unmusique.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Unmusique.lnk'))
+    try { $extra = (Get-ItemProperty -Path $UninstallKey -ErrorAction Stop).AppShortcut; if ($extra) { $links += [string]$extra } } catch {}
+    foreach ($lnkPath in $links) {
+        if (-not (Test-Path $lnkPath)) { continue }
+        $l = $sh.CreateShortcut($lnkPath)
+        if ($l.TargetPath -ne $ExePath) {
+            $l.TargetPath = $ExePath; $l.Arguments = ''; $l.WorkingDirectory = $AppDir; $l.IconLocation = $ExePath + ',0'
+            $l.Save()
+        }
+    }
+    try { if ((Get-ItemProperty -Path $RunKeyPath -Name 'Unmusique' -ErrorAction Stop).Unmusique) { Set-ItemProperty -Path $RunKeyPath -Name 'Unmusique' -Value ('"' + $ExePath + '"') } } catch {}
+    try { Set-ItemProperty -Path $UninstallKey -Name 'DisplayIcon' -Value ($ExePath + ',0') -ErrorAction Stop } catch {}
+}
+
+if (-not $Setup -and -not $InExe) {
+    try {
+        if (-not (Test-Path $ExePath)) { Build-Launcher }
+        if (Test-Path $ExePath) {
+            Update-Shortcuts
+            Start-Process -FilePath $ExePath -WorkingDirectory $AppDir
+            exit
+        }
+    } catch {
+        try { Set-Content -Path (Join-Path $env:APPDATA 'Unmusique\launcher.log') -Value ($_ | Out-String) } catch {}
+        # if the launcher can't be built, carry on inside PowerShell as before
+    }
+}
+
+# ------------------------------------------------------------------ Equalizer APO plumbing
+function Get-ApoConfigDir {
+    foreach ($key in 'HKLM:\SOFTWARE\EqualizerAPO', 'HKLM:\SOFTWARE\WOW6432Node\EqualizerAPO') {
+        try {
+            $props = Get-ItemProperty -Path $key -ErrorAction Stop
+            if ($props.ConfigPath -and (Test-Path $props.ConfigPath)) { return $props.ConfigPath }
+            if ($props.InstallPath) {
+                $c = Join-Path $props.InstallPath 'config'
+                if (Test-Path $c) { return $c }
+            }
+        } catch {}
+    }
+    $fallback = Join-Path $env:ProgramFiles 'EqualizerAPO\config'
+    if (Test-Path $fallback) { return $fallback }
+    return $null
+}
+
+function Read-Text($path) {
+    if (Test-Path $path) {
+        $t = [IO.File]::ReadAllText($path)
+        if ($t) { return $t }
+    }
+    return ''
+}
+
+function Test-Writable($path) {
+    try { [IO.File]::Open($path, 'Open', 'ReadWrite', 'ReadWrite').Close(); return $true } catch { return $false }
+}
+
+function Test-Included($dir) {
+    return (Read-Text (Join-Path $dir 'config.txt')) -match '(?im)^\s*Include:\s*unmusique\.txt\s*$'
+}
+
+function Invoke-Setup($dir) {
+    $boost = Join-Path $dir $BoostFile
+    if (-not (Test-Path $boost)) {
+        [IO.File]::WriteAllText($boost, "# Unmusique`r`n", [Text.Encoding]::ASCII)
+    }
+    $cfg = Join-Path $dir 'config.txt'
+    $txt = Read-Text $cfg
+    $clean = [regex]::Replace($txt, '(?im)^\s*Include:\s*(xarp-boost|thornveil)\.txt\s*\r?\n?', '')
+    if ($clean -ne $txt) { [IO.File]::WriteAllText($cfg, $clean, [Text.Encoding]::ASCII) }
+    if (-not (Test-Included $dir)) {
+        [IO.File]::AppendAllText($cfg, "`r`nInclude: $BoostFile`r`n", [Text.Encoding]::ASCII)
+    }
+    & icacls.exe $boost /grant '*S-1-5-32-545:(M)' | Out-Null   # BUILTIN\Users: modify
+}
+
+$apoDir = Get-ApoConfigDir
+if ($Setup) { if ($apoDir) { Invoke-Setup $apoDir }; exit }
+
+if (-not $apoDir) {
+    $r = [System.Windows.MessageBox]::Show(
+        "Unmusique needs Equalizer APO (free) so it can boost with zero delay.`n`n" +
+        "1. Install Equalizer APO and tick your speakers/headphones in its Device Selector.`n" +
+        "2. Restart your PC.`n3. Open Unmusique again.`n`nOpen the Equalizer APO download page now?",
+        'Unmusique', 'YesNo', 'Information')
+    if ($r -eq 'Yes') { Start-Process 'https://sourceforge.net/projects/equalizerapo/' }
+    exit
+}
+
+$boostPath = Join-Path $apoDir $BoostFile
+if (-not (Test-Path $boostPath) -or -not (Test-Writable $boostPath) -or -not (Test-Included $apoDir)) {
+    try {
+        Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Setup')
+    } catch {
+        [System.Windows.MessageBox]::Show('Unmusique needs admin once, to link itself to Equalizer APO.', 'Unmusique') | Out-Null
+        exit
+    }
+    if (-not (Test-Writable $boostPath)) {
+        [System.Windows.MessageBox]::Show("Setup didn't finish, so Unmusique can't change your audio yet.", 'Unmusique') | Out-Null
+        exit
+    }
+}
+
+# ------------------------------------------------------------------ filter maths (for drawing the curve)
+Add-Type -Language CSharp -TypeDefinition @'
+using System;
+public static class ThornEq {
+    static double[] Coef(bool shelf, double f0, double gainDb, double q, double fs) {
+        double A = Math.Pow(10, gainDb / 40.0), w0 = 2 * Math.PI * f0 / fs;
+        double cw = Math.Cos(w0), sw = Math.Sin(w0), b0, b1, b2, a0, a1, a2;
+        if (!shelf) {
+            double al = sw / (2 * q);
+            b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A;
+            a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A;
+        } else {
+            double al = sw / 2 * Math.Sqrt(2), sa = 2 * Math.Sqrt(A) * al;
+            b0 = A * ((A + 1) - (A - 1) * cw + sa); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - sa);
+            a0 = (A + 1) + (A - 1) * cw + sa; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - sa;
+        }
+        return new double[] { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+    }
+    static double MagDb(double[] c, double w) {
+        double c1 = Math.Cos(w), c2 = Math.Cos(2 * w);
+        double num = c[0]*c[0] + c[1]*c[1] + c[2]*c[2] + 2*(c[0]*c[1] + c[1]*c[2])*c1 + 2*c[0]*c[2]*c2;
+        double den = 1 + c[3]*c[3] + c[4]*c[4] + 2*(c[3] + c[3]*c[4])*c1 + 2*c[4]*c2;
+        return 10 * Math.Log10(num / den);
+    }
+    public static double[] Curve(double[] f0, double[] gains, double q, double shelfFc, double shelfGain, int n) {
+        const double fs = 48000, fmin = 20, fmax = 20000;
+        var filters = new System.Collections.Generic.List<double[]>();
+        for (int i = 0; i < f0.Length; i++) if (Math.Abs(gains[i]) > 1e-6) filters.Add(Coef(false, f0[i], gains[i], q, fs));
+        if (Math.Abs(shelfGain) > 1e-6) filters.Add(Coef(true, shelfFc, shelfGain, 0.707, fs));
+        var r = new double[n];
+        for (int k = 0; k < n; k++) {
+            double f = fmin * Math.Pow(fmax / fmin, k / (double)(n - 1)), w = 2 * Math.PI * f / fs, s = 0;
+            foreach (var c in filters) s += MagDb(c, w);
+            r[k] = s;
+        }
+        return r;
+    }
+}
+'@
+
+# ------------------------------------------------------------------ own taskbar identity + icon
+# Unmusique runs inside PowerShell, so by default Windows shows PowerShell's icon. This gives the window
+# its own icon at the Windows level and registers it on the taskbar as its own app (name, icon, relaunch).
+try {
+    Add-Type -Language CSharp -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct UmPropertyKey { public Guid fmtid; public uint pid; }
+
+[StructLayout(LayoutKind.Explicit)]
+public struct UmPropVariant {
+    [FieldOffset(0)] public ushort vt;
+    [FieldOffset(8)] public IntPtr p;
+    [FieldOffset(16)] public IntPtr pad;
+}
+
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmPropertyStore {
+    void GetCount(out uint count);
+    void GetAt(uint index, out UmPropertyKey key);
+    void GetValue(ref UmPropertyKey key, out UmPropVariant value);
+    void SetValue(ref UmPropertyKey key, ref UmPropVariant value);
+    void Commit();
+}
+
+public static class UmShell {
+    [DllImport("shell32.dll")]
+    public static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string appId);
+    [DllImport("shell32.dll")]
+    static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IUmPropertyStore store);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr LoadImage(IntPtr hinst, string name, uint type, int cx, int cy, uint flags);
+    [DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
+
+    static readonly Guid AppModelKeys = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+
+    static void SetString(IUmPropertyStore store, uint pid, string value) {
+        UmPropertyKey key = new UmPropertyKey(); key.fmtid = AppModelKeys; key.pid = pid;
+        UmPropVariant v = new UmPropVariant(); v.vt = 31; v.p = Marshal.StringToCoTaskMemUni(value);
+        try { store.SetValue(ref key, ref v); } finally { Marshal.FreeCoTaskMem(v.p); }
+    }
+
+    public static void ApplyIcon(IntPtr hwnd, string icoPath) {
+        IntPtr big = LoadImage(IntPtr.Zero, icoPath, 1, GetSystemMetrics(11), GetSystemMetrics(12), 0x10);
+        IntPtr small = LoadImage(IntPtr.Zero, icoPath, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0x10);
+        if (big != IntPtr.Zero) SendMessage(hwnd, 0x80, (IntPtr)1, big);      // WM_SETICON, ICON_BIG
+        if (small != IntPtr.Zero) SendMessage(hwnd, 0x80, IntPtr.Zero, small); // WM_SETICON, ICON_SMALL
+    }
+
+    public static void ApplyTaskbarIdentity(IntPtr hwnd, string appId, string name, string icon, string relaunch) {
+        Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+        IUmPropertyStore store;
+        if (SHGetPropertyStoreForWindow(hwnd, ref iid, out store) != 0 || store == null) return;
+        SetString(store, 5, appId);      // AppUserModel.ID
+        SetString(store, 2, relaunch);   // RelaunchCommand
+        SetString(store, 3, icon);       // RelaunchIconResource
+        SetString(store, 4, name);       // RelaunchDisplayNameResource
+        store.Commit();
+        Marshal.ReleaseComObject(store);
+    }
+}
+'@
+    # Only needed when running inside powershell.exe. As Unmusique.exe, Windows uses the exe's own icon;
+    # setting an ID there would pick up the old cached PowerShell icon instead.
+    if (-not $InExe) { [void][UmShell]::SetCurrentProcessExplicitAppUserModelID('x4rp.Unmusique') }
+} catch {}
+
+# ------------------------------------------------------------------ audio: app volume + output level (Windows Core Audio)
+try {
+    Add-Type -Language CSharp -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] public class UmDeviceEnumeratorCo { }
+
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmDeviceEnumerator {
+    [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IUmDevice device);
+}
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmDevice {
+    [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+}
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmMeter { [PreserveSig] int GetPeakValue(out float peak); }
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmSessionManager2 {
+    [PreserveSig] int GetAudioSessionControl(IntPtr a, int b, out IntPtr c);
+    [PreserveSig] int GetSimpleAudioVolume(IntPtr a, int b, out IntPtr c);
+    [PreserveSig] int GetSessionEnumerator(out IUmSessionEnumerator e);
+}
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmSessionEnumerator {
+    [PreserveSig] int GetCount(out int count);
+    [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session);
+}
+[ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmSessionControl2 {
+    [PreserveSig] int GetState(out int s);
+    [PreserveSig] int GetDisplayName(out IntPtr p);
+    [PreserveSig] int SetDisplayName(IntPtr a, IntPtr b);
+    [PreserveSig] int GetIconPath(out IntPtr p);
+    [PreserveSig] int SetIconPath(IntPtr a, IntPtr b);
+    [PreserveSig] int GetGroupingParam(out Guid g);
+    [PreserveSig] int SetGroupingParam(IntPtr a, IntPtr b);
+    [PreserveSig] int RegisterAudioSessionNotification(IntPtr a);
+    [PreserveSig] int UnregisterAudioSessionNotification(IntPtr a);
+    [PreserveSig] int GetSessionIdentifier(out IntPtr p);
+    [PreserveSig] int GetSessionInstanceIdentifier(out IntPtr p);
+    [PreserveSig] int GetProcessId(out uint pid);
+}
+[ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmSimpleVolume {
+    [PreserveSig] int SetMasterVolume(float level, ref Guid ctx);
+    [PreserveSig] int GetMasterVolume(out float level);
+    [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+    [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUmEndpointVolume {
+    [PreserveSig] int RegisterControlChangeNotify(IntPtr a);
+    [PreserveSig] int UnregisterControlChangeNotify(IntPtr a);
+    [PreserveSig] int GetChannelCount(out uint c);
+    [PreserveSig] int SetMasterVolumeLevel(float db, ref Guid ctx);
+    [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid ctx);
+    [PreserveSig] int GetMasterVolumeLevel(out float db);
+    [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+}
+
+public static class UmAudio {
+    static IUmMeter meter;
+    static DateTime meterAt = DateTime.MinValue;
+
+    static object Activate(string iid) {
+        IUmDeviceEnumerator en = (IUmDeviceEnumerator)new UmDeviceEnumeratorCo();
+        IUmDevice dev;
+        if (en.GetDefaultAudioEndpoint(0, 1, out dev) != 0 || dev == null) return null;   // render, multimedia
+        Guid g = new Guid(iid);
+        object o;
+        if (dev.Activate(ref g, 23, IntPtr.Zero, out o) != 0) return null;
+        return o;
+    }
+
+    // overall output level (0..1) of the default speakers/headphones
+    public static float Peak() {
+        try {
+            if (meter == null || (DateTime.Now - meterAt).TotalSeconds > 4) {
+                meter = Activate("C02216F6-8C67-4B5B-9D00-D008E73E0064") as IUmMeter;
+                meterAt = DateTime.Now;
+            }
+            float p = 0;
+            if (meter != null) meter.GetPeakValue(out p);
+            return p;
+        } catch { meter = null; return 0f; }
+    }
+
+    static IUmSimpleVolume FindApp(string proc) {
+        if (string.IsNullOrEmpty(proc)) return null;
+        IUmSessionManager2 mgr = Activate("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F") as IUmSessionManager2;
+        if (mgr == null) return null;
+        IUmSessionEnumerator en;
+        if (mgr.GetSessionEnumerator(out en) != 0 || en == null) return null;
+        int n; en.GetCount(out n);
+        for (int i = 0; i < n; i++) {
+            object s; en.GetSession(i, out s);
+            IUmSessionControl2 c = s as IUmSessionControl2;
+            if (c == null) continue;
+            uint pid; c.GetProcessId(out pid);
+            try {
+                Process p = Process.GetProcessById((int)pid);
+                if (string.Equals(p.ProcessName, proc, StringComparison.OrdinalIgnoreCase)) return s as IUmSimpleVolume;
+            } catch { }
+        }
+        return null;
+    }
+
+    // volume of the app that's playing (falls back to the whole PC's volume); -1 if unavailable
+    public static float GetVolume(string proc) {
+        try {
+            float l;
+            IUmSimpleVolume v = FindApp(proc);
+            if (v != null) { v.GetMasterVolume(out l); return l; }
+            IUmEndpointVolume ep = Activate("5CDF2C82-841E-4546-9722-0CF74078229A") as IUmEndpointVolume;
+            if (ep == null) return -1f;
+            ep.GetMasterVolumeLevelScalar(out l);
+            return l;
+        } catch { return -1f; }
+    }
+
+    public static bool SetVolume(string proc, float level) {
+        try {
+            Guid ctx = Guid.Empty;
+            IUmSimpleVolume v = FindApp(proc);
+            if (v != null) { v.SetMasterVolume(level, ref ctx); return true; }
+            IUmEndpointVolume ep = Activate("5CDF2C82-841E-4546-9722-0CF74078229A") as IUmEndpointVolume;
+            if (ep == null) return false;
+            ep.SetMasterVolumeLevelScalar(level, ref ctx);
+            return false;
+        } catch { return false; }
+    }
+
+    public static bool HasApp(string proc) { try { return FindApp(proc) != null; } catch { return false; } }
+}
+'@
+    $AudioOk = $true
+} catch { $AudioOk = $false }
+
+# ------------------------------------------------------------------ state + presets
+$BuiltIn = [ordered]@{
+    'Flat'         = @{ Gains = @(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);      Bass = $false }
+    'Bass boost'   = @{ Gains = @(6, 5, 4, 2, 0, 0, 0, 0, 0, 0);      Bass = $false }
+    'osu! clarity' = @{ Gains = @(-1, -1, 0, 0, 0, 1, 2, 3, 3, 2);    Bass = $false }
+    'Vocal'        = @{ Gains = @(-2, -1, 0, 1, 3, 3, 2, 1, 0, -1);   Bass = $false }
+    'Treble'       = @{ Gains = @(0, 0, 0, 0, 0, 1, 2, 4, 5, 5);      Bass = $false }
+    'Loudness'     = @{ Gains = @(4, 3, 1, 0, -1, 0, 1, 2, 3, 3);     Bass = $true }
+}
+$Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
+
+$S = @{
+    Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
+    Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
+    Profiles = $null; Follow = $false; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0
+    Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
+    IntroGains = $null
+}
+$UserPresets = [ordered]@{}
+
+if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
+try {
+    $j = Read-Text $StatePath
+    if ($j) {
+        $o = $j | ConvertFrom-Json
+        if ($null -ne $o.Preamp) { $S.Preamp = [double]$o.Preamp }
+        elseif ($o.Volume) { $S.Preamp = 20 * [Math]::Log10([Math]::Max(100.0, [double]$o.Volume) / 100.0) }   # older versions stored a %
+        $S.Preamp = [Math]::Min(12.0, [Math]::Max(0.0, $S.Preamp))
+        if ($o.Gains -and @($o.Gains).Count -eq 10) { $S.Gains = [double[]]@($o.Gains) }
+        $S.Bass = [bool]$o.Bass
+        if ($null -ne $o.Enabled) { $S.Enabled = [bool]$o.Enabled }
+        if ($o.Preset) { $S.Preset = [string]$o.Preset }
+        $acc = if ($o.Accent) { [string]$o.Accent } elseif ($o.Look -and $o.Look.Accent) { [string]$o.Look.Accent } else { '' }
+        if ($acc -match '^#[0-9A-Fa-f]{6}$') { $S.Accent = $acc }
+        if ($null -ne $o.Lyrics) { $S.Lyrics = [bool]$o.Lyrics }
+        if ($null -ne $o.Left) { $S.Left = [double]$o.Left; $S.Top = [double]$o.Top }
+        if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Active = [string]$o.Target; $S.Edit = $S.Active }
+        if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
+        if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
+        if ($o.Profiles) {
+            $S.Profiles = @{}
+            foreach ($pn in 'Spotify', 'Browser', 'Other') {
+                $po = $o.Profiles.$pn
+                if ($po -and @($po.Gains).Count -eq 10) {
+                    $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
+                                          Preamp = [Math]::Min(12.0, [Math]::Max(0.0, [double]$po.Preamp)) }
+                }
+            }
+        }
+    }
+} catch {}
+# first run (or an older version): every app starts with the current EQ
+if (-not $S.Profiles) { $S.Profiles = @{} }
+foreach ($pn in 'Spotify', 'Browser', 'Other') {
+    if (-not $S.Profiles[$pn]) { $S.Profiles[$pn] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp } }
+}
+# the editor starts on the EQ you picked last time
+$S.Gains = [double[]]$S.Profiles[$S.Edit].Gains.Clone(); $S.Bass = $S.Profiles[$S.Edit].Bass
+$S.Preset = $S.Profiles[$S.Edit].Preset; $S.Preamp = $S.Profiles[$S.Edit].Preamp
+try {
+    $j = Read-Text $PresetPath
+    if ($j) { foreach ($p in @($j | ConvertFrom-Json)) {
+        if ($p.Name -and @($p.Gains).Count -eq 10) { $UserPresets[[string]$p.Name] = @{ Gains = [double[]]@($p.Gains); Bass = [bool]$p.Bass } }
+    } }
+} catch {}
+
+function F([double]$x) { ([Math]::Round($x, 2)).ToString('0.##', $inv) }
+
+function Sync-Edit {
+    if ($S.Tween) { return }   # mid-morph values aren't real settings yet
+    $S.Profiles[$S.Edit] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp }
+}
+
+function Save-All { Apply-Eq; Save-State }
+function Apply-Eq {
+    Sync-Edit
+    $pr = $S.Profiles[$S.Active]
+    $lines = @('# Unmusique - generated by the app, changes here get overwritten', ('# EQ in use: ' + $S.Active))
+    if ($S.Enabled) {
+        $lines += 'Preamp: ' + (F $pr.Preamp) + ' dB'
+        for ($i = 0; $i -lt 10; $i++) {
+            if ([Math]::Abs($pr.Gains[$i]) -gt 0.001) {
+                $lines += 'Filter: ON PK Fc ' + (F $Freqs[$i]) + ' Hz Gain ' + (F $pr.Gains[$i]) + ' dB Q ' + (F $BandQ)
+            }
+        }
+        if ($pr.Bass) { $lines += "Filter: ON LS Fc $BassFc Hz Gain $BassGain dB" }
+    }
+    try { [IO.File]::WriteAllText($boostPath, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) } catch {}
+}
+function Save-State {
+    try {
+        @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale } |
+            ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
+    } catch {}
+}
+
+function Save-Presets {
+    $arr = @()
+    foreach ($k in $UserPresets.Keys) { $arr += @{ Name = $k; Gains = $UserPresets[$k].Gains; Bass = $UserPresets[$k].Bass } }
+    ConvertTo-Json -InputObject $arr -Depth 4 | Set-Content -Path $PresetPath -Encoding UTF8
+}
+
+# ------------------------------------------------------------------ UI
+$ErrorActionPreference = 'Continue'   # a hiccup inside an event handler must never close the widget
+$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Unmusique" Width="372" Height="620" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" Topmost="True" ShowInTaskbar="True"
+        FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Window.Resources>
+    <LinearGradientBrush x:Key="Chrome" StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#FFFFFF" Offset="0"/>
+      <GradientStop Color="#DDDDE6" Offset="0.42"/>
+      <GradientStop Color="#8A8A96" Offset="0.52"/>
+      <GradientStop Color="#D2D2DC" Offset="0.74"/>
+      <GradientStop Color="#FFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <Style x:Key="Round" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#ECECF2"/>
+      <Setter Property="Background" Value="#1FFFFFFF"/>
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform><ScaleTransform x:Name="sc"/></Grid.RenderTransform>
+              <Ellipse Fill="{TemplateBinding Background}"/>
+              <Ellipse x:Name="h" Fill="#24FFFFFF" Opacity="0"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX" To="0.88" Duration="0:0:0.08"/>
+                  <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleY" To="0.88" Duration="0:0:0.08"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.22"/>
+                  <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.22"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Chip" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#E4E4EC"/>
+      <Setter Property="Background" Value="#1FFFFFFF"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border CornerRadius="14" Background="{TemplateBinding Background}" BorderBrush="#22FFFFFF" BorderThickness="1"/>
+              <Border x:Name="h" CornerRadius="14" Background="#1CFFFFFF" Opacity="0"/>
+              <ContentPresenter Margin="12,6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="WinGrid">
+    <!-- the widget: a pill that grows into a card -->
+    <Border x:Name="Shell" Width="300" Height="60" CornerRadius="20" HorizontalAlignment="Left" VerticalAlignment="Top"
+            Margin="26,22,0,0" BorderThickness="1" Opacity="0">
+      <Border.BorderBrush>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
+          <GradientStop Color="#55FFFFFF" Offset="0"/>
+          <GradientStop Color="#14FFFFFF" Offset="0.5"/>
+          <GradientStop Color="#30FFFFFF" Offset="1"/>
+        </LinearGradientBrush>
+      </Border.BorderBrush>
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0.3,1">
+          <GradientStop Color="#F2161519" Offset="0"/>
+          <GradientStop Color="#F70B0B0E" Offset="1"/>
+        </LinearGradientBrush>
+      </Border.Background>
+      <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.55" Color="#000000"/></Border.Effect>
+
+      <Grid x:Name="ShellClip">
+        <!-- the album art itself, hugely blurred, as the widget's background -->
+        <Image x:Name="Backdrop" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Border x:Name="Shade" Opacity="0">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#8C0B0B0E" Offset="0"/>
+              <GradientStop Color="#B80B0B0E" Offset="0.55"/>
+              <GradientStop Color="#D90B0B0E" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
+        <!-- colour taken from the album art, laid softly over the black glass -->
+        <Border x:Name="Tint" Opacity="0">
+          <Border.Background>
+            <RadialGradientBrush Center="0.3,0.1" GradientOrigin="0.3,0.05" RadiusX="1.1" RadiusY="0.9">
+              <GradientStop x:Name="TintA" Color="#55302028" Offset="0"/>
+              <GradientStop x:Name="TintB" Color="#00302028" Offset="1"/>
+            </RadialGradientBrush>
+          </Border.Background>
+        </Border>
+
+        <!-- PILL -->
+        <Grid x:Name="PillLayer" Width="300" Height="60" HorizontalAlignment="Left" VerticalAlignment="Top">
+          <Border x:Name="PillArtBox" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="9,0,0,0" ClipToBounds="True">
+            <Border.Background><ImageBrush x:Name="PillArt" Stretch="UniformToFill"/></Border.Background>
+          </Border>
+          <StackPanel VerticalAlignment="Center" Margin="62,0,70,0">
+            <TextBlock x:Name="PillTitle" Text="Nothing playing" Foreground="#F4F4F8" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="PillArtist" Text="Unmusique" Foreground="#9C99A8" FontSize="12" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <Canvas x:Name="PillBars" Width="34" Height="22" HorizontalAlignment="Right" Margin="0,0,20,0"/>
+        </Grid>
+
+        <!-- CARD -->
+        <Grid x:Name="CardLayer" Width="320" Height="468" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+          <!-- player view -->
+          <Grid x:Name="PlayerView">
+            <Grid.RenderTransform><TranslateTransform x:Name="PlayerX"/></Grid.RenderTransform>
+            <Border x:Name="ArtBox" Width="296" Height="176" CornerRadius="16" VerticalAlignment="Top" Margin="0,12,0,0" ClipToBounds="True" Background="#121216">
+              <Grid>
+                <Grid.Clip><RectangleGeometry Rect="0,0,296,176" RadiusX="16" RadiusY="16"/></Grid.Clip>
+                <Image x:Name="ArtBack" Stretch="UniformToFill"/>
+                <Image x:Name="ArtFront" Stretch="UniformToFill">
+                  <Image.Effect><BlurEffect x:Name="ArtBlur" Radius="0" RenderingBias="Performance"/></Image.Effect>
+                </Image>
+                <Image x:Name="ArtMark" Width="110" Height="110" Opacity="0.85" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Border x:Name="ArtShade">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                      <GradientStop Color="#66000000" Offset="0"/>
+                      <GradientStop Color="#00000000" Offset="0.32"/>
+                      <GradientStop Color="#00000000" Offset="0.5"/>
+                      <GradientStop Color="#99000000" Offset="1"/>
+                    </LinearGradientBrush>
+                  </Border.Background>
+                </Border>
+                <Canvas x:Name="Viz" Height="70" VerticalAlignment="Bottom" Margin="12,0,12,10"/>
+                <Grid x:Name="VideoLayer" Background="#000000" Opacity="0" Visibility="Collapsed" ToolTip="Double-click to open the browser" Panel.ZIndex="0">
+                  <Image x:Name="VideoImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                  <TextBlock x:Name="VideoStatus" Text="" Foreground="#C9C6D4" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                             TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="26,0"/>
+                </Grid>
+                <TextBlock x:Name="SourceText" Text="" Visibility="Collapsed"/>
+                <Button x:Name="ProfileBtn" Style="{StaticResource Chip}" Background="#8C0B0B0E" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Margin="9,9,0,0" ToolTip="Swap EQ: all audio, Spotify or browser">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="ProfileIcon" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,7,0">
+                      <TextBlock.RenderTransform><TranslateTransform x:Name="ProfileIconY"/></TextBlock.RenderTransform>
+                    </TextBlock>
+                    <TextBlock x:Name="ProfileText" Text="All audio" FontSize="12" FontWeight="Bold" VerticalAlignment="Center">
+                      <TextBlock.RenderTransform><TranslateTransform x:Name="ProfileTextY"/></TextBlock.RenderTransform>
+                    </TextBlock>
+                    <TextBlock Text="&#xE8AB;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#A9A6B4" VerticalAlignment="Center" Margin="7,1,0,0"/>
+                  </StackPanel>
+                </Button>
+                <StackPanel x:Name="VideoTools" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8">
+                  <Button x:Name="HideBrowserBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE7B3;" Margin="0,0,6,0" Visibility="Collapsed" ToolTip="Hide the browser (the video keeps playing here)"/>
+                  <Button x:Name="PopOutBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE8A7;" Visibility="Collapsed" ToolTip="Pop the video out into its own player"/>
+                </StackPanel>
+                <StackPanel x:Name="ArtButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0">
+                  <Button x:Name="VideoBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE714;" Margin="0,0,6,0" ToolTip="Live YouTube video from your browser"/>
+                  <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE790;" Margin="0,0,6,0" ToolTip="Accent colour"/>
+                  <Button x:Name="LyricsBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE720;" Margin="0,0,6,0" ToolTip="Lyrics"/>
+                  <Button x:Name="EqBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE9E9;" ToolTip="Equalizer"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <StackPanel Margin="12,196,12,0" VerticalAlignment="Top">
+              <TextBlock x:Name="CardLyric" Text="" Foreground="#C9C6D4" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" Height="19" TextAlignment="Center">
+                <TextBlock.RenderTransform><TranslateTransform x:Name="CardLyricY"/></TextBlock.RenderTransform>
+              </TextBlock>
+              <TextBlock x:Name="CardTitle" Text="Nothing playing" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Chrome}"
+                         HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,4,0,0">
+                <TextBlock.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#FFFFFF" Opacity="0.18"/></TextBlock.Effect>
+              </TextBlock>
+              <TextBlock x:Name="CardArtist" Text="Play something in Spotify, a browser or any player" Foreground="#9C99A8" FontSize="13"
+                         HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+
+              <Grid x:Name="SeekTrack" Height="20" Margin="0,12,0,0" Background="Transparent" Cursor="Hand">
+                <Border x:Name="SeekBg" Height="4" CornerRadius="2" Background="#26FFFFFF" VerticalAlignment="Center"/>
+                <Border x:Name="SeekFill" Height="4" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center" Width="0" Background="{StaticResource Chrome}"/>
+                <Ellipse x:Name="SeekThumb" Width="13" Height="13" Fill="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0" Margin="-6.5,0,0,0" RenderTransformOrigin="0.5,0.5">
+                  <Ellipse.RenderTransform><ScaleTransform x:Name="SeekThumbScale" ScaleX="0.6" ScaleY="0.6"/></Ellipse.RenderTransform>
+                  <Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.5" Color="#000000"/></Ellipse.Effect>
+                </Ellipse>
+              </Grid>
+              <Grid Margin="0,1,0,0">
+                <TextBlock x:Name="PosText" Text="0:00" Foreground="#8E8B99" FontSize="11.5" FontWeight="SemiBold"/>
+                <TextBlock x:Name="DurText" Text="0:00" Foreground="#8E8B99" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+              </Grid>
+
+              <Border CornerRadius="18" Background="#14FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,10,0,0" Padding="10,7">
+                <Grid>
+                  <Button x:Name="ShuffleBtn" Style="{StaticResource Round}" Content="&#xE8B1;" HorizontalAlignment="Left"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button x:Name="PrevBtn" Style="{StaticResource Round}" Background="Transparent" Content="&#xE892;" FontSize="15"/>
+                    <Button x:Name="PlayBtn" Style="{StaticResource Round}" Width="46" Height="46" Margin="14,0" FontSize="17" Foreground="#0C0B10" Background="{StaticResource Chrome}" Content="&#xE768;">
+                      <Button.Effect><DropShadowEffect x:Name="PlayGlow" BlurRadius="20" ShadowDepth="0" Color="#FFFFFF" Opacity="0.3"/></Button.Effect>
+                    </Button>
+                    <Button x:Name="NextBtn" Style="{StaticResource Round}" Background="Transparent" Content="&#xE893;" FontSize="15"/>
+                  </StackPanel>
+                  <Grid HorizontalAlignment="Right">
+                    <Button x:Name="RepeatBtn" Style="{StaticResource Round}" Content="&#xE8EE;"/>
+                    <Border x:Name="RepeatBadge" Width="14" Height="14" CornerRadius="7" Background="#FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="0,-3,-3,0" Visibility="Collapsed" IsHitTestVisible="False">
+                      <TextBlock Text="1" FontSize="9" FontWeight="Bold" Foreground="#0C0B10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                  </Grid>
+                </Grid>
+              </Border>
+
+              <Grid Margin="4,12,4,0">
+                <TextBlock x:Name="MuteIcon" Text="&#xE74F;" FontFamily="{StaticResource Icons}" Foreground="#8E8B99" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" Cursor="Hand"/>
+                <Grid x:Name="VolTrack" Height="20" Margin="26,0,26,0" Background="Transparent" Cursor="Hand">
+                  <Border x:Name="VolBg" Height="5" CornerRadius="2.5" Background="#26FFFFFF" VerticalAlignment="Center"/>
+                  <Border x:Name="VolFill" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" VerticalAlignment="Center" Width="0"/>
+                  <Ellipse x:Name="VolThumb" Width="13" Height="13" Fill="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0" Margin="-6.5,0,0,0" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="VolThumbScale" ScaleX="0.6" ScaleY="0.6"/></Ellipse.RenderTransform>
+                    <Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.5" Color="#000000"/></Ellipse.Effect>
+                  </Ellipse>
+                </Grid>
+                <TextBlock Text="&#xE767;" FontFamily="{StaticResource Icons}" Foreground="#C9C6D4" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+              </Grid>
+              <TextBlock x:Name="VolLabel" Text="" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Grid>
+
+          <!-- equalizer view -->
+          <Grid x:Name="EqView" Opacity="0" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="EqX" X="40"/></Grid.RenderTransform>
+            <StackPanel Margin="12,12,12,0">
+              <Grid>
+                <Button x:Name="BackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
+                <TextBlock Text="Equalizer" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="44,0,0,0"/>
+                <Border x:Name="EqSwitch" Width="44" Height="24" CornerRadius="12" HorizontalAlignment="Right" Cursor="Hand">
+                  <Ellipse x:Name="EqKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="23,0,0,0"/>
+                </Border>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Margin="4,14,0,0">
+                <Ellipse x:Name="EqDot" Width="7" Height="7" Fill="#7CF2A6" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                <TextBlock x:Name="EqStatus" Text="" Foreground="#A9A6B4" FontSize="12" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+              <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Margin="0,12,0,0" Height="200" ClipToBounds="True">
+                <Canvas x:Name="Graph" Background="Transparent" ClipToBounds="True"/>
+              </Border>
+              <Grid Margin="2,14,2,0">
+                <TextBlock Text="Preamp" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Grid x:Name="PreTrack" Height="20" Margin="62,0,76,0" Background="Transparent" Cursor="Hand">
+                  <Border x:Name="PreBg" Height="4" CornerRadius="2" Background="#26FFFFFF" VerticalAlignment="Center"/>
+                  <Border x:Name="PreFill" Height="4" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center" Width="0" Background="{StaticResource Chrome}"/>
+                  <Ellipse x:Name="PreThumb" Width="16" Height="16" Fill="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-8,0,0,0" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="PreThumbScale" ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+                    <Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="0" Opacity="0.5" Color="#000000"/></Ellipse.Effect>
+                  </Ellipse>
+                </Grid>
+                <TextBlock x:Name="PreText" Text="+0.0 dB" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Width="64" TextAlignment="Right"/>
+              </Grid>
+              <ScrollViewer x:Name="ChipScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,14,0,0">
+                <StackPanel x:Name="Chips" Orientation="Horizontal"/>
+              </ScrollViewer>
+              <Grid x:Name="SaveRow" Margin="0,10,0,0" Visibility="Collapsed">
+                <TextBox x:Name="SaveName" Height="30" Padding="9,5" Background="#1AFFFFFF" Foreground="#E9E9F0" BorderBrush="#33FFFFFF"
+                         CaretBrush="#FFFFFF" FontSize="12.5" VerticalContentAlignment="Center"/>
+                <TextBlock x:Name="SaveHint" Text="Name your preset, then press Enter" Foreground="#77747F" FontSize="12" Margin="11,0,0,0"
+                           VerticalAlignment="Center" IsHitTestVisible="False"/>
+              </Grid>
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- accent colour picker -->
+    <Popup x:Name="AccentPopup" PlacementTarget="{Binding ElementName=PaletteBtn}" Placement="Bottom" HorizontalOffset="-150" VerticalOffset="8"
+           AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
+      <Border Background="#F2141418" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="16" Padding="14,12" Width="214">
+        <StackPanel>
+          <TextBlock Text="Accent colour" Foreground="#F4F4F8" FontSize="13" FontWeight="Bold"/>
+          <WrapPanel x:Name="AccentSwatches" Margin="0,10,0,0"/>
+          <Button x:Name="AlbumAccentBtn" Style="{StaticResource Chip}" Content="Match album art" Margin="0,10,0,0" HorizontalAlignment="Stretch"/>
+          <Button x:Name="CustomAccentBtn" Style="{StaticResource Chip}" Content="Custom colour..." Margin="0,6,0,0" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+      </Border>
+    </Popup>
+
+    <!-- lyric that floats under the pill -->
+    <Grid x:Name="FloatLyric" Width="320" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,92,0,0" IsHitTestVisible="False" Opacity="0">
+      <Grid.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.95" Color="#000000"/></Grid.Effect>
+      <TextBlock x:Name="FloatA" Text="" Foreground="#F4F4F8" FontSize="15.5" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Top" Opacity="0">
+        <TextBlock.RenderTransform><TranslateTransform x:Name="FloatAY"/></TextBlock.RenderTransform>
+      </TextBlock>
+      <TextBlock x:Name="FloatB" Text="" Foreground="#F4F4F8" FontSize="15.5" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Top" Opacity="0">
+        <TextBlock.RenderTransform><TranslateTransform x:Name="FloatBY"/></TextBlock.RenderTransform>
+      </TextBlock>
+    </Grid>
+
+    <!-- opening animation: just the logo -->
+    <Grid x:Name="Splash" IsHitTestVisible="False">
+      <Grid x:Name="SplashHolder" Width="170" Height="170" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="101,150,0,0"
+            RenderTransformOrigin="0.5,0.5" Opacity="0">
+        <Grid.RenderTransform>
+          <TransformGroup>
+            <ScaleTransform x:Name="SplashScale" ScaleX="0.55" ScaleY="0.55"/>
+            <RotateTransform x:Name="SplashRot" Angle="-120"/>
+            <TranslateTransform x:Name="SplashMove"/>
+          </TransformGroup>
+        </Grid.RenderTransform>
+        <Image x:Name="SplashMark" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
+          <Image.Effect><DropShadowEffect x:Name="SplashGlow" BlurRadius="34" ShadowDepth="0" Color="#FFFFFF" Opacity="0"/></Image.Effect>
+        </Image>
+        <Rectangle x:Name="SplashSheen" IsHitTestVisible="False">
+          <Rectangle.Fill>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <LinearGradientBrush.RelativeTransform><TranslateTransform x:Name="SplashSheenX" X="-1.3" Y="-1.3"/></LinearGradientBrush.RelativeTransform>
+              <GradientStop Color="#00FFFFFF" Offset="0.36"/>
+              <GradientStop Color="#F2FFFFFF" Offset="0.5"/>
+              <GradientStop Color="#00FFFFFF" Offset="0.64"/>
+            </LinearGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>
+'@
+
+$window = [Windows.Markup.XamlReader]::Parse($xaml)
+$UI = @{}
+foreach ($n in 'VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
+               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
+               'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
+               'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
+               'EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'ChipScroll','Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
+
+               'Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
+    $UI[$n] = $window.FindName($n)
+}
+
+$bc = New-Object Windows.Media.BrushConverter
+function Brush($hex) { $bc.ConvertFromString($hex) }
+function Col($hex) { [Windows.Media.ColorConverter]::ConvertFromString($hex) }
+function Acc([string]$alpha = '') {
+    $hex = $S.Accent
+    if ($S.AccentMode -eq 'Album' -and $M -and $M.AlbumHex) { $hex = $M.AlbumHex }
+    return '#' + $alpha + $hex.TrimStart('#')
+}
+
+function Load-Bitmap([string]$path) {
+    if (-not (Test-Path $path)) { return $null }
+    $b = New-Object Windows.Media.Imaging.BitmapImage
+    $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri($path); $b.EndInit(); $b.Freeze()
+    return $b
+}
+
+function New-Ease([string]$mode) {
+    if ($mode -eq 'InOut') { $e3 = New-Object Windows.Media.Animation.QuinticEase; $e3.EasingMode = 'EaseInOut' }
+    elseif ($mode -eq 'Soft') { $e3 = New-Object Windows.Media.Animation.SineEase; $e3.EasingMode = 'EaseInOut' }
+    else { $e3 = New-Object Windows.Media.Animation.QuinticEase; $e3.EasingMode = 'EaseOut' }
+    return $e3
+}
+
+function Anim($target, $prop, [double]$to, [int]$ms = 260, [int]$delay = 0, [string]$ease = 'Out') {
+    $a = New-Object Windows.Media.Animation.DoubleAnimation
+    $a.To = $to
+    if ($delay -gt 0) { $a.BeginTime = [TimeSpan]::FromMilliseconds($delay) }
+    $a.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds($ms))
+    $a.EasingFunction = New-Ease $ease
+    $target.BeginAnimation($prop, $a)
+}
+
+# one continuous keyframed animation per property: @(@(ms, value, 'Out'|'InOut'|'Soft'|'Linear'), ...)
+function Keys($target, $prop, $frames, [switch]$Forever) {
+    $k = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    foreach ($f in $frames) {
+        $kf = New-Object Windows.Media.Animation.EasingDoubleKeyFrame
+        $kf.Value = [double]$f[1]
+        $kf.KeyTime = [Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromMilliseconds([double]$f[0]))
+        $mode = if (@($f).Count -gt 2) { [string]$f[2] } else { 'Out' }
+        if ($mode -ne 'Linear') { $kf.EasingFunction = New-Ease $mode }
+        [void]$k.KeyFrames.Add($kf)
+    }
+    if ($Forever) { $k.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever }
+    $target.BeginAnimation($prop, $k)
+}
+
+$OP = [Windows.UIElement]::OpacityProperty
+$TX = [Windows.Media.TranslateTransform]::XProperty
+$TY = [Windows.Media.TranslateTransform]::YProperty
+
+$saveTimer = New-Object Windows.Threading.DispatcherTimer
+$saveTimer.Interval = [TimeSpan]::FromMilliseconds(50)
+$saveTimer.Add_Tick({ $saveTimer.Stop(); Apply-Eq })
+$stateTimer = New-Object Windows.Threading.DispatcherTimer
+$stateTimer.Interval = [TimeSpan]::FromMilliseconds(500)
+$stateTimer.Add_Tick({ $stateTimer.Stop(); Save-State })
+# the sound follows you while you drag: the EQ is re-applied at most every 50 ms
+# (the timer is no longer restarted on every mouse move), settings are written once you stop
+function Queue-Save {
+    if (-not $saveTimer.IsEnabled) { $saveTimer.Start() }
+    $stateTimer.Stop(); $stateTimer.Start()
+}
+
+# artwork placeholder: the Unmusique logo
+$markBmp = Load-Bitmap (Join-Path $AppDir 'mark.png')
+$UI.ArtMark.Source = $markBmp
+$UI.SplashMark.Source = $markBmp
+if ($markBmp) {
+    $mask = New-Object Windows.Media.ImageBrush($markBmp); $mask.Stretch = 'Uniform'
+    $UI.SplashSheen.OpacityMask = $mask.psobject.BaseObject
+    $UI.PillArt.ImageSource = $markBmp
+}
+
+# ------------------------------------------------------------------ pill <-> card
+$PILL_W = 300; $PILL_H = 60; $CARD_W = 320; $CARD_H = 468
+
+$UI.Shell.Add_SizeChanged({
+    $UI.ShellClip.Clip = New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0, 0, $UI.Shell.ActualWidth, $UI.Shell.ActualHeight)), 19, 19)
+})
+
+function Expand {
+    if ($S.Expanded) { return }
+    $S.Expanded = $true
+    Keys $UI.Shell ([Windows.FrameworkElement]::WidthProperty) @(@(0, $UI.Shell.ActualWidth), @(460, $CARD_W, 'Out'))
+    Keys $UI.Shell ([Windows.FrameworkElement]::HeightProperty) @(@(0, $UI.Shell.ActualHeight), @(520, $CARD_H, 'Out'))
+    Anim $UI.PillLayer $OP 0 160
+    Anim $UI.CardLayer $OP 1 380 120 'Soft'
+    Anim $UI.FloatLyric $OP 0 160
+    $UI.CardLayer.IsHitTestVisible = $true
+    $UI.PillLayer.IsHitTestVisible = $false
+    Refresh-Volume
+}
+
+function Collapse {
+    if (-not $S.Expanded) { return }
+    $S.Expanded = $false
+    Keys $UI.Shell ([Windows.FrameworkElement]::WidthProperty) @(@(0, $UI.Shell.ActualWidth), @(440, $PILL_W, 'Out'))
+    Keys $UI.Shell ([Windows.FrameworkElement]::HeightProperty) @(@(0, $UI.Shell.ActualHeight), @(420, $PILL_H, 'Out'))
+    Anim $UI.CardLayer $OP 0 160
+    Anim $UI.PillLayer $OP 1 320 160 'Soft'
+    $UI.CardLayer.IsHitTestVisible = $false
+    $UI.PillLayer.IsHitTestVisible = $true
+    $UI.SaveRow.Visibility = 'Collapsed'
+    if ($S.View -ne 'Player') { Show-View 'Player' -Instant }
+    Update-FloatLyric -Force
+}
+
+$hoverTimer = New-Object Windows.Threading.DispatcherTimer
+$hoverTimer.Interval = [TimeSpan]::FromMilliseconds(160)
+$hoverTimer.Add_Tick({ $hoverTimer.Stop(); if ($UI.Shell.IsMouseOver) { Expand } })
+$leaveTimer = New-Object Windows.Threading.DispatcherTimer
+$leaveTimer.Interval = [TimeSpan]::FromMilliseconds(900)
+$leaveTimer.Add_Tick({
+    $leaveTimer.Stop()
+    if (-not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
+})
+$UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded) { $hoverTimer.Start() } })
+$UI.Shell.Add_MouseLeave({ $hoverTimer.Stop(); $leaveTimer.Start() })
+
+# drag the widget anywhere by its background
+$UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
+    if ($e.Handled) { return }
+    if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
+    try { $window.DragMove() } catch {}
+    Queue-Save })
+
+function Show-View([string]$name, [switch]$Instant) {
+    $S.View = $name
+    $ms = if ($Instant) { 1 } else { 320 }
+    if ($name -eq 'Eq') {
+        Anim $UI.PlayerView $OP 0 ([Math]::Min($ms, 180)); Anim $UI.PlayerX $TX -40 $ms
+        Anim $UI.EqView $OP 1 $ms 60 'Soft'; Anim $UI.EqX $TX 0 $ms 60
+        $UI.PlayerView.IsHitTestVisible = $false; $UI.EqView.IsHitTestVisible = $true
+        Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch
+    } else {
+        Anim $UI.EqView $OP 0 ([Math]::Min($ms, 180)); Anim $UI.EqX $TX 40 $ms
+        Anim $UI.PlayerView $OP 1 $ms 60 'Soft'; Anim $UI.PlayerX $TX 0 $ms 60
+        $UI.EqView.IsHitTestVisible = $false; $UI.PlayerView.IsHitTestVisible = $true
+        $UI.SaveRow.Visibility = 'Collapsed'
+    }
+}
+$UI.EqBtn.Add_Click({ Show-View 'Eq' })
+$UI.BackBtn.Add_Click({ Show-View 'Player' })
+
+# ------------------------------------------------------------------ now playing (Windows media controls)
+$M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''
+        PosBase = 0.0; PosAt = [DateTime]::Now; Dur = 0.0; Playing = $false; Shuffle = $false; Repeat = 0
+        SeekDrag = $false; SeekPreview = -1.0; SeekSentAt = [DateTime]::MinValue; VolDrag = $false; PreDrag = $false; AppVol = $false; Vol = 0.5
+        CanShuffle = $false; CanRepeat = $false; ModeHold = [DateTime]::MinValue; ArtTries = 0 }
+
+$WinRtAsTask = $null
+try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $WinRtAsTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } |
+        Select-Object -First 1
+    $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $null = [Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.IRandomAccessStreamReference, Windows.Storage.Streams, ContentType = WindowsRuntime]
+} catch { $WinRtAsTask = $null }
+
+function Wait-WinRT($asyncOp, [type]$type, [int]$ms = 1500) {
+    $task = $WinRtAsTask.MakeGenericMethod($type).Invoke($null, @($asyncOp))
+    if (-not $task.Wait($ms)) { return $null }
+    return $task.Result
+}
+
+function App-Info([string]$aumid) {
+    $id = $aumid
+    if ($id -match '!') { $id = $id.Split('!')[-1] }
+    $id = [IO.Path]::GetFileNameWithoutExtension($id)
+    $low = $aumid.ToLowerInvariant()
+    if ($low -match 'spotify') { return @{ Name = 'Spotify'; Proc = 'Spotify' } }
+    if ($low -match 'chrome') { return @{ Name = 'Chrome'; Proc = 'chrome' } }
+    if ($low -match 'msedge|edge') { return @{ Name = 'Edge'; Proc = 'msedge' } }
+    if ($low -match 'firefox') { return @{ Name = 'Firefox'; Proc = 'firefox' } }
+    if ($low -match 'opera') { return @{ Name = 'Opera'; Proc = 'opera' } }
+    if ($low -match 'brave') { return @{ Name = 'Brave'; Proc = 'brave' } }
+    if ($low -match 'zunemusic|media') { return @{ Name = 'Media Player'; Proc = 'Microsoft.Media.Player' } }
+    return @{ Name = $id; Proc = $id }
+}
+
+function Fmt([double]$sec) {
+    if ($sec -lt 0 -or [double]::IsNaN($sec)) { $sec = 0 }
+    $t = [TimeSpan]::FromSeconds([Math]::Floor($sec))
+    if ($t.TotalHours -ge 1) { return ('{0}:{1:00}:{2:00}' -f [int][Math]::Floor($t.TotalHours), $t.Minutes, $t.Seconds) }
+    return ('{0}:{1:00}' -f [int][Math]::Floor($t.TotalMinutes), $t.Seconds)
+}
+
+function Get-Pos {
+    $p = $M.PosBase
+    if ($M.Playing) { $p += ([DateTime]::Now - $M.PosAt).TotalSeconds }
+    if ($M.Dur -gt 0) { $p = [Math]::Min($p, $M.Dur) }
+    return [Math]::Max(0, $p)
+}
+
+function Set-Art($bmp) {
+    if ($bmp) {
+        # new artwork arrives through a soft blur
+        $UI.ArtBack.Source = $UI.ArtFront.Source
+        $UI.ArtFront.Source = $bmp
+        $UI.ArtFront.Opacity = 0
+        Keys $UI.ArtFront $OP @(@(0, 0), @(520, 1, 'Soft'))
+        Keys $UI.ArtBlur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 22), @(650, 0, 'Out'))
+        Anim $UI.ArtMark $OP 0 300
+        $UI.PillArt.ImageSource = $bmp
+        # backdrop: the art shrunk to a few pixels and stretched back up = a smooth, cheap blur
+        try {
+            $tiny = New-Object Windows.Media.Imaging.TransformedBitmap($bmp, (New-Object Windows.Media.ScaleTransform((18.0 / $bmp.PixelWidth), (18.0 / $bmp.PixelHeight))))
+            $tiny.Freeze()
+            $UI.Backdrop.Source = $tiny
+            Keys $UI.Backdrop $OP @(@(0, 0), @(700, 1, 'Soft'))
+            Anim $UI.Shade $OP 1 500
+        } catch {}
+        Set-Tint $bmp
+    } else {
+        $UI.ArtFront.Source = $null; $UI.ArtBack.Source = $null
+        Anim $UI.ArtMark $OP 0.85 300
+        $UI.PillArt.ImageSource = $markBmp
+        Anim $UI.Tint $OP 0 500; Anim $UI.Backdrop $OP 0 500; Anim $UI.Shade $OP 0 500
+        Set-AlbumColour $null
+    }
+}
+
+# album colour for the visualizer, bars, seek bar and play-button glow (white when there's no art)
+function Set-AlbumColour($c) {
+    if ($c) {
+        $light = [Windows.Media.Color]::FromRgb([byte]($c.R + (255 - $c.R) * 0.5), [byte]($c.G + (255 - $c.G) * 0.5), [byte]($c.B + (255 - $c.B) * 0.5))
+    } else { $light = [Windows.Media.Color]::FromRgb(242, 242, 246) }
+    $br = New-Object Windows.Media.SolidColorBrush($light); $br.Freeze()
+    foreach ($bar in $Viz.Bars) { $bar.Fill = $br }
+    foreach ($bar in $Viz.Pill) { $bar.Fill = $br }
+    if ($c) {
+        $sg = New-Object Windows.Media.LinearGradientBrush
+        $sg.StartPoint = New-Object Windows.Point(0, 0); $sg.EndPoint = New-Object Windows.Point(1, 0)
+        $sg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromRgb(236, 236, 242)), 0)))
+        $sg.GradientStops.Add((New-Object Windows.Media.GradientStop($light, 1)))
+        $UI.SeekFill.Background = $sg
+    } else { $UI.SeekFill.Background = $window.FindResource('Chrome') }
+    $UI.PlayGlow.Color = $light
+    $UI.PlayGlow.Opacity = $(if ($c) { 0.55 } else { 0.3 })
+    $M.AlbumHex = $(if ($c) { '#{0:X2}{1:X2}{2:X2}' -f $light.R, $light.G, $light.B } else { $null })
+    if ($S.AccentMode -eq 'Album') { Refresh-Accent }
+}
+
+function Set-Tint($bmp) {
+    try {
+        $small = New-Object Windows.Media.Imaging.TransformedBitmap($bmp, (New-Object Windows.Media.ScaleTransform((8.0 / $bmp.PixelWidth), (8.0 / $bmp.PixelHeight))))
+        $conv = New-Object Windows.Media.Imaging.FormatConvertedBitmap($small, [Windows.Media.PixelFormats]::Bgra32, $null, 0)
+        $w = $conv.PixelWidth; $h = $conv.PixelHeight
+        $px = New-Object byte[] ($w * $h * 4)
+        $conv.CopyPixels($px, $w * 4, 0)
+        $rr = 0.0; $gg = 0.0; $bb = 0.0; $nn = 0.0
+        for ($i = 0; $i -lt $px.Length; $i += 4) {
+            $mx = [Math]::Max($px[$i + 2], [Math]::Max($px[$i + 1], $px[$i])); $mn = [Math]::Min($px[$i + 2], [Math]::Min($px[$i + 1], $px[$i]))
+            $wgt = 1 + ($mx - $mn) / 32.0          # favour colourful pixels over greys
+            $rr += $px[$i + 2] * $wgt; $gg += $px[$i + 1] * $wgt; $bb += $px[$i] * $wgt; $nn += $wgt
+        }
+        $cr = [byte]([Math]::Min(255, $rr / $nn * 0.55)); $cg = [byte]([Math]::Min(255, $gg / $nn * 0.55)); $cb = [byte]([Math]::Min(255, $bb / $nn * 0.55))
+        $UI.TintA.Color = [Windows.Media.Color]::FromArgb(170, $cr, $cg, $cb)
+        $UI.TintB.Color = [Windows.Media.Color]::FromArgb(40, $cr, $cg, $cb)
+        Anim $UI.Tint $OP 1 700 0 'Soft'
+        $raw = [Windows.Media.Color]::FromRgb([byte]([Math]::Min(255, $rr / $nn)), [byte]([Math]::Min(255, $gg / $nn)), [byte]([Math]::Min(255, $bb / $nn)))
+        Set-AlbumColour $raw
+    } catch {}
+}
+
+# The cover picture comes back as a bare Windows interface that PowerShell can't call directly
+# (it silently returns nothing), so every step goes through .NET reflection, which can.
+$ArtLog = Join-Path $DataDir 'art.log'
+function Log-Art([string]$msg) {
+    try { Add-Content -Path $ArtLog -Value ((Get-Date).ToString('HH:mm:ss') + '  ' + $msg) } catch {}
+}
+try { if ((Test-Path $ArtLog) -and (Get-Item $ArtLog).Length -gt 200KB) { Remove-Item $ArtLog -Force } } catch {}
+
+function Load-Thumbnail($props) {
+    try {
+        $ref = $props.Thumbnail
+        if (-not $ref) { Log-Art 'no thumbnail from the player yet'; return $null }
+        $openRead = [Windows.Storage.Streams.IRandomAccessStreamReference].GetMethod('OpenReadAsync')
+        $openOp = $openRead.Invoke($ref, $null)
+        $ras = Wait-WinRT $openOp ([Windows.Storage.Streams.IRandomAccessStreamWithContentType]) 3000
+        if (-not $ras) { Log-Art 'OpenReadAsync gave nothing'; return $null }
+        $asStream = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream]))
+        $net = $asStream.Invoke($null, @($ras))
+        $ms = New-Object IO.MemoryStream
+        $net.CopyTo($ms)
+        try { $net.Dispose() } catch {}
+        if ($ms.Length -lt 64) { Log-Art ('picture too small: ' + $ms.Length + ' bytes'); return $null }
+        $ms.Position = 0
+        $bmp = New-Object Windows.Media.Imaging.BitmapImage
+        $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.StreamSource = $ms; $bmp.EndInit(); $bmp.Freeze()
+        if ($bmp.PixelWidth -lt 2) { Log-Art 'picture did not decode'; return $null }
+        return $bmp
+    } catch {
+        $ex = $_.Exception
+        while ($ex.InnerException) { $ex = $ex.InnerException }
+        Log-Art ('failed: ' + $ex.GetType().Name + ': ' + $ex.Message)
+        return $null
+    }
+}
+
+function Set-Nothing {
+    $M.Key = ''; $M.Sess = $null; $M.Playing = $false; $M.Dur = 0; $M.PosBase = 0
+    $UI.PillTitle.Text = 'Nothing playing'; $UI.PillArtist.Text = 'Unmusique'
+    $UI.CardTitle.Text = 'Nothing playing'; $UI.CardArtist.Text = 'Play something in Spotify, a browser or any player'
+    $UI.SourceText.Text = ''
+    Set-Art $null
+    Set-PlayIcon
+    Clear-Lyrics
+}
+
+function Poll-Media {
+    if (-not $WinRtAsTask) { return }
+    try {
+        if (-not $M.Mgr) {
+            $M.Mgr = Wait-WinRT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
+                                ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+        }
+        $sess = if ($M.Mgr) { $M.Mgr.GetCurrentSession() } else { $null }
+        if (-not $sess) { if ($M.Key -ne '<none>') { Set-Nothing; $M.Key = '<none>' }; return }
+        $M.Sess = $sess
+        $props = Wait-WinRT ($sess.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+        if (-not $props -or -not $props.Title) { return }
+
+        $pb = $sess.GetPlaybackInfo()
+        $tl = $sess.GetTimelineProperties()
+        $M.Playing = ($pb.PlaybackStatus.ToString() -eq 'Playing')
+        if (-not $M.SeekDrag) {
+            $at = $tl.LastUpdatedTime.LocalDateTime
+            if ($at.Year -lt 2000) { $at = [DateTime]::Now }
+            $M.PosBase = $tl.Position.TotalSeconds; $M.PosAt = $at
+        }
+        $M.Dur = ($tl.EndTime - $tl.StartTime).TotalSeconds
+        $ctl = $pb.Controls
+        $M.CanShuffle = [bool]$ctl.IsShuffleEnabled
+        $M.CanRepeat = [bool]$ctl.IsRepeatEnabled
+        if ([DateTime]::Now -gt $M.ModeHold) {
+            if ($null -ne $pb.IsShuffleActive) { $M.Shuffle = [bool]$pb.IsShuffleActive }
+            if ($null -ne $pb.AutoRepeatMode) { $M.Repeat = [int]$pb.AutoRepeatMode }
+        }
+        Set-PlayIcon; Update-ModeButtons
+
+        $key = ($sess.SourceAppUserModelId + '|' + $props.Artist + '|' + $props.Title)
+        if ($key -ne $M.Key) {
+            $M.Key = $key
+            $info = App-Info $sess.SourceAppUserModelId
+            $M.App = $info.Name; $M.Proc = $info.Proc
+            $M.Title = [string]$props.Title; $M.Artist = [string]$props.Artist
+            $UI.SourceText.Text = $M.App
+            $UI.ArtBox.ToolTip = 'Playing in ' + $M.App
+            $UI.PillTitle.Text = $M.Title; $UI.PillArtist.Text = $(if ($M.Artist) { $M.Artist } else { $M.App })
+            $UI.CardTitle.Text = $M.Title; $UI.CardArtist.Text = $(if ($M.Artist) { $M.Artist } else { $M.App })
+            foreach ($tb in $UI.CardTitle, $UI.CardArtist, $UI.PillTitle, $UI.PillArtist) { $tb.Opacity = 0; Anim $tb $OP 1 420 0 'Soft' }
+            $M.ArtTries = 8
+            Refresh-Volume
+            Start-Lyrics
+        }
+        if ($M.ArtTries -gt 0) {
+            $bmp = Load-Thumbnail $props
+            if ($bmp) { $M.ArtTries = 0; Set-Art $bmp }
+            else { $M.ArtTries--; if ($M.ArtTries -eq 0) { Set-Art $null } }
+        }
+    } catch {}
+}
+
+function Set-PlayIcon {
+    $UI.PlayBtn.Content = $(if ($M.Playing) { [string][char]0xE769 } else { [string][char]0xE768 })
+}
+
+function Update-ModeButtons {
+    $UI.ShuffleBtn.Background = Brush $(if ($M.Shuffle -and $M.CanShuffle) { (Acc 'CC') } else { '#1FFFFFFF' })
+    $UI.RepeatBtn.Background = Brush $(if ($M.Repeat -gt 0 -and $M.CanRepeat) { (Acc 'CC') } else { '#1FFFFFFF' })
+    $UI.ShuffleBtn.Opacity = $(if ($M.CanShuffle) { 1.0 } else { 0.35 })
+    $UI.RepeatBtn.Opacity = $(if ($M.CanRepeat) { 1.0 } else { 0.35 })
+    $who = if ($M.App) { $M.App } else { 'This app' }
+    $UI.ShuffleBtn.ToolTip = $(if ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
+    $UI.RepeatBtn.ToolTip = $(if ($M.CanRepeat) { 'Repeat: off, all, one' } else { "$who doesn't let other apps change repeat" })
+    $UI.RepeatBtn.Content = $(if ($M.Repeat -eq 1) { [string][char]0xE8ED } else { [string][char]0xE8EE })
+    $UI.RepeatBadge.Visibility = $(if ($M.Repeat -eq 1) { 'Visible' } else { 'Collapsed' })
+}
+
+function Media-Call([scriptblock]$action) {
+    if (-not $M.Sess) { return }
+    try { [void](& $action $M.Sess) } catch {}
+    $pollSoon.Stop(); $pollSoon.Start()
+}
+$pollSoon = New-Object Windows.Threading.DispatcherTimer
+$pollSoon.Interval = [TimeSpan]::FromMilliseconds(250)
+$pollSoon.Add_Tick({ $pollSoon.Stop(); Poll-Media })
+
+$UI.PlayBtn.Add_Click({
+    $M.Playing = -not $M.Playing; $M.PosBase = Get-Pos; $M.PosAt = [DateTime]::Now; Set-PlayIcon
+    Media-Call { param($x) $x.TryTogglePlayPauseAsync() } })
+$UI.NextBtn.Add_Click({ Media-Call { param($x) $x.TrySkipNextAsync() } })
+$UI.PrevBtn.Add_Click({ Media-Call { param($x) $x.TrySkipPreviousAsync() } })
+$UI.ShuffleBtn.Add_Click({
+    if (-not $M.CanShuffle) { return }
+    $M.Shuffle = -not $M.Shuffle; $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
+    $want = $M.Shuffle
+    Media-Call { param($x) $x.TryChangeShuffleActiveAsync($want) } })
+$UI.RepeatBtn.Add_Click({
+    if (-not $M.CanRepeat) { return }
+    # Windows' values: 0 = off, 1 = this song, 2 = whole list. Cycle off -> list -> song -> off
+    $M.Repeat = switch ($M.Repeat) { 0 { 2 } 2 { 1 } default { 0 } }
+    $M.ModeHold = [DateTime]::Now.AddSeconds(2.5)
+    Update-ModeButtons
+    $mode = [Windows.Media.MediaPlaybackAutoRepeatMode]$M.Repeat
+    Media-Call { param($x) $x.TryChangeAutoRepeatModeAsync($mode) } })
+
+# seek bar
+function Update-Seek {
+    $pos = if ($M.SeekDrag -and $M.SeekPreview -ge 0) { [double]$M.SeekPreview } else { [double](Get-Pos) }
+    $Sl.Seek.Tgt = $(if ($M.Dur -gt 0) { [Math]::Min([double]1.0, $pos / [double]$M.Dur) } else { [double]0.0 })
+    $Sl.Seek.Fast = $M.SeekDrag
+    $UI.PosText.Text = Fmt $pos
+    $UI.DurText.Text = Fmt $M.Dur
+}
+function Seek-FromX([double]$x) {
+    $w = $UI.SeekTrack.ActualWidth
+    if ($w -le 0 -or $M.Dur -le 0) { return }
+    $M.SeekPreview = [Math]::Min([double]1.0, [Math]::Max([double]0.0, ([double]$x - 6.5) / [Math]::Max(1.0, $w - 13))) * [double]$M.Dur
+    Update-Seek
+    # scrub: the song follows the bar while you drag (a few jumps a second so the player keeps up)
+    if ($M.SeekDrag -and ([DateTime]::Now - $M.SeekSentAt).TotalMilliseconds -ge 140) {
+        $M.SeekSentAt = [DateTime]::Now
+        $scrubTo = [double]$M.SeekPreview
+        if ($M.Sess) { try { [void]$M.Sess.TryChangePlaybackPositionAsync([long]($scrubTo * 10000000)) } catch {} }
+        $Ly.Current = -2
+    }
+}
+$UI.SeekTrack.Add_MouseLeftButtonDown({ param($src, $e)
+    $M.SeekDrag = $true; [void]$UI.SeekTrack.CaptureMouse(); Seek-FromX ($e.GetPosition($UI.SeekTrack).X); $e.Handled = $true })
+$UI.SeekTrack.Add_MouseMove({ param($src, $e) if ($M.SeekDrag) { Seek-FromX ($e.GetPosition($UI.SeekTrack).X) } })
+$UI.SeekTrack.Add_MouseLeftButtonUp({ param($src, $e)
+    if ($M.SeekDrag) {
+        $M.SeekDrag = $false; $UI.SeekTrack.ReleaseMouseCapture()
+        if ($M.SeekPreview -ge 0) {
+            $target = $M.SeekPreview
+            $M.PosBase = $target; $M.PosAt = [DateTime]::Now; $M.SeekPreview = -1
+            Media-Call { param($x) $x.TryChangePlaybackPositionAsync([long]($target * 10000000)) }
+            $Ly.Current = -2
+        }
+        if (-not $UI.SeekTrack.IsMouseOver) { Hover-Slider $UI.SeekBg $UI.SeekFill $UI.SeekThumb $UI.SeekThumbScale 4 6 $false $false }
+    }
+    $e.Handled = $true })
+
+# volume of the app that's playing (or the whole PC if that app can't be found)
+function Draw-Volume {
+    $Sl.Vol.Tgt = [double]$M.Vol
+    $Sl.Vol.Fast = $M.VolDrag
+    $UI.MuteIcon.Text = $(if ($M.Vol -le 0.001) { [string][char]0xE74F } else { [string][char]0xE993 })
+}
+function Refresh-Volume {
+    if (-not $AudioOk) { $UI.VolLabel.Text = ''; return }
+    $v = [UmAudio]::GetVolume($M.Proc)
+    if ($v -ge 0) { $M.Vol = $v }
+    $M.AppVol = [UmAudio]::HasApp($M.Proc)
+    $UI.VolLabel.Text = $(if ($M.AppVol) { $M.App + ' volume' } else { 'PC volume' })
+    Draw-Volume
+}
+function Vol-FromX([double]$x) {
+    $w = $UI.VolTrack.ActualWidth
+    if ($w -le 0) { return }
+    $M.Vol = [Math]::Min([double]1.0, [Math]::Max([double]0.0, ([double]$x - 6.5) / [Math]::Max(1.0, $w - 13)))
+    Draw-Volume
+    if ($AudioOk) { [void][UmAudio]::SetVolume($M.Proc, [float]$M.Vol) }
+}
+$UI.VolTrack.Add_MouseLeftButtonDown({ param($src, $e) $M.VolDrag = $true; [void]$UI.VolTrack.CaptureMouse(); Vol-FromX ($e.GetPosition($UI.VolTrack).X); $e.Handled = $true })
+$UI.VolTrack.Add_MouseMove({ param($src, $e) if ($M.VolDrag) { Vol-FromX ($e.GetPosition($UI.VolTrack).X) } })
+$UI.VolTrack.Add_MouseLeftButtonUp({ param($src, $e)
+    $M.VolDrag = $false; $Sl.Vol.Fast = $false; $UI.VolTrack.ReleaseMouseCapture()
+    if (-not $UI.VolTrack.IsMouseOver) { Hover-Slider $UI.VolBg $UI.VolFill $UI.VolThumb $UI.VolThumbScale 5 7 $false $false }
+    $e.Handled = $true })
+$UI.VolTrack.Add_SizeChanged({ Draw-Slider $Sl.Vol })
+$UI.MuteIcon.Add_MouseLeftButtonDown({ param($src, $e)
+    if ($M.Vol -gt 0.001) { $M.LastVol = $M.Vol; Vol-FromX 0 } else { $restore = if ($M.LastVol) { $M.LastVol } else { 0.5 }; Vol-FromX ($restore * $UI.VolTrack.ActualWidth) }
+    $e.Handled = $true })
+$UI.PlayerView.Add_MouseWheel({ param($src, $e)
+    $M.Vol = [Math]::Min([double]1.0, [Math]::Max([double]0.0, [double]$M.Vol + 0.05 * [Math]::Sign($e.Delta))); Draw-Volume
+    if ($AudioOk) { [void][UmAudio]::SetVolume($M.Proc, [float]$M.Vol) }
+    $e.Handled = $true })
+
+# ------------------------------------------------------------------ visualizer (moves with the real output level)
+$VIZ_N = 28; $PILL_N = 5
+$Viz = @{ Bars = @(); H = New-Object double[] $VIZ_N; Phase = New-Object double[] $VIZ_N; Shape = New-Object double[] $VIZ_N
+          Pill = @(); PH = New-Object double[] $PILL_N; Level = 0.0; Rand = New-Object Random }
+for ($i = 0; $i -lt $VIZ_N; $i++) {
+    $r = New-Object Windows.Shapes.Rectangle
+    $r.Width = 6; $r.RadiusX = 3; $r.RadiusY = 3; $r.Height = 4
+    $r.Fill = Brush '#F2F2F6'; $r.Opacity = 0.92
+    [Windows.Controls.Canvas]::SetLeft($r, $i * 10)
+    [Windows.Controls.Canvas]::SetBottom($r, 0)
+    [void]$UI.Viz.Children.Add($r)
+    $Viz.Bars += $r
+    $x = $i / ($VIZ_N - 1)
+    $Viz.Shape[$i] = 0.55 + 0.45 * [Math]::Exp(-[Math]::Pow(($x - 0.28) / 0.33, 2)) - 0.25 * $x
+    $Viz.Phase[$i] = $Viz.Rand.NextDouble() * 6.28
+}
+for ($i = 0; $i -lt $PILL_N; $i++) {
+    $r = New-Object Windows.Shapes.Rectangle
+    $r.Width = 3.5; $r.RadiusX = 1.75; $r.RadiusY = 1.75; $r.Height = 4
+    $r.Fill = $window.FindResource('Chrome')
+    [Windows.Controls.Canvas]::SetLeft($r, $i * 7)
+    [void]$UI.PillBars.Children.Add($r)
+    $Viz.Pill += $r
+}
+
+function Tick-Viz {
+    $peak = if ($AudioOk) { [UmAudio]::Peak() } else { 0 }
+    if (-not $M.Playing) { $peak = 0 }
+    $lvl = [Math]::Pow([Math]::Min(1, $peak * 1.35), 0.6)
+    $Viz.Level += ($lvl - $Viz.Level) * $(if ($lvl -gt $Viz.Level) { 0.55 } else { 0.18 })
+    $t = [Environment]::TickCount / 1000.0
+    if ($S.Expanded -and $S.View -eq 'Player') {
+        for ($i = 0; $i -lt $VIZ_N; $i++) {
+            $wob = 0.62 + 0.38 * [Math]::Sin($t * (2.1 + $i * 0.17) + $Viz.Phase[$i]) * [Math]::Sin($t * 1.3 + $i * 0.9)
+            $target = 4 + 64 * $Viz.Level * $Viz.Shape[$i] * (0.55 + 0.45 * $wob) * (0.85 + 0.3 * $Viz.Rand.NextDouble())
+            $Viz.H[$i] += ($target - $Viz.H[$i]) * $(if ($target -gt $Viz.H[$i]) { 0.6 } else { 0.22 })
+            $Viz.Bars[$i].Height = [Math]::Max(4, $Viz.H[$i])
+        }
+    } elseif (-not $S.Expanded) {
+        for ($i = 0; $i -lt $PILL_N; $i++) {
+            $wob = 0.5 + 0.5 * [Math]::Sin($t * (5.3 + $i * 1.7) + $i * 2.1)
+            $target = 4 + 18 * [Math]::Max($Viz.Level, $(if ($M.Playing) { 0.18 } else { 0 })) * (0.4 + 0.6 * $wob)
+            $Viz.PH[$i] += ($target - $Viz.PH[$i]) * 0.4
+            $h = [Math]::Max(4, $Viz.PH[$i])
+            $Viz.Pill[$i].Height = $h
+            [Windows.Controls.Canvas]::SetTop($Viz.Pill[$i], (22 - $h) / 2)
+        }
+    }
+}
+
+
+# Compiled visualizer: runs on every screen refresh without going through PowerShell, so it stays smooth.
+$VizFast = $false
+try {
+    Add-Type -AssemblyName System.Xaml
+    $wpfRefs = @([Windows.UIElement].Assembly.Location, [Windows.Window].Assembly.Location, [Windows.DependencyObject].Assembly.Location,
+                 [System.Xaml.XamlSchemaContext].Assembly.Location, 'System.dll')
+    Add-Type -Language CSharp -ReferencedAssemblies $wpfRefs -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] public class UvEnumCo { }
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUvEnum {
+    [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IUvDevice device);
+}
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUvDevice { [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUvMeter { [PreserveSig] int GetPeakValue(out float peak); }
+
+public static class UmViz {
+    public static bool Playing, ShowCard, ShowPill;
+    static Rectangle[] bars, pill;
+    static double[] h, ph, phase, shape, jit, jitTarget;
+    static double level;
+    static Random rnd = new Random();
+    static DateTime last = DateTime.Now, meterAt = DateTime.MinValue, jitAt = DateTime.MinValue;
+    static IUvMeter meter;
+    static bool hooked;
+
+    static float Peak() {
+        try {
+            if (meter == null || (DateTime.Now - meterAt).TotalSeconds > 4) {
+                meterAt = DateTime.Now; meter = null;
+                IUvEnum en = (IUvEnum)new UvEnumCo(); IUvDevice dev;
+                if (en.GetDefaultAudioEndpoint(0, 1, out dev) == 0 && dev != null) {
+                    Guid g = new Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"); object o;
+                    if (dev.Activate(ref g, 23, IntPtr.Zero, out o) == 0) meter = o as IUvMeter;
+                }
+            }
+            float p = 0; if (meter != null) meter.GetPeakValue(out p); return p;
+        } catch { meter = null; return 0f; }
+    }
+
+    public static void Start(Rectangle[] cardBars, Rectangle[] pillBars) {
+        bars = cardBars; pill = pillBars;
+        int n = bars.Length;
+        h = new double[n]; phase = new double[n]; shape = new double[n]; jit = new double[n]; jitTarget = new double[n];
+        ph = new double[pill.Length];
+        for (int i = 0; i < n; i++) {
+            double x = i / (double)(n - 1);
+            shape[i] = 0.55 + 0.45 * Math.Exp(-Math.Pow((x - 0.28) / 0.33, 2)) - 0.25 * x;
+            phase[i] = rnd.NextDouble() * 6.28; jit[i] = jitTarget[i] = 1;
+        }
+        if (!hooked) { CompositionTarget.Rendering += OnFrame; hooked = true; }
+    }
+
+    static void OnFrame(object sender, EventArgs e) {
+        DateTime now = DateTime.Now;
+        double dt = Math.Min(0.05, (now - last).TotalSeconds); last = now;
+        if (bars == null || (!ShowCard && !ShowPill)) return;
+        float peak = Playing ? Peak() : 0f;
+        double lvl = Math.Pow(Math.Min(1.0, peak * 1.35), 0.6);
+        level += (lvl - level) * (1 - Math.Exp(-dt * (lvl > level ? 30 : 7)));
+        double t = Environment.TickCount / 1000.0;
+        if ((now - jitAt).TotalMilliseconds > 85) {            // fresh random texture ~12x a second
+            jitAt = now;
+            for (int i = 0; i < jitTarget.Length; i++) jitTarget[i] = 0.8 + 0.4 * rnd.NextDouble();
+        }
+        if (ShowCard) {
+            for (int i = 0; i < bars.Length; i++) {
+                jit[i] += (jitTarget[i] - jit[i]) * (1 - Math.Exp(-dt * 14));
+                double wob = 0.62 + 0.38 * Math.Sin(t * (2.1 + i * 0.17) + phase[i]) * Math.Sin(t * 1.3 + i * 0.9);
+                double target = 4 + 64 * level * shape[i] * (0.55 + 0.45 * wob) * jit[i];
+                h[i] += (target - h[i]) * (1 - Math.Exp(-dt * (target > h[i] ? 32 : 10)));
+                bars[i].Height = Math.Max(4, h[i]);
+            }
+        }
+        if (ShowPill) {
+            for (int i = 0; i < pill.Length; i++) {
+                double wob = 0.5 + 0.5 * Math.Sin(t * (5.3 + i * 1.7) + i * 2.1);
+                double target = 4 + 18 * Math.Max(level, Playing ? 0.18 : 0) * (0.4 + 0.6 * wob);
+                ph[i] += (target - ph[i]) * (1 - Math.Exp(-dt * 16));
+                double hh = Math.Max(4, ph[i]);
+                pill[i].Height = hh;
+                Canvas.SetTop(pill[i], (22 - hh) / 2);
+            }
+        }
+    }
+}
+'@
+    [UmViz]::Start([Windows.Shapes.Rectangle[]]$Viz.Bars, [Windows.Shapes.Rectangle[]]$Viz.Pill)
+    $VizFast = $true
+} catch { $VizFast = $false; try { Set-Content -Path (Join-Path $env:APPDATA 'Unmusique\viz.log') -Value ($_ | Out-String) } catch {} }
+
+# Live YouTube video: mirrors the video playing in your browser into the card (background capture, ~15 fps)
+$VideoOk = $false
+try {
+    Add-Type -Language CSharp -ReferencedAssemblies $wpfRefs -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media.Imaging;
+
+public static class UmMirror {
+    public const int OW = 640, OH = 360;
+    public static volatile bool Enabled;
+    public static volatile bool Fresh;
+    public static volatile string Status = "";
+    public static IntPtr Hwnd = IntPtr.Zero;
+    static readonly object gate = new object();
+    static byte[] outBuf = new byte[OW * OH * 4];
+    static byte[] work = new byte[OW * OH * 4];
+    static int blackHold; static double lastLum = 20;
+    static Thread th;
+    static int rx, ry, rw, rh; static bool haveRect;
+    static float[] heat; static int[] prev; static int gw, gh, seen;
+    const int CELL = 8;
+    static int[] frame = new int[0];
+
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+    [StructLayout(LayoutKind.Sequential)] struct BMIH { public int size, w, h; public short planes, bpp; public int comp, sizeImg, xp, yp, used, imp; }
+    [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr hdc, ref BMIH bmi, uint usage, out IntPtr bits, IntPtr sec, uint off);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    static int[] small = new int[0];
+
+    // is the video area actually showing on screen (nothing on top of it)?
+    static bool OnScreen(RECT r) {
+        int[] fx = { 8, rw / 2, rw - 8, 8, rw - 8 }, fy = { 8, rh / 2, 8, rh - 8, rh - 8 };
+        for (int i = 0; i < fx.Length; i++) {
+            var p = new POINT { X = r.L + rx + fx[i], Y = r.T + ry + fy[i] };
+            IntPtr w = WindowFromPoint(p);
+            if (w == IntPtr.Zero || GetAncestor(w, 2) != Hwnd) return false;
+        }
+        return true;
+    }
+
+    static readonly string[] Browsers = { "chrome", "msedge", "brave", "firefox", "opera", "opera_gx", "vivaldi", "arc", "chromium", "thorium",
+        "browser" /* Yandex */, "zen", "librewolf", "waterfox", "floorp", "mercury", "duckduckgo", "comet", "iridium", "ungoogled-chromium",
+        "epic", "maxthon", "sidekick", "whale", "cent", "torch", "slimjet", "avast secure browser", "avastbrowser", "ccleanerbrowser", "seamonkey", "palemoon" };
+
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    public static void Start() {
+        if (th != null) return;
+        try { timeBeginPeriod(1); } catch { }   // precise frame timing
+        th = new Thread(Loop); th.IsBackground = true; th.Priority = ThreadPriority.BelowNormal; th.Start();
+    }
+
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    public static bool Hidden;
+    static IntPtr hidWnd = IntPtr.Zero; static int hidX, hidY;
+    public static bool HideBrowser() {
+        IntPtr h = Hwnd != IntPtr.Zero ? Hwnd : FindYouTube();
+        if (h == IntPtr.Zero) return false;
+        if (IsIconic(h)) ShowWindow(h, 4);            // un-minimize without stealing focus
+        RECT r; GetWindowRect(h, out r);
+        hidWnd = h; hidX = r.L; hidY = r.T;
+        int right = GetSystemMetrics(76) + GetSystemMetrics(78);   // edge of all monitors
+        SetWindowPos(h, IntPtr.Zero, right + 200, r.T, 0, 0, 0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
+        Hidden = true; return true;
+    }
+    public static void ShowBrowser() {
+        if (hidWnd != IntPtr.Zero && IsWindow(hidWnd)) SetWindowPos(hidWnd, IntPtr.Zero, hidX, hidY, 0, 0, 0x0001 | 0x0004);
+        Hidden = false; hidWnd = IntPtr.Zero;
+    }
+
+    public static void Focus() {
+        if (Hidden) ShowBrowser();
+        IntPtr h = Hwnd;
+        if (h == IntPtr.Zero) return;
+        if (IsIconic(h)) ShowWindow(h, 9);
+        SetForegroundWindow(h);
+    }
+
+    public static void CopyTo(WriteableBitmap wb) {
+        lock (gate) { wb.WritePixels(new Int32Rect(0, 0, OW, OH), outBuf, OW * 4, 0); Fresh = false; }
+    }
+
+    static IntPtr FindYouTube() {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h)) return true;
+            int len = GetWindowTextLength(h); if (len == 0) return true;
+            var sb = new StringBuilder(len + 1); GetWindowText(h, sb, sb.Capacity);
+            if (sb.ToString().IndexOf("YouTube", StringComparison.OrdinalIgnoreCase) < 0) return true;
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            try {
+                string pn = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();
+                foreach (var b in Browsers) if (pn == b) { found = h; return false; }
+            } catch { }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    static void Loop() {
+        IntPtr memDC = IntPtr.Zero, dib = IntPtr.Zero, old = IntPtr.Zero, bits = IntPtr.Zero;
+        int bw = 0, bh = 0; DateTime lastFind = DateTime.MinValue; int blackRun = 0, tick = 0;
+        IntPtr smallDC = IntPtr.Zero, sdib = IntPtr.Zero, sold = IntPtr.Zero, sbits = IntPtr.Zero; int sw = 0, sh = 0;
+        while (true) {
+            try {
+                if (!Enabled) { Thread.Sleep(150); continue; }
+                var t0 = DateTime.Now;
+                if (Hwnd == IntPtr.Zero || !IsWindow(Hwnd) || (DateTime.Now - lastFind).TotalSeconds > 2) {
+                    IntPtr f = FindYouTube(); lastFind = DateTime.Now;
+                    if (f != Hwnd) { Hwnd = f; haveRect = false; heat = null; }
+                }
+                if (Hwnd == IntPtr.Zero) { Status = "Play a YouTube video in your browser\n(keep its tab open)"; Thread.Sleep(400); continue; }
+                if (IsIconic(Hwnd)) { Status = "Your browser is minimized\nUse the hide-browser button instead of minimizing"; Thread.Sleep(400); continue; }
+                RECT r; GetWindowRect(Hwnd, out r);
+                int w = r.R - r.L, h = r.B - r.T;
+                if (w < 80 || h < 80) { Thread.Sleep(300); continue; }
+                if (w != bw || h != bh) {
+                    if (memDC != IntPtr.Zero) { SelectObject(memDC, old); DeleteObject(dib); DeleteDC(memDC); }
+                    memDC = CreateCompatibleDC(IntPtr.Zero);
+                    var bi = new BMIH { size = 40, w = w, h = -h, planes = 1, bpp = 32 };
+                    dib = CreateDIBSection(memDC, ref bi, 0, out bits, IntPtr.Zero, 0);
+                    old = SelectObject(memDC, dib);
+                    bw = w; bh = h; frame = new int[w * h]; heat = null; haveRect = false;
+                }
+                tick++;
+                if (haveRect && tick % 60 != 0 && OnScreen(r)) {
+                    // fast: copy only the video rectangle straight from the screen
+                    if (smallDC == IntPtr.Zero || sw != rw || sh != rh) {
+                        if (smallDC != IntPtr.Zero) { SelectObject(smallDC, sold); DeleteObject(sdib); DeleteDC(smallDC); }
+                        smallDC = CreateCompatibleDC(IntPtr.Zero);
+                        var sbi = new BMIH { size = 40, w = rw, h = -rh, planes = 1, bpp = 32 };
+                        sdib = CreateDIBSection(smallDC, ref sbi, 0, out sbits, IntPtr.Zero, 0);
+                        sold = SelectObject(smallDC, sdib); sw = rw; sh = rh; small = new int[rw * rh];
+                    }
+                    IntPtr scr = GetDC(IntPtr.Zero);
+                    BitBlt(smallDC, 0, 0, rw, rh, scr, r.L + rx, r.T + ry, 0x00CC0020);
+                    ReleaseDC(IntPtr.Zero, scr);
+                    Marshal.Copy(sbits, small, 0, rw * rh);
+                    double l2 = Scale(small, rw, rh, 0, 0, rw, rh);
+                    Status = "";
+                    int ms2 = (int)(DateTime.Now - t0).TotalMilliseconds;
+                    Thread.Sleep(Math.Max(1, 16 - ms2));   // ~60 fps
+                    continue;
+                }
+                if (!PrintWindow(Hwnd, memDC, 2)) { Status = "Couldn't read the browser window"; Thread.Sleep(300); continue; }
+                Marshal.Copy(bits, frame, 0, w * h);
+                Detect(w, h);
+                if (haveRect) {
+                    double lum = Scale(frame, w, h, rx, ry, rw, rh);
+                    if (lum < 3) blackRun++; else blackRun = 0;
+                    Status = blackRun > 45 ? "The video shows up black.\nTurn off hardware acceleration in your browser's settings" : "";
+                } else Status = "Finding the video…";
+                int ms = (int)(DateTime.Now - t0).TotalMilliseconds;
+                Thread.Sleep(Math.Max(5, 45 - ms));
+            } catch (Exception e) { Status = "Video error: " + e.Message; Thread.Sleep(500); }
+        }
+    }
+
+    // motion map: the video is the big area that keeps changing
+    static void Detect(int w, int h) {
+        int nw = w / CELL, nh = h / CELL;
+        if (heat == null || nw != gw || nh != gh) { gw = nw; gh = nh; heat = new float[gw * gh]; prev = new int[gw * gh]; seen = 0; }
+        for (int gy = 0; gy < gh; gy++) {
+            int row = (gy * CELL + CELL / 2) * w;
+            for (int gx = 0; gx < gw; gx++) {
+                int i = gy * gw + gx;
+                int p = frame[row + gx * CELL + CELL / 2], q = prev[i];
+                int d = Math.Abs((p & 255) - (q & 255)) + Math.Abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.Abs(((p >> 16) & 255) - ((q >> 16) & 255));
+                heat[i] = heat[i] * 0.97f + (d > 24 ? 1f : 0f);
+                prev[i] = p;
+            }
+        }
+        seen++;
+        if (seen % 8 == 0 && seen > 8) ComputeRect(w, h);
+    }
+
+    static void ComputeRect(int w, int h) {
+        bool[] m = new bool[gw * gh]; int cnt = 0;
+        for (int i = 0; i < m.Length; i++) if (heat[i] > 1.2f) { m[i] = true; cnt++; }
+        if (cnt < 24) return;
+        // biggest connected moving area
+        int[] lab = new int[m.Length]; int best = 0, bestN = 0, bx0 = 0, by0 = 0, bx1 = 0, by1 = 0, label = 0;
+        var stack = new System.Collections.Generic.Stack<int>();
+        for (int s = 0; s < m.Length; s++) {
+            if (!m[s] || lab[s] != 0) continue;
+            label++; int n = 0, x0 = int.MaxValue, y0 = int.MaxValue, x1 = 0, y1 = 0;
+            stack.Push(s); lab[s] = label;
+            while (stack.Count > 0) {
+                int c = stack.Pop(); n++; int cx = c % gw, cy = c / gw;
+                if (cx < x0) x0 = cx; if (cy < y0) y0 = cy; if (cx > x1) x1 = cx; if (cy > y1) y1 = cy;
+                for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+                    int nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+                    int k = ny * gw + nx; if (m[k] && lab[k] == 0) { lab[k] = label; stack.Push(k); }
+                }
+            }
+            if (n > bestN) { bestN = n; best = label; bx0 = x0; by0 = y0; bx1 = x1; by1 = y1; }
+        }
+        if (bestN < 24) return;
+        double X = bx0 * CELL, Y = by0 * CELL, W = (bx1 - bx0 + 1) * CELL, H = (by1 - by0 + 1) * CELL;
+        if (W * H < w * h * 0.03) return;
+        // fit to 16:9 around the moving area
+        double ar = 16.0 / 9.0;
+        if (W / H > ar) { double nh2 = W / ar; Y -= (nh2 - H) / 2; H = nh2; } else { double nw2 = H * ar; X -= (nw2 - W) / 2; W = nw2; }
+        if (W > w) { W = w; } if (H > h) { H = h; }
+        X = Math.Max(0, Math.Min(X, w - W)); Y = Math.Max(0, Math.Min(Y, h - H));
+        if (haveRect) {
+            double ix = Math.Max(0, Math.Min(rx + rw, X + W) - Math.Max(rx, X)), iy = Math.Max(0, Math.Min(ry + rh, Y + H) - Math.Max(ry, Y));
+            double inter = ix * iy, uni = rw * rh + W * H - inter;
+            if (inter / uni > 0.82) return;   // close enough: keep the picture steady
+        }
+        rx = (int)X; ry = (int)Y; rw = (int)W; rh = (int)H; haveRect = true;
+    }
+
+    static double Scale(int[] src, int w, int h, int X, int Y, int W, int H) {
+        double sum = 0;
+        for (int oy = 0; oy < OH; oy++) {
+            double fy = Y + (oy + 0.5) * H / OH;
+            int y0 = Math.Min(h - 1, (int)fy), y1 = Math.Min(h - 1, y0 + 1);
+            for (int ox = 0; ox < OW; ox++) {
+                double fx = X + (ox + 0.5) * W / OW;
+                int x0 = Math.Min(w - 1, (int)fx), x1 = Math.Min(w - 1, x0 + 1);
+                int a = src[y0 * w + x0], b = src[y0 * w + x1], c = src[y1 * w + x0], d = src[y1 * w + x1];
+                int B = ((a & 255) + (b & 255) + (c & 255) + (d & 255)) >> 2;
+                int G = (((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255) + ((d >> 8) & 255)) >> 2;
+                int R = (((a >> 16) & 255) + ((b >> 16) & 255) + ((c >> 16) & 255) + ((d >> 16) & 255)) >> 2;
+                int o = (oy * OW + ox) * 4;
+                work[o] = (byte)B; work[o + 1] = (byte)G; work[o + 2] = (byte)R; work[o + 3] = 255;
+                if ((ox & 15) == 0) sum += R + G + B;
+            }
+        }
+        double lum = sum / (OH * (OW / 16) * 3.0);
+        // a sudden all-black frame is the browser handing back a blank capture: keep the last good picture
+        if (lum < 3 && lastLum > 10 && blackHold < 90) { blackHold++; return lum; }
+        blackHold = 0; lastLum = lum;
+        lock (gate) { Buffer.BlockCopy(work, 0, outBuf, 0, work.Length); Fresh = true; }
+        return lum;
+    }
+}
+'@
+    [UmMirror]::Start()
+    $VideoOk = $true
+} catch { try { Set-Content -Path (Join-Path $env:APPDATA 'Unmusique\video.log') -Value ($_ | Out-String) } catch {} }
+
+# ------------------------------------------------------------------ lyrics (LRCLIB, follows the song)
+$Ly = @{ Sync = $null; Handled = $true; Times = $null; Texts = @(); Current = -1; Shown = ''; Msg = $false; FloatText = ''; Flip = $false }
+
+function Clean-Title([string]$t) {
+    $t = [regex]::Replace($t, '\s*[\(\[][^\)\]]*(feat\.|ft\.|remaster|live|version|edit|mix|official|video|audio|lyrics)[^\)\]]*[\)\]]', '', 'IgnoreCase')
+    $t = [regex]::Replace($t, '\s+-\s+.*(remaster|version|live|edit|mix).*$', '', 'IgnoreCase')
+    return $t.Trim()
+}
+
+function Clear-Lyrics {
+    $Ly.Times = $null; $Ly.Texts = @(); $Ly.Current = -1; $Ly.Handled = $true
+    Set-LyricText ''
+}
+
+function Start-Lyrics {
+    Clear-Lyrics
+    if (-not $M.Title) { return }
+    $artist = $M.Artist; $title = Clean-Title $M.Title
+    if (-not $artist -and $title -match '^(.+?)\s+-\s+(.+)$') { $artist = $Matches[1]; $title = $Matches[2] }   # e.g. YouTube titles
+    $Ly.Sync = [hashtable]::Synchronized(@{ Done = $false; Result = $null; Error = $null })
+    $Ly.Handled = $false
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript({
+        param($artist, $title, $dur, $sync)
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $h = @{ 'User-Agent' = 'Unmusique/1.0 (Windows music widget)' }
+            $base = 'https://lrclib.net/api/'
+            function Norm([string]$x) { return ([regex]::Replace($x.ToLowerInvariant(), '[^\p{L}\p{N}]+', '')) }
+            $want = Norm $title
+            function Pick($list) {
+                $hits = @($list | Where-Object { $_ -and (Norm ([string]$_.trackName)) -eq $want })
+                $best = $hits | Where-Object { $_.syncedLyrics } | Select-Object -First 1
+                if ($best) { return $best }
+                return ($hits | Where-Object { $_.plainLyrics } | Select-Object -First 1)
+            }
+            $r = $null
+            $tries = @()
+            if ($artist -and $title) {
+                $q = 'artist_name=' + [Uri]::EscapeDataString($artist) + '&track_name=' + [Uri]::EscapeDataString($title)
+                if ($dur -gt 0) { $tries += @{ Url = $base + 'get?' + $q + '&duration=' + [int][Math]::Round($dur); One = $true } }
+                $tries += @{ Url = $base + 'get?' + $q; One = $true }
+                $tries += @{ Url = $base + 'search?' + $q; One = $false }
+                $tries += @{ Url = $base + 'search?q=' + [Uri]::EscapeDataString($artist + ' ' + $title); One = $false }
+            }
+            $tries += @{ Url = $base + 'search?track_name=' + [Uri]::EscapeDataString($title); One = $false }
+            foreach ($t in $tries) {
+                try {
+                    $resp = Invoke-RestMethod -Uri $t.Url -Headers $h -TimeoutSec 10
+                    $cand = if ($t.One) { $resp } else { Pick @($resp) }
+                    if ($cand -and $cand.syncedLyrics) { $r = $cand; break }
+                    if ($cand -and $cand.plainLyrics -and -not $r) { $r = $cand }
+                } catch {}
+            }
+            if ($r) { $sync.Result = @{ Synced = [string]$r.syncedLyrics; Plain = [string]$r.plainLyrics } }
+        } catch { $sync.Error = $_.Exception.Message }
+        $sync.Done = $true
+    }).AddArgument($artist).AddArgument($title).AddArgument($M.Dur).AddArgument($Ly.Sync)
+    [void]$ps.BeginInvoke()
+}
+
+function Check-Lyrics {
+    if (-not $Ly.Sync -or $Ly.Handled -or -not $Ly.Sync.Done) { return }
+    $Ly.Handled = $true
+    $res = $Ly.Sync.Result
+    if ($Ly.Sync.Error -and -not $res) { Show-LyricNote "Couldn't reach the lyrics service"; return }
+    if (-not $res -or -not $res.Synced) { Show-LyricNote 'No lyrics found for this song'; return }   # only timed lyrics can follow along
+    $times = @(); $texts = @()
+    foreach ($ln in ($res.Synced -split "`n")) {
+        if ($ln -match '^\[(\d+):(\d+(?:\.\d+)?)\](.*)$') {
+            $times += ([int]$Matches[1] * 60 + [double]::Parse($Matches[2], $inv)); $texts += $Matches[3].Trim()
+        }
+    }
+    if ($times.Count -gt 0) { $Ly.Times = [double[]]$times; $Ly.Texts = $texts; $Ly.Current = -2 }
+}
+
+function Set-LyricText([string]$text, [switch]$Message) {
+    $Ly.Msg = [bool]$Message
+    if ($text -eq $Ly.Shown) { return }
+    $Ly.Shown = $text
+    $UI.CardLyric.Text = $text
+    $UI.CardLyric.Foreground = Brush $(if ($Message) { '#8E8B99' } else { '#C9C6D4' })
+    Keys $UI.CardLyric $OP @(@(0, 0), @(460, 1, 'Soft'))
+    Keys $UI.CardLyricY $TY @(@(0, 8), @(520, 0, 'Out'))
+    Update-FloatLyric
+}
+
+# the line under the pill: the new one rises in while the old one drifts up and fades out
+function Update-FloatLyric([switch]$Force) {
+    $show = ($S.Lyrics -and -not $S.Expanded -and $Ly.Shown)
+    if (-not $show) { Anim $UI.FloatLyric $OP 0 260 0 'Soft'; $Ly.FloatText = ''; return }
+    Anim $UI.FloatLyric $OP 1 260 0 'Soft'
+    if ($Ly.FloatText -eq $Ly.Shown -and -not $Force) { return }
+    $Ly.FloatText = $Ly.Shown
+    if ($Ly.Flip) { $incoming = $UI.FloatA; $inY = $UI.FloatAY; $outgoing = $UI.FloatB; $outY = $UI.FloatBY }
+    else          { $incoming = $UI.FloatB; $inY = $UI.FloatBY; $outgoing = $UI.FloatA; $outY = $UI.FloatAY }
+    $Ly.Flip = -not $Ly.Flip
+    $incoming.Text = $Ly.Shown
+    $incoming.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { '#F4F4F8' })
+    $incoming.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 })
+    Keys $incoming $OP @(@(0, 0), @(120, 0, 'Linear'), @(600, 1, 'Soft'))
+    Keys $inY $TY @(@(0, 16), @(120, 16, 'Linear'), @(700, 0, 'Out'))
+    Keys $outgoing $OP @(@(0, $outgoing.Opacity), @(380, 0, 'Soft'))
+    Keys $outY $TY @(@(0, $outY.Y), @(480, -14, 'Out'))
+}
+
+# 'No lyrics' notes fade away by themselves
+$lyMsgTimer = New-Object Windows.Threading.DispatcherTimer
+$lyMsgTimer.Interval = [TimeSpan]::FromMilliseconds(3600)
+$lyMsgTimer.Add_Tick({ $lyMsgTimer.Stop(); if ($Ly.Msg) { Set-LyricText '' } })
+function Show-LyricNote([string]$msg) {
+    if (-not $S.Lyrics) { return }
+    Set-LyricText $msg -Message
+    $lyMsgTimer.Stop(); $lyMsgTimer.Start()
+}
+
+function Tick-Lyrics {
+    Check-Lyrics
+    if (-not $S.Lyrics -or -not $Ly.Times) { if ($Ly.Shown -and -not $Ly.Msg) { Set-LyricText '' }; return }
+    $pos = (Get-Pos) + 0.25
+    $idx = -1
+    for ($i = 0; $i -lt $Ly.Times.Count; $i++) { if ($Ly.Times[$i] -le $pos) { $idx = $i } else { break } }
+    if ($idx -eq $Ly.Current) { return }
+    $Ly.Current = $idx
+    $text = if ($idx -ge 0) { [string]$Ly.Texts[$idx] } else { '' }
+    if (-not $text -and $idx -ge 0) { $text = [string][char]0x266A }
+    Set-LyricText $text
+}
+
+function Update-LyricsBtn {
+    $UI.LyricsBtn.Background = Brush $(if ($S.Lyrics) { (Acc 'CC') } else { '#1FFFFFFF' })
+}
+function Fix-ChromeShortcuts {
+    $mark = Join-Path $DataDir 'browser-fix3.done'
+    if (Test-Path $mark) { return }
+    $locked = @()
+    $flags = '--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows'
+    $places = @(
+        (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'),
+        (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
+        (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
+        [Environment]::GetFolderPath('Desktop'), (Join-Path $env:PUBLIC 'Desktop'))
+    $log = @()
+    try {
+        $sh = New-Object -ComObject WScript.Shell
+        foreach ($dir in $places) {
+            if (-not (Test-Path $dir)) { continue }
+            foreach ($lnk in Get-ChildItem -Path $dir -Filter '*.lnk' -ErrorAction SilentlyContinue) {
+                try {
+                    $sc = $sh.CreateShortcut($lnk.FullName)
+                    if ($sc.TargetPath -notmatch '\\(chrome|msedge|brave|vivaldi|opera|launcher|chromium|thorium|browser|arc|whale|epic)\.exe$') { continue }
+                    if ($sc.TargetPath -match '\\launcher\.exe$' -and $sc.TargetPath -notmatch 'Opera') { continue }
+                    if ($sc.Arguments -match 'CalculateNativeWinOcclusion') { $log += "already: $($lnk.FullName)"; continue }
+                    $sc.Arguments = ($sc.Arguments + ' ' + $flags).Trim()
+                    $sc.Save(); $log += "updated: $($lnk.FullName)"
+                } catch { $locked += $lnk.FullName; $log += "needs admin: $($lnk.FullName)" }
+            }
+        }
+    } catch { $log += "error: $($_.Exception.Message)" }
+    # Firefox and its relatives: switch off their own "stop drawing when covered" setting in each profile
+    foreach ($root in @((Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles'), (Join-Path $env:APPDATA 'librewolf\Profiles'),
+                        (Join-Path $env:APPDATA 'Waterfox\Profiles'), (Join-Path $env:APPDATA 'Floorp\Profiles'), (Join-Path $env:APPDATA 'zen\Profiles'))) {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($prof in Get-ChildItem -Path $root -Directory -ErrorAction SilentlyContinue) {
+            try {
+                $uj = Join-Path $prof.FullName 'user.js'
+                $line = 'user_pref("widget.windows.window_occlusion_tracking.enabled", false);'
+                $cur = if (Test-Path $uj) { Get-Content -Path $uj -Raw } else { '' }
+                if ($cur -notmatch 'window_occlusion_tracking') { Add-Content -Path $uj -Value $line; $log += "firefox: $($prof.FullName)" }
+            } catch { $log += "firefox skipped: $($prof.FullName)" }
+        }
+    }
+    # shortcuts shared by everyone on the PC (Start menu) need Windows' permission: one prompt
+    if ($locked.Count -gt 0) {
+        $list = ($locked | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ','
+        $cmd = "`$f='$flags'; `$sh=New-Object -ComObject WScript.Shell; foreach(`$p in @($list)){ `$lk=`$sh.CreateShortcut(`$p); if(`$lk.Arguments -notmatch 'CalculateNativeWinOcclusion'){ `$lk.Arguments=(`$lk.Arguments+' '+`$f).Trim(); `$lk.Save() } }"
+        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+        try {
+            $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -WindowStyle Hidden -EncodedCommand $enc" -Verb RunAs -WindowStyle Hidden -PassThru
+            $pr.WaitForExit(15000) | Out-Null
+            $log += "admin update ran (exit $($pr.ExitCode))"
+        } catch { $log += "admin update declined: $($_.Exception.Message)" }
+    }
+    try { Set-Content -Path $mark -Value ($log -join "`r`n") } catch {}
+}
+# first time someone turns on live video: one quick yes/no, then it's set up for good
+function Ensure-ChromeFix {
+    $mark = Join-Path $DataDir 'browser-fix3.done'; $no = Join-Path $DataDir 'chrome-fix.declined'
+    if (Test-Path (Join-Path $DataDir 'chrome-fix.done')) { Fix-ChromeShortcuts; return }   # already agreed once: just finish the Start menu one
+    if ((Test-Path $mark) -or (Test-Path $no)) { return }
+    $msg = "To keep the YouTube video live in Unmusique while Chrome is covered or hidden, Unmusique can add a small startup option to your browser shortcuts (taskbar, Start menu, desktop) and switch off Firefox's matching setting.`r`n`r`nIt only stops Chrome from pausing its drawing when it's out of sight. Close and reopen your browser afterwards for it to apply.`r`n`r`nTurn it on?"
+    $r = [Windows.MessageBox]::Show($window, $msg, 'Unmusique - live video', 'YesNo', 'Question')
+    if ($r -eq 'Yes') { Fix-ChromeShortcuts } else { try { Set-Content -Path $no -Value 'declined' } catch {} }
+}
+
+$VidBmp = New-Object Windows.Media.Imaging.WriteableBitmap 640, 360, 96, 96, ([Windows.Media.PixelFormats]::Bgra32), $null
+$UI.VideoImg.Source = $VidBmp
+$VideoOn = $false; $PopOpen = $false; $PopWin = $null; $PopUI = @{}
+$vidTimer = New-Object Windows.Threading.DispatcherTimer
+$vidTimer.Interval = [TimeSpan]::FromMilliseconds(100)
+$vidPump = { if ($VideoOk -and ($VideoOn -or $PopOpen) -and [UmMirror]::Fresh) { [UmMirror]::CopyTo($VidBmp) } }
+[Windows.Media.CompositionTarget]::add_Rendering($vidPump)
+$vidTimer.Add_Tick({
+    if (-not $VideoOk) { return }
+    [UmMirror]::Enabled = (($VideoOn -and $UI.CardLayer.Opacity -gt 0.05) -or $PopOpen)
+    $msg = [UmMirror]::Status
+    if ($UI.VideoStatus.Text -ne $msg) { $UI.VideoStatus.Text = $msg }
+    $UI.VideoImg.Opacity = $(if ($msg) { 0.25 } else { 1 })
+    if ($PopOpen) {
+        if ($PopUI.Status.Text -ne $msg) { $PopUI.Status.Text = $msg }
+        $PopUI.Img.Opacity = $(if ($msg) { 0.25 } else { 1 })
+    }
+})
+
+# in video mode the buttons + shading fade away until you hover the card
+function Set-ArtChrome([bool]$show) {
+    $to = $(if ($show) { 1 } else { 0 })
+    foreach ($el in $UI.ArtButtons, $UI.ProfileBtn, $UI.ArtShade, $UI.VideoTools) { Anim $el $OP $to 260 0 'Soft' }
+}
+$UI.ArtBox.Add_MouseEnter({ if ($VideoOn) { Set-ArtChrome $true } })
+$UI.ArtBox.Add_MouseLeave({ if ($VideoOn) { Set-ArtChrome $false } })
+
+function Set-VideoMode([bool]$on) {
+    $script:VideoOn = $on
+    if (-not $VideoOk) { $UI.VideoStatus.Text = "Live video couldn't start on this PC" }
+    if ($on) {
+        $UI.VideoLayer.Visibility = 'Visible'; Anim $UI.VideoLayer $OP 1 320 0 'Soft'
+        Anim $UI.Viz $OP 0 240 0 'Soft'
+        $UI.PopOutBtn.Visibility = 'Visible'; $UI.HideBrowserBtn.Visibility = 'Visible'
+        try { Ensure-ChromeFix } catch {}
+        $vidTimer.Start()
+        $UI.VideoBtn.Foreground = Brush (Acc)
+        if (-not $UI.ArtBox.IsMouseOver) { Set-ArtChrome $false }
+    } else {
+        Anim $UI.VideoLayer $OP 0 260 0 'Soft'; Anim $UI.Viz $OP 1 320 0 'Soft'
+        $UI.PopOutBtn.Visibility = 'Collapsed'; $UI.HideBrowserBtn.Visibility = 'Collapsed'
+        if (-not $PopOpen) { $vidTimer.Stop(); if ($VideoOk) { [UmMirror]::Enabled = $false } }
+        $UI.VideoBtn.ClearValue([Windows.Controls.Control]::ForegroundProperty)
+        Set-ArtChrome $true
+        $vidHide = New-Object Windows.Threading.DispatcherTimer; $vidHide.Interval = [TimeSpan]::FromMilliseconds(280)
+        $vidHide.Add_Tick({ param($src, $e) $src.Stop(); if (-not $VideoOn) { $UI.VideoLayer.Visibility = 'Collapsed' } }); $vidHide.Start()
+    }
+}
+
+# ---- pop-out player: its own floating, resizable window
+$popXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Unmusique video" Width="512" Height="288" MinWidth="240" MinHeight="135" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False">
+  <Window.Resources>
+    <Style x:Key="PopBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#F4F4F8"/>
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Width="32" Height="32" CornerRadius="16" Background="#99101014" BorderBrush="#22FFFFFF" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#CC202028"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Border x:Name="Frame" CornerRadius="14" Background="#000000" BorderBrush="#33FFFFFF" BorderThickness="1">
+    <Grid x:Name="Inner">
+      <Image x:Name="Img" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock x:Name="Status" Foreground="#C9C6D4" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30,0" FontFamily="Segoe UI"/>
+      <StackPanel x:Name="Btns" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" Opacity="0">
+        <Button x:Name="Hide" Style="{StaticResource PopBtn}" Content="&#xE7B3;" Margin="0,0,6,0" ToolTip="Hide / bring back the browser"/>
+        <Button x:Name="Play" Style="{StaticResource PopBtn}" Content="&#xE769;" Margin="0,0,6,0" ToolTip="Play / pause"/>
+        <Button x:Name="Back" Style="{StaticResource PopBtn}" Content="&#xE944;" Margin="0,0,6,0" ToolTip="Put the video back in Unmusique"/>
+        <Button x:Name="Close" Style="{StaticResource PopBtn}" Content="&#xE711;" ToolTip="Close the video player"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>
+'@
+function Close-PopOut([bool]$backIn) {
+    if (-not $PopWin) { return }
+    $script:PopOpen = $false
+    try { $PopWin.Close() } catch {}
+    $script:PopWin = $null
+    if ($backIn) { Set-VideoMode $true }
+    elseif (-not $VideoOn) { $vidTimer.Stop(); if ($VideoOk) { [UmMirror]::Enabled = $false } }
+}
+function Open-PopOut {
+    if ($PopWin) { $PopWin.Activate(); return }
+    $pw = [Windows.Markup.XamlReader]::Parse($popXaml)
+    foreach ($n in 'Frame','Inner','Img','Status','Btns','Hide','Play','Back','Close') { $PopUI[$n] = $pw.FindName($n) }
+    $PopUI.Img.Source = $VidBmp
+    # place it beside the widget
+    $pw.Left = [Math]::Max([double]0, $window.Left - 530); $pw.Top = $window.Top + 20
+    $pw.Add_SizeChanged({ param($src, $e)
+        # keep the 16:9 shape whichever edge you drag
+        if ($e.WidthChanged) { $hh = [Math]::Round($src.ActualWidth * 9 / 16); if ([Math]::Abs($src.Height - $hh) -gt 1) { $src.Height = $hh } }
+        $PopUI.Inner.Clip = New-Object Windows.Media.RectangleGeometry ((New-Object Windows.Rect 0, 0, ([Math]::Max([double]0, $src.ActualWidth - 2)), ([Math]::Max([double]0, $src.ActualHeight - 2)))), 13, 13
+    })
+    $pw.Add_MouseWheel({ param($src, $e)
+        # scroll to resize
+        $nw = [Math]::Max([double]240, [Math]::Min([double]1600, $src.Width * $(if ($e.Delta -gt 0) { 1.08 } else { 0.926 })))
+        $src.Width = $nw; $src.Height = [Math]::Round($nw * 9 / 16)
+    })
+    $pw.Add_MouseLeftButtonDown({ param($src, $e)
+        if ($e.ClickCount -ge 2) { if ($VideoOk) { [UmMirror]::Focus() } } else { try { $src.DragMove() } catch {} } })
+    $pw.Add_MouseEnter({ Anim $PopUI.Btns $OP 1 220 0 'Soft' })
+    $pw.Add_MouseLeave({ Anim $PopUI.Btns $OP 0 300 0 'Soft' })
+    $PopUI.Play.Add_Click({ $UI.PlayBtn.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) })
+    $PopUI.Back.Add_Click({ Close-PopOut $true })
+    $PopUI.Hide.Add_Click({ Toggle-HideBrowser })
+    $PopUI.Close.Add_Click({ Close-PopOut $false })
+    $script:PopWin = $pw; $script:PopOpen = $true
+    $pw.Show()
+    # the card goes back to the music view
+    if ($VideoOn) { Set-VideoMode $false }
+    $vidTimer.Start()
+}
+function Toggle-HideBrowser {
+    if (-not $VideoOk) { return }
+    if ([UmMirror]::Hidden) { [UmMirror]::ShowBrowser() }
+    elseif (-not [UmMirror]::HideBrowser()) { $UI.VideoStatus.Text = 'Play a YouTube video in your browser first' }
+    $hid = [UmMirror]::Hidden
+    $UI.HideBrowserBtn.Content = $(if ($hid) { [string][char]0xE7B4 } else { [string][char]0xE7B3 })
+    $UI.HideBrowserBtn.ToolTip = $(if ($hid) { 'Bring the browser back' } else { 'Hide the browser (the video keeps playing here)' })
+    if ($PopWin) { $PopUI.Hide.Content = $UI.HideBrowserBtn.Content }
+}
+$UI.HideBrowserBtn.Add_Click({ Toggle-HideBrowser })
+$UI.PopOutBtn.Add_Click({ Open-PopOut })
+$UI.VideoBtn.Add_Click({ if ($PopOpen) { Close-PopOut $true } else { Set-VideoMode (-not $VideoOn) } })
+$UI.VideoLayer.Add_MouseLeftButtonDown({ param($src, $e) if ($e.ClickCount -ge 2 -and $VideoOk) { [UmMirror]::Focus() } })
+
+$UI.LyricsBtn.Add_Click({
+    $S.Lyrics = -not $S.Lyrics; Update-LyricsBtn
+    if (-not $S.Lyrics) { Set-LyricText '' } else { $Ly.Current = -2 }
+    Update-TrayItems; Queue-Save })
+
+# ------------------------------------------------------------------ equalizer view
+$G = @{ W = 0; H = 0; PadL = 14; PadR = 14; PadT = 16; PadB = 26; N = 120; Curve = $null; Fill = $null; Tip = $null; TipText = $null }
+function GX([double]$f) { $G.PadL + 6 + [Math]::Log10($f / 32.0) / [Math]::Log10(16000 / 32.0) * ($G.W - $G.PadL - $G.PadR - 12) }
+function GY([double]$db) { $G.PadT + ($EQ_MAX - $db) / (2 * $EQ_MAX) * ($G.H - $G.PadT - $G.PadB) }
+
+function Build-Graph {
+    $c = $UI.Graph
+    $c.UpdateLayout()
+    $G.W = $c.ActualWidth; $G.H = $c.ActualHeight
+    if ($G.W -le 0 -or $G.H -le 0) { return }
+    $c.Children.Clear()
+    for ($i = 0; $i -lt 10; $i++) {
+        $x = GX $Freqs[$i]
+        $ln = New-Object Windows.Shapes.Rectangle
+        $ln.Width = 3; $ln.Height = ($G.H - $G.PadT - $G.PadB); $ln.RadiusX = 1.5; $ln.RadiusY = 1.5; $ln.Fill = Brush '#16FFFFFF'
+        [Windows.Controls.Canvas]::SetLeft($ln, $x - 1.5); [Windows.Controls.Canvas]::SetTop($ln, $G.PadT)
+        [void]$c.Children.Add($ln)
+        $t = New-Object Windows.Controls.TextBlock
+        $t.Text = $FreqLabels[$i]; $t.Foreground = Brush '#8D8A98'; $t.FontSize = 10.5; $t.FontWeight = [Windows.FontWeights]::SemiBold
+        $t.Width = 34; $t.TextAlignment = 'Center'
+        [Windows.Controls.Canvas]::SetLeft($t, $x - 17); [Windows.Controls.Canvas]::SetTop($t, $G.H - $G.PadB + 7)
+        [void]$c.Children.Add($t)
+    }
+    $zero = New-Object Windows.Shapes.Line
+    $zero.X1 = $G.PadL; $zero.X2 = $G.W - $G.PadR; $zero.Y1 = (GY 0); $zero.Y2 = $zero.Y1
+    $zero.Stroke = Brush '#22FFFFFF'; $zero.StrokeThickness = 1
+    [void]$c.Children.Add($zero)
+
+    $fill = New-Object Windows.Shapes.Path
+    $fb = New-Object Windows.Media.LinearGradientBrush
+    $fb.StartPoint = New-Object Windows.Point(0, 0); $fb.EndPoint = New-Object Windows.Point(0, 1)
+    $fb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#30FFFFFF'), 0)))
+    $fb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#00FFFFFF'), 1)))
+    $fill.Fill = $fb
+    [void]$c.Children.Add($fill); $G.Fill = $fill
+
+    $curve = New-Object Windows.Shapes.Path
+    $curve.Stroke = Brush '#F4F4F8'; $curve.StrokeThickness = 2.2; $curve.StrokeLineJoin = 'Round'
+    $curve.StrokeStartLineCap = 'Round'; $curve.StrokeEndLineCap = 'Round'
+    $glow = New-Object Windows.Media.Effects.DropShadowEffect
+    $glow.BlurRadius = 10; $glow.ShadowDepth = 0; $glow.Color = Col '#FFFFFF'; $glow.Opacity = 0.45
+    $curve.Effect = $glow
+    [void]$c.Children.Add($curve); $G.Curve = $curve
+
+    $S.Nodes = @(); $S.NodeScales = @()
+    for ($i = 0; $i -lt 10; $i++) {
+        $e = New-Object Windows.Shapes.Ellipse
+        $e.Width = 13; $e.Height = 13; $e.Fill = Brush '#FFFFFF'; $e.Stroke = Brush '#33000000'; $e.StrokeThickness = 1
+        $sh = New-Object Windows.Media.Effects.DropShadowEffect
+        $sh.BlurRadius = 10; $sh.ShadowDepth = 0; $sh.Color = Col '#000000'; $sh.Opacity = 0.6
+        $e.Effect = $sh
+        $st = New-Object Windows.Media.ScaleTransform(1, 1)
+        $e.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5); $e.RenderTransform = $st
+        $e.IsHitTestVisible = $false
+        [void]$c.Children.Add($e)
+        $S.Nodes += $e; $S.NodeScales += $st
+    }
+    $tip = New-Object Windows.Controls.Border
+    $tip.CornerRadius = New-Object Windows.CornerRadius(8)
+    $tip.Background = Brush '#EE141118'; $tip.BorderBrush = Brush '#44FFFFFF'; $tip.BorderThickness = New-Object Windows.Thickness(1)
+    $tip.Padding = New-Object Windows.Thickness(8, 3, 8, 3); $tip.Opacity = 0; $tip.IsHitTestVisible = $false
+    $tt = New-Object Windows.Controls.TextBlock
+    $tt.Foreground = Brush '#F2F2F6'; $tt.FontSize = 11; $tt.FontWeight = [Windows.FontWeights]::SemiBold
+    $tip.Child = $tt
+    [void]$c.Children.Add($tip); $G.Tip = $tip; $G.TipText = $tt
+    Update-Graph
+}
+
+function Update-Graph {
+    if (-not $G.Curve) { return }
+    # the line goes smoothly through every dot (Catmull-Rom spline), with flat lead-ins to both edges
+    $pts = New-Object 'System.Collections.Generic.List[Windows.Point]'
+    $pts.Add((New-Object Windows.Point($G.PadL, (GY $S.Gains[0]))))
+    for ($i = 0; $i -lt 10; $i++) { $pts.Add((New-Object Windows.Point((GX $Freqs[$i]), (GY $S.Gains[$i])))) }
+    $pts.Add((New-Object Windows.Point(($G.W - $G.PadR), (GY $S.Gains[9]))))
+    $n = $pts.Count
+
+    $line = New-Object Windows.Media.PathFigure
+    $line.StartPoint = $pts[0]
+    for ($i = 0; $i -lt $n - 1; $i++) {
+        $p0 = $pts[[Math]::Max(0, $i - 1)]; $p1 = $pts[$i]; $p2 = $pts[$i + 1]; $p3 = $pts[[Math]::Min($n - 1, $i + 2)]
+        $c1 = New-Object Windows.Point(($p1.X + ($p2.X - $p0.X) / 6.0), ($p1.Y + ($p2.Y - $p0.Y) / 6.0))
+        $c2 = New-Object Windows.Point(($p2.X - ($p3.X - $p1.X) / 6.0), ($p2.Y - ($p3.Y - $p1.Y) / 6.0))
+        $line.Segments.Add((New-Object Windows.Media.BezierSegment($c1, $c2, $p2, $true)))
+    }
+    $lg = New-Object Windows.Media.PathGeometry
+    $lg.Figures.Add($line)
+    $G.Curve.Data = $lg
+
+    # the fill is the same curve, closed along the bottom
+    $area = $line.Clone()
+    $yb = $G.H - $G.PadB
+    $area.Segments.Add((New-Object Windows.Media.LineSegment((New-Object Windows.Point(($G.W - $G.PadR), $yb)), $false)))
+    $area.Segments.Add((New-Object Windows.Media.LineSegment((New-Object Windows.Point($G.PadL, $yb)), $false)))
+    $area.IsClosed = $true
+    $ag = New-Object Windows.Media.PathGeometry
+    $ag.Figures.Add($area)
+    $G.Fill.Data = $ag
+
+    $alpha = if ($S.Enabled) { 1.0 } else { 0.35 }
+    $G.Curve.Opacity = $alpha; $G.Fill.Opacity = $alpha
+    for ($i = 0; $i -lt 10; $i++) {
+        [Windows.Controls.Canvas]::SetLeft($S.Nodes[$i], (GX $Freqs[$i]) - 6.5)
+        [Windows.Controls.Canvas]::SetTop($S.Nodes[$i], (GY $S.Gains[$i]) - 6.5)
+        $S.Nodes[$i].Opacity = $alpha
+    }
+}
+
+function Show-Tip([int]$i) {
+    $gain = $S.Gains[$i]
+    $sign = if ($gain -gt 0) { '+' } else { '' }
+    $G.TipText.Text = $FreqLabels[$i] + ' Hz  ' + $sign + $gain.ToString('0.0', $inv) + ' dB'
+    $G.Tip.Measure((New-Object Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    $tw = $G.Tip.DesiredSize.Width
+    $x = [Math]::Min($G.W - $tw - 4, [Math]::Max(4, (GX $Freqs[$i]) - $tw / 2))
+    $y = (GY $gain) - 34
+    if ($y -lt 2) { $y = (GY $gain) + 14 }
+    [Windows.Controls.Canvas]::SetLeft($G.Tip, $x); [Windows.Controls.Canvas]::SetTop($G.Tip, $y)
+    Anim $G.Tip $OP 1 120
+}
+function Hide-Tip { if ($G.Tip) { Anim $G.Tip $OP 0 260 } }
+function Nearest-Band([double]$x) {
+    $best = 0; $bd = 1e9
+    for ($i = 0; $i -lt 10; $i++) { $d = [Math]::Abs((GX $Freqs[$i]) - $x); if ($d -lt $bd) { $bd = $d; $best = $i } }
+    return $best
+}
+function Set-Hover([int]$i) {
+    if ($i -eq $S.HoverIdx) { return }
+    if ($S.HoverIdx -ge 0 -and $S.HoverIdx -lt $S.NodeScales.Count) {
+        $old = $S.NodeScales[$S.HoverIdx]
+        Anim $old ([Windows.Media.ScaleTransform]::ScaleXProperty) 1 180; Anim $old ([Windows.Media.ScaleTransform]::ScaleYProperty) 1 180
+    }
+    $S.HoverIdx = $i
+    if ($i -ge 0) {
+        $st = $S.NodeScales[$i]
+        Anim $st ([Windows.Media.ScaleTransform]::ScaleXProperty) 1.35 180; Anim $st ([Windows.Media.ScaleTransform]::ScaleYProperty) 1.35 180
+    }
+}
+function Mark-Custom { if ($S.Preset -ne 'Custom') { $S.Preset = 'Custom'; Build-Chips } }
+function Set-Gain([int]$i, [double]$db) {
+    $db = [Math]::Round([Math]::Min($EQ_MAX, [Math]::Max(-$EQ_MAX, $db)) * 2) / 2
+    if ($S.Gains[$i] -eq $db) { return }
+    $S.Gains[$i] = $db
+    Mark-Custom; Update-Graph; Show-Tip $i; Queue-Save
+}
+function Gain-FromY([double]$y) { $EQ_MAX - ($y - $G.PadT) / ($G.H - $G.PadT - $G.PadB) * (2 * $EQ_MAX) }
+
+$UI.Graph.Add_MouseLeftButtonDown({ param($src, $e)
+    $pos = $e.GetPosition($UI.Graph); $i = Nearest-Band $pos.X
+    if ($e.ClickCount -ge 2) { Set-Gain $i 0; $e.Handled = $true; return }
+    $S.DragIdx = $i; [void]$UI.Graph.CaptureMouse(); Set-Hover $i; Set-Gain $i (Gain-FromY $pos.Y); Show-Tip $i
+    $e.Handled = $true })
+$UI.Graph.Add_MouseMove({ param($src, $e)
+    $pos = $e.GetPosition($UI.Graph)
+    if ($S.DragIdx -ge 0) { Set-Gain $S.DragIdx (Gain-FromY $pos.Y); return }
+    $i = Nearest-Band $pos.X
+    if ([Math]::Abs((GX $Freqs[$i]) - $pos.X) -lt 14) { Set-Hover $i; Show-Tip $i } else { Set-Hover -1; Hide-Tip } })
+$UI.Graph.Add_MouseLeftButtonUp({ param($src, $e) $S.DragIdx = -1; $UI.Graph.ReleaseMouseCapture(); $e.Handled = $true })
+$UI.Graph.Add_MouseLeave({ if ($S.DragIdx -lt 0) { Set-Hover -1; Hide-Tip } })
+$UI.Graph.Add_MouseWheel({ param($src, $e)
+    if ($S.HoverIdx -ge 0) { Set-Gain $S.HoverIdx ($S.Gains[$S.HoverIdx] + 0.5 * [Math]::Sign($e.Delta)); $e.Handled = $true } })
+
+# smooth morph between EQ settings
+$tweenTimer = New-Object Windows.Threading.DispatcherTimer
+$tweenTimer.Interval = [TimeSpan]::FromMilliseconds(16)
+$tweenTimer.Add_Tick({
+    $tw = $S.Tween
+    if (-not $tw) { $tweenTimer.Stop(); return }
+    $k = [Math]::Min(1.0, ([DateTime]::Now - $tw.Start).TotalMilliseconds / $tw.Ms)
+    $ez = 1 - [Math]::Pow(1 - $k, 3)
+    for ($i = 0; $i -lt 10; $i++) { $S.Gains[$i] = $tw.From[$i] + ($tw.To[$i] - $tw.From[$i]) * $ez }
+    Update-Graph
+    if ($k -ge 1) { $tweenTimer.Stop(); $S.Tween = $null; for ($i = 0; $i -lt 10; $i++) { $S.Gains[$i] = [double]$tw.To[$i] }; Update-Graph; Sync-Edit; Queue-Save } })
+function Tween-To($gains, [int]$ms = 380) {
+    $S.Tween = @{ Start = [DateTime]::Now; Ms = $ms; From = [double[]]$S.Gains.Clone(); To = [double[]]@($gains) }
+    $tweenTimer.Start()
+}
+
+function Apply-Preset([string]$name) {
+    $p = if ($BuiltIn.Contains($name)) { $BuiltIn[$name] } elseif ($UserPresets.Contains($name)) { $UserPresets[$name] } else { $null }
+    if (-not $p) { return }
+    $S.Preset = $name; $S.Bass = [bool]$p.Bass
+    Tween-To $p.Gains
+    Build-Chips; Queue-Save
+}
+
+function New-Chip([string]$text, [string]$tag, [bool]$active) {
+    $b = New-Object Windows.Controls.Button
+    $b.Style = $window.FindResource('Chip')
+    $b.Content = $text; $b.Tag = $tag
+    if ($active) { $b.Background = $window.FindResource('Chrome'); $b.Foreground = Brush '#0C0B10' }
+    $b.Add_Click({ param($src, $e) Chip-Click ([string]$src.Tag) })
+    $b.Add_MouseRightButtonUp({ param($src, $e) Chip-Remove ([string]$src.Tag); $e.Handled = $true })
+    [void]$UI.Chips.Children.Add($b)
+    return $b
+}
+
+function Build-Chips {
+    $UI.Chips.Children.Clear()
+    if ($S.Preset -eq 'Custom') { [void](New-Chip 'Custom' 'p:Custom' $true) }
+    [void](New-Chip ('+ Save') 'save' $false)
+    $bl = New-Chip 'Bass lift' 'bass' $false
+    if ($S.Bass) { $bl.Background = Brush (Acc 'CC') }
+    foreach ($k in $BuiltIn.Keys) { [void](New-Chip $k ('p:' + $k) ($S.Preset -eq $k)) }
+    foreach ($k in $UserPresets.Keys) { [void](New-Chip $k ('p:' + $k) ($S.Preset -eq $k)) }
+}
+
+function Chip-Click([string]$tag) {
+    if ($tag -eq 'save') {
+        $UI.SaveRow.Visibility = 'Visible'; $UI.SaveName.Text = ''; [void]$UI.SaveName.Focus()
+        return
+    }
+    if ($tag -eq 'bass') { $S.Bass = -not $S.Bass; Mark-Custom; Build-Chips; Update-Graph; Queue-Save; return }
+    if ($tag -like 'p:*') { $name = $tag.Substring(2); if ($name -ne 'Custom') { Apply-Preset $name } }
+}
+
+function Chip-Remove([string]$tag) {
+    if ($tag -notlike 'p:*') { return }
+    $name = $tag.Substring(2)
+    if (-not $UserPresets.Contains($name)) { return }
+    $r = [System.Windows.MessageBox]::Show("Delete the preset '$name'?", 'Unmusique', 'YesNo', 'Question')
+    if ($r -ne 'Yes') { return }
+    $UserPresets.Remove($name); Save-Presets
+    if ($S.Preset -eq $name) { $S.Preset = 'Custom' }
+    Build-Chips
+}
+
+$UI.SaveName.Add_TextChanged({ $UI.SaveHint.Visibility = if ($UI.SaveName.Text) { 'Collapsed' } else { 'Visible' } })
+$UI.SaveName.Add_KeyDown({ param($src, $e)
+    if ($e.Key -eq 'Escape') { $UI.SaveRow.Visibility = 'Collapsed'; $e.Handled = $true; return }
+    if ($e.Key -ne 'Return') { return }
+    $name = $UI.SaveName.Text.Trim()
+    if ($name -and -not $BuiltIn.Contains($name) -and $name -ne 'Custom') {
+        $UserPresets[$name] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass }
+        Save-Presets; $S.Preset = $name; Build-Chips; Queue-Save
+    }
+    $UI.SaveRow.Visibility = 'Collapsed'
+    $e.Handled = $true })
+$UI.ChipScroll.Add_PreviewMouseWheel({ param($src, $e)
+    $UI.ChipScroll.ScrollToHorizontalOffset($UI.ChipScroll.HorizontalOffset - $e.Delta * 0.6); $e.Handled = $true })
+
+# preamp = the volume boost (0 to +12 dB)
+function Update-Preamp {
+    $Sl.Pre.Tgt = [double]$S.Preamp / 12.0
+    $Sl.Pre.Fast = $M.PreDrag
+    $UI.PreText.Text = '+' + $S.Preamp.ToString('0.0', $inv) + ' dB'
+}
+function Pre-FromX([double]$x) {
+    $w = $UI.PreTrack.ActualWidth
+    if ($w -le 16) { return }
+    $S.Preamp = [Math]::Round([Math]::Min([double]1.0, [Math]::Max([double]0.0, ([double]$x - 8) / ($w - 16))) * 24) / 2
+    Update-Preamp; Queue-Save
+}
+$UI.PreTrack.Add_MouseLeftButtonDown({ param($src, $e) $M.PreDrag = $true; [void]$UI.PreTrack.CaptureMouse(); Pre-FromX ($e.GetPosition($UI.PreTrack).X); $e.Handled = $true })
+$UI.PreTrack.Add_MouseMove({ param($src, $e) if ($M.PreDrag) { Pre-FromX ($e.GetPosition($UI.PreTrack).X) } })
+$UI.PreTrack.Add_MouseLeftButtonUp({ param($src, $e)
+    $M.PreDrag = $false; $Sl.Pre.Fast = $false; $UI.PreTrack.ReleaseMouseCapture()
+    if (-not $UI.PreTrack.IsMouseOver) { Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $UI.PreThumbScale 4 6 $false $true }
+    $e.Handled = $true })
+$UI.PreTrack.Add_SizeChanged({ Draw-Slider $Sl.Pre })
+
+function Profile-Of([string]$app) {
+    if ($app -eq 'Spotify') { return 'Spotify' }
+    if ($app -in @('Chrome', 'Edge', 'Firefox', 'Opera', 'Brave')) { return 'Browser' }
+    return 'Other'
+}
+function Profile-Label([string]$p) { if ($p -eq 'Other') { return 'All audio' } return $p }
+$ProfileIcons = @{ Other = [string][char]0xE767; Spotify = [string][char]0xE8D6; Browser = [string][char]0xE774 }
+
+# corner button on the album art: shows which EQ is on
+function Update-Seg {
+    $UI.ProfileText.Text = Profile-Label $S.Active
+    $UI.ProfileIcon.Text = $ProfileIcons[$S.Active]
+    $UI.ProfileText.Foreground = Brush '#F4F4F8'
+    $UI.ProfileIcon.Foreground = Brush $(if ($S.Enabled) { (Acc) } else { '#8E8B99' })
+}
+
+function Update-EqStatus {
+    if (-not $S.Enabled) { $UI.EqDot.Fill = Brush '#77747F'; $UI.EqStatus.Text = 'Off - your audio is untouched'; return }
+    $UI.EqDot.Fill = Brush '#7CF2A6'
+    $UI.EqStatus.Text = $(if ($S.Active -eq 'Other') { 'Editing the EQ for all audio' } else { 'Editing the ' + $S.Active + ' EQ' })
+}
+
+function Update-AutoSwitch { }   # (auto switching was replaced by the corner button)
+
+# open a profile in the editor (its curve morphs in)
+function Load-Edit([string]$name) {
+    if ($name -eq $S.Edit) { return }
+    Sync-Edit
+    $S.Edit = $name
+    $pr = $S.Profiles[$name]
+    $S.Bass = [bool]$pr.Bass; $S.Preset = [string]$pr.Preset; $S.Preamp = [double]$pr.Preamp
+    Tween-To $pr.Gains 360
+    if ($S.View -eq 'Eq') { Build-Chips }
+    Update-Preamp
+}
+
+# All audio -> Spotify -> Browser -> All audio
+function Set-Target([string]$name) {
+    Sync-Edit
+    $S.Active = $name
+    Load-Edit $name
+    Update-Seg; Update-EqStatus; Queue-Save
+    Keys $UI.ProfileText $OP @(@(0, 0), @(380, 1, 'Soft'))
+    Keys $UI.ProfileTextY $TY @(@(0, 8), @(420, 0, 'Out'))
+    Keys $UI.ProfileIcon $OP @(@(0, 0), @(60, 0, 'Linear'), @(420, 1, 'Soft'))
+    Keys $UI.ProfileIconY $TY @(@(0, 8), @(60, 8, 'Linear'), @(460, 0, 'Out'))
+}
+$UI.ProfileBtn.Add_Click({
+    $next = switch ($S.Active) { 'Other' { 'Spotify' } 'Spotify' { 'Browser' } default { 'Other' } }
+    Set-Target $next })
+
+function Set-Active([string]$name) { }   # (no automatic switching any more)
+
+function Update-EqSwitch {
+    if ($S.Enabled) {
+        $UI.EqSwitch.Background = $window.FindResource('Chrome'); $UI.EqKnob.Fill = Brush '#0C0B10'
+        $UI.EqKnob.Margin = New-Object Windows.Thickness(23, 0, 0, 0)
+    } else {
+        $UI.EqSwitch.Background = Brush '#2AFFFFFF'; $UI.EqKnob.Fill = Brush '#D9D7E2'
+        $UI.EqKnob.Margin = New-Object Windows.Thickness(3, 0, 0, 0)
+    }
+    Update-EqStatus; Update-Seg
+    Update-Graph
+}
+$UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; $e.Handled = $true })
+
+# ------------------------------------------------------------------ accent colour (any colour you like)
+$AccentList = @('#D2354C', '#FF8FC0', '#F2B35B', '#9BE36A', '#5ED6C8', '#8FB8FF', '#A98BFF', '#E6E6EE')
+
+function Refresh-Accent {
+    Update-ModeButtons; Update-LyricsBtn; Draw-VolColour; Update-Seg
+    if ($S.View -eq 'Eq') { Build-Chips }
+    Build-Swatches
+}
+
+function Set-Accent([string]$hex, [string]$mode = 'Fixed') {
+    if ($hex) { $S.Accent = $hex }
+    $S.AccentMode = $mode
+    Refresh-Accent; Queue-Save
+}
+
+function Build-Swatches {
+    $UI.AccentSwatches.Children.Clear()
+    foreach ($hex in $AccentList) {
+        $sw = New-Object Windows.Shapes.Ellipse
+        $sw.Width = 26; $sw.Height = 26; $sw.Margin = New-Object Windows.Thickness(0, 0, 8, 8)
+        $sw.Fill = Brush $hex; $sw.Cursor = [Windows.Input.Cursors]::Hand; $sw.Tag = $hex
+        $on = ($S.AccentMode -eq 'Fixed' -and $S.Accent -eq $hex)
+        $sw.Stroke = Brush $(if ($on) { '#FFFFFF' } else { '#30FFFFFF' })
+        $sw.StrokeThickness = $(if ($on) { 2.5 } else { 1 })
+        $sw.Add_MouseLeftButtonDown({ param($src, $e) Set-Accent ([string]$src.Tag) 'Fixed'; $e.Handled = $true })
+        [void]$UI.AccentSwatches.Children.Add($sw)
+    }
+    $UI.AlbumAccentBtn.Background = $(if ($S.AccentMode -eq 'Album') { $window.FindResource('Chrome') } else { Brush '#1FFFFFFF' })
+    $UI.AlbumAccentBtn.Foreground = Brush $(if ($S.AccentMode -eq 'Album') { '#0C0B10' } else { '#E4E4EC' })
+}
+
+function Pick-CustomAccent {
+    Add-Type -AssemblyName System.Windows.Forms
+    $UI.AccentPopup.IsOpen = $false
+    $dlg = New-Object System.Windows.Forms.ColorDialog
+    $dlg.FullOpen = $true; $dlg.AnyColor = $true
+    $cur = Col $S.Accent
+    $dlg.Color = [System.Drawing.Color]::FromArgb($cur.R, $cur.G, $cur.B)
+    $owner = New-Object System.Windows.Forms.NativeWindow
+    try {
+        $owner.AssignHandle((New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle)
+        if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+            Set-Accent ('#{0:X2}{1:X2}{2:X2}' -f $dlg.Color.R, $dlg.Color.G, $dlg.Color.B) 'Fixed'
+        }
+    } finally { try { $owner.ReleaseHandle() } catch {} }
+}
+
+$UI.PaletteBtn.Add_Click({ Build-Swatches; $UI.AccentPopup.IsOpen = -not $UI.AccentPopup.IsOpen })
+$UI.AlbumAccentBtn.Add_Click({ if ($S.AccentMode -eq 'Album') { Set-Accent $null 'Fixed' } else { Set-Accent $null 'Album' } })
+$UI.CustomAccentBtn.Add_Click({ Pick-CustomAccent })
+# keep the widget open while the colour picker is in use
+$UI.AccentPopup.Add_Opened({ $leaveTimer.Stop() })
+
+# ------------------------------------------------------------------ smooth sliders
+# Every slider eases toward its value on each screen refresh, so clicks, drags, scrolling
+# and normal playback all glide instead of jumping.
+$Sl = @{
+    Seek = @{ Tgt = 0.0; Disp = 0.0; Fast = $false; Track = $UI.SeekTrack; Fill = $UI.SeekFill; Thumb = $UI.SeekThumb; Half = 6.5 }
+    Vol  = @{ Tgt = 0.5; Disp = 0.5; Fast = $false; Track = $UI.VolTrack;  Fill = $UI.VolFill;  Thumb = $UI.VolThumb;  Half = 6.5 }
+    Pre  = @{ Tgt = 0.0; Disp = 0.0; Fast = $false; Track = $UI.PreTrack;  Fill = $UI.PreFill;  Thumb = $UI.PreThumb;  Half = 8.0 }
+}
+$Sl.Vol.Tgt = [double]$M.Vol; $Sl.Vol.Disp = $Sl.Vol.Tgt
+$Sl.Pre.Tgt = [double]$S.Preamp / 12.0; $Sl.Pre.Disp = $Sl.Pre.Tgt
+$Smooth = @{ Last = [DateTime]::Now }
+
+function Draw-Slider($d) {
+    $w = [double]$d.Track.ActualWidth
+    if ($w -le 0) { return }
+    # the knob travels between its own radius at each end, so it never pokes out of the bar
+    $f = [Math]::Min([double]1.0, [Math]::Max([double]0.0, [double]$d.Disp))
+    $x = $d.Half + ($w - 2 * $d.Half) * $f
+    $d.Fill.Width = $w * $f                       # the fill shows the true amount: empty at 0, full at 100%
+    $d.Thumb.Margin = New-Object Windows.Thickness(($x - $d.Half), 0, 0, 0)
+}
+
+[Windows.Media.CompositionTarget]::add_Rendering({
+    $now = [DateTime]::Now
+    $dt = [Math]::Min(0.05, ($now - $Smooth.Last).TotalSeconds)
+    $Smooth.Last = $now
+    if (-not $window.IsVisible -or -not $S.Expanded) { return }
+    foreach ($d in $Sl.Values) {
+        $gap = [double]$d.Tgt - [double]$d.Disp
+        if ([Math]::Abs($gap) -lt 0.0004) {
+            if ($d.Disp -ne $d.Tgt) { $d.Disp = [double]$d.Tgt; Draw-Slider $d }
+            continue
+        }
+        # critically-damped style easing: quick when dragging, softer for jumps
+        $rate = if ($d.Fast) { 38.0 } else { 14.0 }
+        $d.Disp = [double]$d.Disp + $gap * (1.0 - [Math]::Exp(-$rate * $dt))
+        Draw-Slider $d
+    }
+})
+
+# hovering a slider: the bar thickens a little and its knob fades in and grows
+function Hover-Slider($bg, $fill, $thumb, $scale, [double]$thin, [double]$thick, [bool]$on, [bool]$alwaysThumb) {
+    Anim $bg ([Windows.FrameworkElement]::HeightProperty) $(if ($on) { $thick } else { $thin }) 200
+    Anim $fill ([Windows.FrameworkElement]::HeightProperty) $(if ($on) { $thick } else { $thin }) 200
+    if (-not $alwaysThumb) { Anim $thumb $OP $(if ($on) { 1 } else { 0 }) 180 }
+    Anim $scale ([Windows.Media.ScaleTransform]::ScaleXProperty) $(if ($on) { 1.15 } else { $(if ($alwaysThumb) { 1.0 } else { 0.6 }) }) 220
+    Anim $scale ([Windows.Media.ScaleTransform]::ScaleYProperty) $(if ($on) { 1.15 } else { $(if ($alwaysThumb) { 1.0 } else { 0.6 }) }) 220
+}
+$UI.SeekTrack.Add_MouseEnter({ Hover-Slider $UI.SeekBg $UI.SeekFill $UI.SeekThumb $UI.SeekThumbScale 4 6 $true $false })
+$UI.SeekTrack.Add_MouseLeave({ if (-not $M.SeekDrag) { Hover-Slider $UI.SeekBg $UI.SeekFill $UI.SeekThumb $UI.SeekThumbScale 4 6 $false $false } })
+$UI.VolTrack.Add_MouseEnter({ Hover-Slider $UI.VolBg $UI.VolFill $UI.VolThumb $UI.VolThumbScale 5 7 $true $false })
+$UI.VolTrack.Add_MouseLeave({ if (-not $M.VolDrag) { Hover-Slider $UI.VolBg $UI.VolFill $UI.VolThumb $UI.VolThumbScale 5 7 $false $false } })
+$UI.PreTrack.Add_MouseEnter({ Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $UI.PreThumbScale 4 6 $true $true })
+$UI.PreTrack.Add_MouseLeave({ if (-not $M.PreDrag) { Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $UI.PreThumbScale 4 6 $false $true } })
+# scroll the wheel over the preamp for half-dB steps
+$UI.PreTrack.Add_MouseWheel({ param($src, $e)
+    $S.Preamp = [Math]::Min([double]12.0, [Math]::Max([double]0.0, [double]$S.Preamp + 0.5 * [Math]::Sign($e.Delta)))
+    Update-Preamp; Queue-Save; $e.Handled = $true })
+
+# ------------------------------------------------------------------ timers
+$mediaTimer = New-Object Windows.Threading.DispatcherTimer
+$mediaTimer.Interval = [TimeSpan]::FromMilliseconds(800)
+$mediaTimer.Add_Tick({ if ($window.IsVisible) { Poll-Media } })
+
+$frameTimer = New-Object Windows.Threading.DispatcherTimer
+$frameTimer.Interval = [TimeSpan]::FromMilliseconds(33)
+$frameTimer.Add_Tick({
+    if (-not $window.IsVisible) { if ($VizFast) { [UmViz]::ShowCard = $false; [UmViz]::ShowPill = $false }; return }
+    if ($VizFast) {
+        [UmViz]::Playing = [bool]$M.Playing
+        [UmViz]::ShowCard = [bool]($S.Expanded -and $S.View -eq 'Player')
+        [UmViz]::ShowPill = [bool](-not $S.Expanded)
+    } else { Tick-Viz }
+    if ($S.Expanded) { Update-Seek }
+    Tick-Lyrics
+})
+
+$volTimer = New-Object Windows.Threading.DispatcherTimer
+$volTimer.Interval = [TimeSpan]::FromSeconds(3)
+$volTimer.Add_Tick({ if ($S.Expanded -and -not $M.VolDrag) { Refresh-Volume } })
+
+# ------------------------------------------------------------------ window, taskbar identity, tray
+function Apply-NativeIcon([switch]$Identity) {
+    try {
+        $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
+        $icoFile = Join-Path $AppDir 'Unmusique.ico'
+        if ($hwnd -ne [IntPtr]::Zero -and (Test-Path $icoFile)) {
+            [UmShell]::ApplyIcon($hwnd, $icoFile)
+            if ($Identity -and -not $InExe) {
+                $relaunch = if (Test-Path $ExePath) { '"' + $ExePath + '"' } else { '"' + (Join-Path $env:WINDIR 'System32\wscript.exe') + '" "' + (Join-Path $AppDir 'Unmusique.vbs') + '"' }
+                [UmShell]::ApplyTaskbarIdentity($hwnd, 'x4rp.Unmusique', 'Unmusique', ($icoFile + ',0'), $relaunch)
+            }
+        }
+    } catch {}
+}
+$window.Add_SourceInitialized({ Apply-NativeIcon -Identity })
+
+# place the widget: where it was last time, or near the top-right of the screen
+$wa = [Windows.SystemParameters]::WorkArea
+if ($null -ne $S.Left -and $S.Left -ge ($wa.Left - 300) -and $S.Left -le ($wa.Right - 60) -and $S.Top -ge ($wa.Top - 20) -and $S.Top -le ($wa.Bottom - 80)) {
+    $window.Left = $S.Left; $window.Top = $S.Top
+} else {
+    $window.Left = $wa.Right - $window.Width + 4; $window.Top = $wa.Top + 60
+}
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$Tray = @{ Icon = $null; Boost = $null; Lyrics = $null; Startup = $null }
+$RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+
+function Test-Startup { try { return [bool](Get-ItemProperty -Path $RunKey -Name 'Unmusique' -ErrorAction Stop).Unmusique } catch { return $false } }
+function Update-TrayItems {
+    if ($Tray.Boost) { $Tray.Boost.Checked = [bool]$S.Enabled }
+    if ($Tray.Lyrics) { $Tray.Lyrics.Checked = [bool]$S.Lyrics }
+    if ($Tray.Startup) { $Tray.Startup.Checked = (Test-Startup) }
+}
+function Show-Widget { $window.Show(); [void]$window.Activate() }
+
+try {
+    $ni = New-Object System.Windows.Forms.NotifyIcon
+    $icoPath = Join-Path $AppDir 'Unmusique.ico'
+    if (Test-Path $icoPath) { $ni.Icon = New-Object System.Drawing.Icon($icoPath, [System.Windows.Forms.SystemInformation]::SmallIconSize) }
+    else { $ni.Icon = [System.Drawing.SystemIcons]::Application }
+    $ni.Text = 'Unmusique'
+    $menu = New-Object System.Windows.Forms.ContextMenuStrip
+    $menu.BackColor = [System.Drawing.Color]::FromArgb(22, 22, 26)
+    $menu.ForeColor = [System.Drawing.Color]::FromArgb(236, 236, 242)
+    $menu.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $miShow = $menu.Items.Add('Show widget')
+    $miShow.Font = New-Object System.Drawing.Font('Segoe UI', 9.5, [System.Drawing.FontStyle]::Bold)
+    $miHide = $menu.Items.Add('Hide widget')
+    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+    $Tray.Boost = $menu.Items.Add('Boost and EQ on')
+    $Tray.Lyrics = $menu.Items.Add('Show lyrics')
+    $miAccent = New-Object System.Windows.Forms.ToolStripMenuItem('Accent colour')
+    foreach ($k in $Accents.Keys) {
+        $it = $miAccent.DropDownItems.Add($k)
+        $it.Tag = $Accents[$k]
+        $it.Add_Click({ param($src, $e) Set-Accent ([string]$src.Tag) 'Fixed' })
+    }
+    [void]$miAccent.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+    $miAlbum = $miAccent.DropDownItems.Add('Match album art')
+    $miAlbum.Add_Click({ Set-Accent $null 'Album' })
+    $miCustom = $miAccent.DropDownItems.Add('Custom colour...')
+    $miCustom.Add_Click({ Show-Widget; Pick-CustomAccent })
+    [void]$menu.Items.Add($miAccent)
+    $Tray.Startup = $menu.Items.Add('Start with Windows')
+    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+    $miExit = $menu.Items.Add('Exit')
+    $ni.ContextMenuStrip = $menu
+
+    $miShow.Add_Click({ Show-Widget })
+    $miHide.Add_Click({ $window.Hide() })
+    $Tray.Boost.Add_Click({ $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save })
+    $Tray.Lyrics.Add_Click({ $S.Lyrics = -not $S.Lyrics; Update-LyricsBtn; if (-not $S.Lyrics) { Set-LyricText '' } else { $Ly.Current = -2 }; Update-TrayItems; Queue-Save })
+    $Tray.Startup.Add_Click({
+        if (Test-Startup) { Remove-ItemProperty -Path $RunKey -Name 'Unmusique' -ErrorAction SilentlyContinue }
+        else {
+            $cmd = if (Test-Path $ExePath) { '"' + $ExePath + '"' } else { '"' + (Join-Path $env:WINDIR 'System32\wscript.exe') + '" "' + (Join-Path $AppDir 'Unmusique.vbs') + '"' }
+            New-ItemProperty -Path $RunKey -Name 'Unmusique' -Value $cmd -PropertyType String -Force | Out-Null
+        }
+        Update-TrayItems })
+    $miExit.Add_Click({ $window.Close() })
+    $ni.Add_MouseDoubleClick({ if ($window.IsVisible) { $window.Hide() } else { Show-Widget } })
+    $ni.Visible = $true
+    $Tray.Icon = $ni
+    Update-TrayItems
+} catch {}
+
+function Draw-VolColour {
+    $vb = New-Object Windows.Media.LinearGradientBrush
+    $vb.StartPoint = New-Object Windows.Point(0, 0); $vb.EndPoint = New-Object Windows.Point(1, 0)
+    $vb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#D9D7E2'), 0)))
+    $vb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col (Acc)), 1)))
+    $UI.VolFill.Background = $vb
+}
+
+# whole widget scales (sharp, same layout): Ctrl + scroll, or Ctrl + / Ctrl - / Ctrl 0
+$WinScale = New-Object Windows.Media.ScaleTransform 1, 1
+$UI.WinGrid.LayoutTransform = $WinScale
+function Set-WinScale([double]$k) {
+    $k = [Math]::Round([Math]::Min([double]1.8, [Math]::Max([double]0.7, $k)), 2)
+    $S.Scale = $k
+    $WinScale.ScaleX = $k; $WinScale.ScaleY = $k
+    $window.Width = 372 * $k; $window.Height = 620 * $k
+    # keep it on screen
+    $wa = [Windows.SystemParameters]::WorkArea
+    if ($window.Left + $window.Width -gt $wa.Right + 8) { $window.Left = [Math]::Max($wa.Left, $wa.Right - $window.Width + 4) }
+    if ($window.Top + 60 * $k -gt $wa.Bottom) { $window.Top = [Math]::Max($wa.Top, $wa.Bottom - 120 * $k) }
+    Queue-Save
+}
+Set-WinScale $S.Scale
+$window.Add_PreviewMouseWheel({ param($src, $e)
+    if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
+        Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true } })
+
+$window.Add_PreviewKeyDown({ param($src, $e)
+    if ($UI.SaveName.IsKeyboardFocused) { return }
+    if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
+        switch ($e.Key) {
+            { $_ -in 'OemPlus', 'Add' } { Set-WinScale ($S.Scale + 0.1); $e.Handled = $true; return }
+            { $_ -in 'OemMinus', 'Subtract' } { Set-WinScale ($S.Scale - 0.1); $e.Handled = $true; return }
+            { $_ -in 'D0', 'NumPad0' } { Set-WinScale 1.0; $e.Handled = $true; return }
+        }
+    }
+    switch ($e.Key) {
+        'Space' { $UI.PlayBtn.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $e.Handled = $true }
+        'Escape' { Collapse; $e.Handled = $true }
+    } })
+
+$window.Add_Closed({
+    try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
+    try { $saveTimer.Stop(); Save-All } catch {}
+    if ($Tray.Icon) { $Tray.Icon.Visible = $false; $Tray.Icon.Dispose() }
+    [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown()
+})
+
+# ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
+# Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
+# from version.json, copied in, and Unmusique restarts itself.
+$AppVersion = '1.2.0'
+$UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
+$Upd = [hashtable]::Synchronized(@{ Busy = $false; Ready = $false; Version = ''; Notes = ''; Staged = $null; Error = ''; Prompted = '' })
+function Start-UpdateCheck {
+    if ($Upd.Busy -or $Upd.Ready) { return }
+    $Upd.Busy = $true
+    $ups = [powershell]::Create()
+    [void]$ups.AddScript({
+        param($base, $cur, $dirApp, $updSync)
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $wc = New-Object Net.WebClient
+            $wc.Headers['User-Agent'] = 'Unmusique-updater'
+            $man = $wc.DownloadString($base + '/version.json?t=' + [DateTime]::UtcNow.Ticks) | ConvertFrom-Json
+            if ([version][string]$man.version -le [version]$cur) { $updSync.Busy = $false; return }
+            $stage = Join-Path $env:TEMP ('unmusique-update-' + [string]$man.version)
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            $files = @()
+            foreach ($prop in $man.files.PSObject.Properties) {
+                $name = [string]$prop.Name; $want = ([string]$prop.Value).ToLowerInvariant()
+                if ($name -match '[\\/:]' -or $name -match '\.\.') { continue }     # plain file names only
+                $local = Join-Path $dirApp $name
+                if ((Test-Path $local) -and ((Get-FileHash -Algorithm SHA256 -Path $local).Hash.ToLowerInvariant() -eq $want)) { continue }
+                $dst = Join-Path $stage $name
+                $wc.DownloadFile($base + '/app/' + [Uri]::EscapeDataString($name) + '?t=' + [DateTime]::UtcNow.Ticks, $dst)
+                if ((Get-FileHash -Algorithm SHA256 -Path $dst).Hash.ToLowerInvariant() -ne $want) { throw ('download check failed for ' + $name) }
+                $files += $name
+            }
+            $updSync.Staged = @{ Dir = $stage; Files = $files }
+            $updSync.Version = [string]$man.version
+            $updSync.Notes = [string]$man.notes
+            $updSync.Ready = $true
+        } catch { $updSync.Error = $_.Exception.Message }
+        $updSync.Busy = $false
+    }).AddArgument($UpdBase).AddArgument($AppVersion).AddArgument($AppDir).AddArgument($Upd)
+    [void]$ups.BeginInvoke()
+}
+function Apply-Update {
+    $st = $Upd.Staged
+    $Upd.Ready = $false
+    if (-not $st -or @($st.Files).Count -eq 0) { return $false }
+    try {
+        foreach ($f in $st.Files) { Copy-Item -Path (Join-Path $st.Dir $f) -Destination (Join-Path $AppDir $f) -Force }
+        try { Set-Content -Path (Join-Path $DataDir 'update.log') -Value ('updated ' + $AppVersion + ' -> ' + $Upd.Version + ' at ' + (Get-Date) + ': ' + ($st.Files -join ', ')) } catch {}
+    } catch { try { Set-Content -Path (Join-Path $DataDir 'update.log') -Value ('update failed: ' + $_.Exception.Message) } catch {}; return $false }
+    try { $saveTimer.Stop(); Save-All } catch {}      # your settings stay in AppData\Unmusique and carry over
+    $updRestart = New-Object Windows.Threading.DispatcherTimer
+    $updRestart.Interval = [TimeSpan]::FromMilliseconds(1600)
+    $updRestart.Add_Tick({ param($src, $e) $src.Stop()
+        try {
+            if (Test-Path $ExePath) { Start-Process -FilePath $ExePath -WorkingDirectory $AppDir }
+            else { Start-Process -FilePath (Join-Path $env:WINDIR 'System32\wscript.exe') -ArgumentList ('"' + (Join-Path $AppDir 'Unmusique.vbs') + '"') }
+        } catch {}
+        $window.Close() })
+    $updRestart.Start()
+    return $true
+}
+
+# ---- the update prompt: the Unmusique mark spins in like the opening animation, but red and glowing
+$UpdWin = $null
+$updXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Unmusique update" Width="360" Height="470" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <Style x:Key="UBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#F4F4F8"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="b" CornerRadius="19" Height="38" Padding="18,0" Background="{TemplateBinding Background}" BorderBrush="#26FFFFFF" BorderThickness="1">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <!-- the red glowing mark -->
+    <Grid x:Name="Mark" Width="150" Height="150" VerticalAlignment="Top" Margin="0,18,0,0" RenderTransformOrigin="0.5,0.5" Opacity="0">
+      <Grid.RenderTransform><TransformGroup>
+        <ScaleTransform x:Name="MarkScale" ScaleX="0.45" ScaleY="0.45"/><RotateTransform x:Name="MarkRot" Angle="-140"/>
+      </TransformGroup></Grid.RenderTransform>
+      <Grid.Effect><DropShadowEffect x:Name="MarkGlow" Color="#FF2A3A" BlurRadius="40" ShadowDepth="0" Opacity="0.9"/></Grid.Effect>
+      <Rectangle x:Name="MarkRed">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF6B6B" Offset="0"/><GradientStop Color="#E5112A" Offset="0.55"/><GradientStop Color="#8E0A1C" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+    </Grid>
+    <!-- the prompt card -->
+    <Border x:Name="Card" VerticalAlignment="Bottom" Margin="10,0,10,10" CornerRadius="22" Padding="22,20,22,20" Opacity="0"
+            Background="#F20B0B0E" BorderBrush="#40FF3B4E" BorderThickness="1">
+      <Border.RenderTransform><TranslateTransform x:Name="CardY" Y="24"/></Border.RenderTransform>
+      <Border.Effect><DropShadowEffect Color="#FF2A3A" BlurRadius="30" ShadowDepth="0" Opacity="0.35"/></Border.Effect>
+      <StackPanel>
+        <TextBlock Text="Update available" Foreground="#FFFFFF" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="Ver" Foreground="#FF8A94" FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+          <TextBlock x:Name="Notes" Foreground="#C9C6D4" FontFamily="Segoe UI" FontSize="12.5" TextWrapping="Wrap" LineHeight="18"/>
+        </ScrollViewer>
+        <TextBlock x:Name="Info" Text="Your settings carry over." Foreground="#8E8B99" FontFamily="Segoe UI" FontSize="11.5" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+          <Button x:Name="Later" Style="{StaticResource UBtn}" Content="Later" Background="#1AFFFFFF" Margin="0,0,10,0"/>
+          <Button x:Name="Install" Style="{StaticResource UBtn}" Content="Install &amp; restart">
+            <Button.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF3B4E" Offset="0"/><GradientStop Color="#B10D22" Offset="1"/></LinearGradientBrush>
+            </Button.Background>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
+'@
+function Show-UpdatePrompt {
+    $uw = [Windows.Markup.XamlReader]::Parse($updXaml)
+    $UU = @{}
+    foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','Card','CardY','Ver','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
+    # the mark's shape, filled red
+    $markPng = Join-Path $AppDir 'mark.png'
+    if (Test-Path $markPng) {
+        $mb = New-Object Windows.Media.Imaging.BitmapImage
+        $mb.BeginInit(); $mb.UriSource = New-Object Uri $markPng; $mb.CacheOption = 'OnLoad'; $mb.EndInit()
+        $ib = New-Object Windows.Media.ImageBrush $mb; $ib.Stretch = 'Uniform'
+        $UU.MarkRed.OpacityMask = $ib
+    }
+    $UU.Ver.Text = 'v' + $AppVersion + '  >  v' + $Upd.Version
+    $UU.Notes.Text = $(if ($Upd.Notes) { $Upd.Notes } else { 'Fixes and improvements.' })
+    $UU.Later.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
+    $UU.Install.Add_Click({ param($src, $e)
+        $src.IsEnabled = $false; $src.Content = 'Installing...'
+        if (-not (Apply-Update)) { $src.Content = 'Already up to date'; }
+    })
+    $uw.Add_MouseLeftButtonDown({ param($src, $e) try { $src.DragMove() } catch {} })
+    $uw.Add_Closed({ $script:UpdWin = $null })
+    $script:UpdWin = $uw
+    $uw.Show()
+    # spin in (like the opening animation), then a slow red pulse; the card rises in after
+    $sx = [Windows.Media.ScaleTransform]::ScaleXProperty; $sy = [Windows.Media.ScaleTransform]::ScaleYProperty
+    Anim $UU.Mark $OP 1 500 0 'Soft'
+    Anim $UU.MarkScale $sx 1 900 0 'Out'; Anim $UU.MarkScale $sy 1 900 0 'Out'
+    Anim $UU.MarkRot ([Windows.Media.RotateTransform]::AngleProperty) 0 1000 0 'Out'
+    $pulse = New-Object Windows.Media.Animation.DoubleAnimation
+    $pulse.From = 22; $pulse.To = 58; $pulse.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1300))
+    $pulse.AutoReverse = $true; $pulse.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    $pulse.BeginTime = [TimeSpan]::FromMilliseconds(900)
+    $UU.MarkGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $pulse)
+    Anim $UU.Card $OP 1 420 650 'Soft'; Anim $UU.CardY $TY 0 520 650 'Out'
+}
+$UpdTicks = 0
+$updTimer = New-Object Windows.Threading.DispatcherTimer
+$updTimer.Interval = [TimeSpan]::FromSeconds(5)
+$updTimer.Add_Tick({
+    $script:UpdTicks++
+    if ($UpdTicks -eq 3 -or ($UpdTicks % 4320) -eq 0) { Start-UpdateCheck }      # ~15 s after start, then every 6 h
+    if ($Upd.Ready -and $Upd.Prompted -ne $Upd.Version -and -not $UpdWin) { $Upd.Prompted = $Upd.Version; Show-UpdatePrompt }
+})
+$updTimer.Start()
+
+# ------------------------------------------------------------------ opening animation
+$introTimer = New-Object Windows.Threading.DispatcherTimer
+$introTimer.Interval = [TimeSpan]::FromMilliseconds(2150)
+$introTimer.Add_Tick({ $introTimer.Stop(); $UI.Splash.Visibility = 'Collapsed'; $mediaTimer.Start(); $volTimer.Start(); Update-FloatLyric -Force })
+
+function Start-Intro {
+    $UI.WinGrid.UpdateLayout()
+    # where the logo lands: the artwork spot on the left of the pill
+    $land = $UI.PillArtBox.TranslatePoint((New-Object Windows.Point(21, 21)), $UI.WinGrid)
+    $from = $UI.SplashHolder.TranslatePoint((New-Object Windows.Point(85, 85)), $UI.WinGrid)
+    $dx = $land.X - $from.X; $dy = $land.Y - $from.Y
+    $end = 42.0 / 170.0
+    $sx = [Windows.Media.ScaleTransform]::ScaleXProperty; $sy = [Windows.Media.ScaleTransform]::ScaleYProperty
+    $ang = [Windows.Media.RotateTransform]::AngleProperty
+
+    # 1) the logo appears alone, settling in with a turn  2) a chrome glint crosses it
+    # 3) it spins a full turn while shrinking into the pill, which fades in around it
+    Keys $UI.SplashHolder $OP     @(@(0, 0), @(520, 1, 'Out'), @(1900, 1, 'Linear'), @(2080, 0, 'Out'))
+    Keys $UI.SplashScale $sx      @(@(0, 0.55), @(780, 1, 'Out'), @(1200, 1, 'Linear'), @(2050, $end, 'InOut'))
+    Keys $UI.SplashScale $sy      @(@(0, 0.55), @(780, 1, 'Out'), @(1200, 1, 'Linear'), @(2050, $end, 'InOut'))
+    Keys $UI.SplashRot $ang       @(@(0, -120), @(780, 0, 'Out'), @(1200, 0, 'Linear'), @(2050, 360, 'InOut'))
+    Keys $UI.SplashMove $TX       @(@(0, 0), @(1200, 0, 'Linear'), @(2050, $dx, 'InOut'))
+    Keys $UI.SplashMove $TY       @(@(0, 0), @(1200, 0, 'Linear'), @(2050, $dy, 'InOut'))
+    Keys $UI.SplashGlow ([Windows.Media.Effects.DropShadowEffect]::OpacityProperty) @(@(0, 0), @(180, 0, 'Linear'), @(800, 0.55, 'Soft'), @(1250, 0.55, 'Linear'), @(1950, 0, 'Soft'))
+    Keys $UI.SplashSheenX $TX     @(@(0, -1.3), @(470, -1.3, 'Linear'), @(1180, 1.3, 'Soft'))
+    Keys $UI.SplashSheenX $TY     @(@(0, -1.3), @(470, -1.3, 'Linear'), @(1180, 1.3, 'Soft'))
+    Keys $UI.Shell $OP            @(@(0, 0), @(1500, 0, 'Linear'), @(2000, 1, 'Out'))
+    Keys $UI.PillArtBox $OP       @(@(0, 0), @(1980, 0, 'Linear'), @(2150, 1, 'Out'))
+    $introTimer.Start()
+}
+
+$window.Add_ContentRendered({
+    Apply-NativeIcon
+    try {
+        Save-All
+        Draw-VolColour; Update-LyricsBtn; Update-ModeButtons; Set-PlayIcon; Update-Seg
+        Poll-Media
+        $frameTimer.Start()
+        Start-Intro
+    } catch {
+        $UI.Splash.Visibility = 'Collapsed'
+        $UI.Shell.BeginAnimation($OP, $null); $UI.Shell.Opacity = 1
+        $UI.PillArtBox.BeginAnimation($OP, $null); $UI.PillArtBox.Opacity = 1
+        $mediaTimer.Start(); $frameTimer.Start()
+        throw
+    } })
+
+$window.Show()
+[Windows.Threading.Dispatcher]::Run()
