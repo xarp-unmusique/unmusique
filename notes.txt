@@ -1,4 +1,2 @@
-- Fixed: YouTube video freezing or stuttering when the browser is covered, in the background or minimized
-- Unmusique now plays the same video itself (muted, kept in sync with your browser), so it stays smooth
-- Works with Edge, Chrome and other browsers; the first time, it downloads a small Microsoft component (WebView2)
-- If the built-in player can't start, it falls back to the old capture method automatically
+- Fixed: the video player showed the whole YouTube page instead of just the video
+- The player now snaps to video-only on every page load

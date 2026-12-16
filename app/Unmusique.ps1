@@ -2140,6 +2140,8 @@ $WvDir = Join-Path $DataDir 'webview2'
 $Wv = @{ Ready = $false; Failed = $false; Ctl = $null; Id = ''; Fetch = $null; Tick = 0; Started = $false }
 $WvCss = @'
 (function(){
+  if (window.__umVideoOnly) { var st=document.getElementById("um-style"); if (st) return; }
+  window.__umVideoOnly = true;
   var css = "html,body,ytd-app{background:#000!important;overflow:hidden!important}" +
     "#masthead-container,ytd-masthead,#secondary,#below,#related,ytd-comments,tp-yt-app-drawer,ytd-mini-guide-renderer,ytd-popup-container," +
     "tp-yt-iron-overlay-backdrop,.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay," +
@@ -2149,7 +2151,7 @@ $WvCss = @'
   function add(){ if (document.getElementById("um-style")) return; var s=document.createElement("style"); s.id="um-style"; s.textContent=css;
     (document.head||document.documentElement).appendChild(s); }
   add(); document.addEventListener("DOMContentLoaded", add);
-  setInterval(function(){ add(); var v=document.querySelector("video"); if (v) v.muted = true; }, 800);
+  if (!window.__umTimer) window.__umTimer = setInterval(function(){ add(); var v=document.querySelector("video"); if (v) v.muted = true; }, 800);
 })();
 '@
 function Write-VideoLog([string]$logText) { try { Add-Content -Path (Join-Path $DataDir 'video.log') -Value ((Get-Date).ToString('s') + ' ' + $logText) } catch {} }
@@ -2212,6 +2214,9 @@ function New-WvPlayer {
             $cw.Settings.AreDefaultContextMenusEnabled = $false
             $cw.Settings.IsStatusBarEnabled = $false
             [void]$cw.AddScriptToExecuteOnDocumentCreatedAsync($WvCss)
+            $cw.add_DOMContentLoaded({ param($s2, $e2) try { [void]$s2.ExecuteScriptAsync($WvCss) } catch {} })
+            $cw.add_NavigationCompleted({ param($s2, $e2) try { [void]$s2.ExecuteScriptAsync($WvCss) } catch {} })
+            try { [void]$cw.ExecuteScriptAsync($WvCss) } catch {}
         })
         $Wv.Ctl = $c
     } catch { $Wv.Failed = $true; Write-VideoLog ('WebView2 player failed: ' + $_.Exception.Message) }
@@ -2222,7 +2227,7 @@ function Sync-WvPlayer {
     $play = $(if ($M.Playing) { 'true' } else { 'false' })
     $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=true;if(t>0&&Math.abs(v.currentTime-t)>1.5)v.currentTime=t;" +
           "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return v.currentTime;})($pos,$play)"
-    try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
+    try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($WvCss); [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
 }
 # runs from the video timer: use the own player when it's ready and the browser shows a YouTube video
 function Update-WvPlayer {
@@ -2959,13 +2964,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.3.0'
+$AppVersion = '1.3.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed: YouTube video freezing or stuttering when the browser is covered, in the background or minimized
-- Unmusique now plays the same video itself (muted, kept in sync with your browser), so it stays smooth
-- Works with Edge, Chrome and other browsers; the first time, it downloads a small Microsoft component (WebView2)
-- If the built-in player can't start, it falls back to the old capture method automatically
+- Fixed: the video player showed the whole YouTube page instead of just the video
+- The player now snaps to video-only on every page load
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
