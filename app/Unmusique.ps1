@@ -3073,6 +3073,41 @@ function Pop-Orb([double]$from, [double]$to, [int]$ms) {
         $OrbUI.OrbScale.BeginAnimation($prop, $pa)
     }
 }
+# the whole widget zooms into / out of the minimize button, so it reads as one smooth motion with the logo
+$MainZoom = New-Object Windows.Media.ScaleTransform 1, 1
+$UI.WinGrid.RenderTransform = $MainZoom
+$ZoomSX = [Windows.Media.ScaleTransform]::ScaleXProperty
+$ZoomSY = [Windows.Media.ScaleTransform]::ScaleYProperty
+function Snap($el, $prop, [double]$val) { $el.BeginAnimation($prop, $null); $el.SetValue($prop, $val) }
+function Set-ZoomCenter {
+    try {
+        $UI.WinGrid.UpdateLayout()
+        $zc = $UI.MiniBtn.TranslatePoint((New-Object Windows.Point(14, 14)), $UI.WinGrid)
+        $MainZoom.CenterX = $zc.X; $MainZoom.CenterY = $zc.Y
+    } catch {}
+}
+function Zoom-Main([double]$from, [double]$to, [int]$ms, [string]$ease) {
+    foreach ($prop in $ZoomSX, $ZoomSY) {
+        $za = New-Object Windows.Media.Animation.DoubleAnimation
+        $za.From = $from; $za.To = $to; $za.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds($ms))
+        $za.EasingFunction = New-Ease $ease
+        $MainZoom.BeginAnimation($prop, $za)
+    }
+}
+function Expand-Now {
+    # open straight into the full card, no pill-to-card grow
+    Expand
+    Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W
+    Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H
+    Snap $UI.PillLayer $OP 0; Snap $UI.CardLayer $OP 1; Snap $UI.FloatLyric $OP 0
+}
+function Collapse-Now {
+    Collapse
+    Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $PILL_W
+    Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $PILL_H
+    Snap $UI.CardLayer $OP 0; Snap $UI.PillLayer $OP 1
+}
+
 function Minimize-ToLogo {
     if ($MiniOn) { return }
     $script:MiniOn = $true
@@ -3082,14 +3117,23 @@ function Minimize-ToLogo {
     $spot = Get-LogoSpot
     $OrbWin.Left = $window.Left + $spot.X - 56 * $k
     $OrbWin.Top = $window.Top + $spot.Y - 56 * $k
-    if ($S.Expanded) { Collapse }
-    $hideMain = New-Object Windows.Media.Animation.DoubleAnimation
-    $hideMain.To = 0; $hideMain.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(160))
-    $hideMain.Add_Completed({ if ($MiniOn) { $window.Hide(); $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 1 } })
-    $window.BeginAnimation([Windows.Window]::OpacityProperty, $hideMain)
+    if ($window.IsVisible) {
+        # the card shrinks into the button while the logo pops up in its place
+        Set-ZoomCenter
+        Zoom-Main 1 0.6 200 'Out'
+        $hideMain = New-Object Windows.Media.Animation.DoubleAnimation
+        $hideMain.To = 0; $hideMain.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(170))
+        $hideMain.Add_Completed({
+            if (-not $MiniOn) { return }
+            $window.Hide()
+            Snap $UI.WinGrid $OP 1; Snap $MainZoom $ZoomSX 1; Snap $MainZoom $ZoomSY 1
+            Collapse-Now })
+        $UI.WinGrid.BeginAnimation($OP, $hideMain)
+    } else { Collapse-Now }
+    $OrbWin.BeginAnimation($OP, $null); $OrbWin.Opacity = 0
     $OrbWin.Show()
-    Anim $OrbWin $OP 1 200
-    Pop-Orb 0.55 1 420
+    Anim $OrbWin $OP 1 180 90
+    Pop-Orb 0.6 1 380
     Update-Orb
     Queue-Save
 }
@@ -3097,16 +3141,26 @@ function Restore-FromLogo {
     if (-not $MiniOn) { return }
     $script:MiniOn = $false
     $k = [double]$S.Scale
+    # open the card first (hidden) so the button sits exactly under the logo
+    Snap $UI.WinGrid $OP 0
+    Expand-Now
     $spot = Get-LogoSpot
     $wa = [Windows.SystemParameters]::WorkArea
     $nl = $OrbWin.Left + 56 * $k - $spot.X; $nt = $OrbWin.Top + 56 * $k - $spot.Y
     $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
-    $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - 120 * $k))
+    $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - ($CARD_H + 30) * $k))
     $window.Left = $nl; $window.Top = $nt
-    $OrbWin.BeginAnimation($OP, $null); $OrbWin.Opacity = 0; $OrbWin.Hide()
-    $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 0
+    $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 1
     $window.Show(); [void]$window.Activate()
-    Anim $window $OP 1 220
+    # the logo melts away as the card grows out of it
+    Set-ZoomCenter
+    Zoom-Main 0.6 1 300 'Out'
+    Anim $UI.WinGrid $OP 1 200
+    $orbOut = New-Object Windows.Media.Animation.DoubleAnimation
+    $orbOut.To = 0; $orbOut.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(150))
+    $orbOut.Add_Completed({ if (-not $MiniOn) { $OrbWin.Hide() } })
+    $OrbWin.BeginAnimation($OP, $orbOut)
+    Pop-Orb $OrbUI.OrbScale.ScaleX 0.8 150
     Queue-Save
 }
 $OrbWasPlaying = $null
@@ -3167,11 +3221,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.7'
+$AppVersion = '1.4.8'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The minimized logo now appears exactly where you click the minimize button, instead of off to the left
-- Clicking the logo brings the widget back with the minimize button right under it
+- Smoother minimize and restore: the card now shrinks right into the minimize button as the logo pops up, and clicking the logo grows the full card back out of it in one motion
+- No more flash of the small pill before the card opens when you restore
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

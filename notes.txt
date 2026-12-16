@@ -1,3 +1,3 @@
-tags: Bug fixes
-- The minimized logo now appears exactly where you click the minimize button, instead of off to the left
-- Clicking the logo brings the widget back with the minimize button right under it
+tags: Visual polish
+- Smoother minimize and restore: the card now shrinks right into the minimize button as the logo pops up, and clicking the logo grows the full card back out of it in one motion
+- No more flash of the small pill before the card opens when you restore
