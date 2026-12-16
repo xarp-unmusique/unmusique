@@ -1,2 +1,3 @@
 tags: Quality of life
-- EQ presets no longer scroll sideways: they wrap onto extra rows and fill the space under the preamp, so every preset is visible at once
+- Spotify and other music apps now come first: if Spotify is playing, the widget shows it even when a YouTube video or another browser tab is also playing
+- A browser video only takes over when it's the only thing actually playing

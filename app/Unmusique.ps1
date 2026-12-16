@@ -1258,6 +1258,27 @@ function Set-Nothing {
     Clear-Lyrics
 }
 
+# Which player to show: music apps (Spotify, Apple Music, Media Player...) win over browser videos.
+# Order: music app playing > browser playing > music app paused > browser paused. Ties keep whatever is already shown.
+$BrowserIds = 'chrome|msedge|firefox|opera|brave|vivaldi|arc|librewolf|waterfox|zen|thorium|yandex|iexplore|browser'
+function Pick-Session($mgr) {
+    $best = $null; $bestRank = -1
+    $sysSess = $null; try { $sysSess = $mgr.GetCurrentSession() } catch {}
+    $list = @(); try { $list = @($mgr.GetSessions()) } catch {}
+    if (-not $list.Count) { return $sysSess }
+    foreach ($cand in $list) {
+        if (-not $cand) { continue }
+        $isPlay = $false; try { $isPlay = ($cand.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing') } catch {}
+        $isWeb = ([string]$cand.SourceAppUserModelId).ToLowerInvariant() -match $BrowserIds
+        $rank = $(if ($isPlay) { 20 } else { 0 }) + $(if ($isWeb) { 0 } else { 10 })
+        if ($isPlay -and $isWeb) { $rank = 15 }                  # a playing video still beats a paused song
+        if ($M.Sess -and $cand.SourceAppUserModelId -eq $M.Sess.SourceAppUserModelId) { $rank += 0.5 }   # don't flicker between equals
+        elseif ($sysSess -and $cand.SourceAppUserModelId -eq $sysSess.SourceAppUserModelId) { $rank += 0.25 }
+        if ($rank -gt $bestRank) { $best = $cand; $bestRank = $rank }
+    }
+    return $best
+}
+
 function Poll-Media {
     if (-not $WinRtAsTask) { return }
     try {
@@ -1265,7 +1286,7 @@ function Poll-Media {
             $M.Mgr = Wait-WinRT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
                                 ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
         }
-        $sess = if ($M.Mgr) { $M.Mgr.GetCurrentSession() } else { $null }
+        $sess = if ($M.Mgr) { Pick-Session $M.Mgr } else { $null }
         if (-not $sess) { if ($M.Key -ne '<none>') { Set-Nothing; $M.Key = '<none>' }; return }
         $M.Sess = $sess
         $props = Wait-WinRT ($sess.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
@@ -3003,10 +3024,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.4'
+$AppVersion = '1.4.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- EQ presets no longer scroll sideways: they wrap onto extra rows and fill the space under the preamp, so every preset is visible at once
+- Spotify and other music apps now come first: if Spotify is playing, the widget shows it even when a YouTube video or another browser tab is also playing
+- A browser video only takes over when it's the only thing actually playing
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
