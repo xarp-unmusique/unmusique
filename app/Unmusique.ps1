@@ -2145,7 +2145,8 @@ $WvCss = @'
   var css = "html,body,ytd-app{background:#000!important;overflow:hidden!important}" +
     "#masthead-container,ytd-masthead,#secondary,#below,#related,ytd-comments,tp-yt-app-drawer,ytd-mini-guide-renderer,ytd-popup-container," +
     "tp-yt-iron-overlay-backdrop,.ytp-chrome-bottom,.ytp-chrome-top,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay," +
-    ".ytp-ce-element,.ytp-cards-teaser,.ytp-paid-content-overlay,.ytp-watermark,.iv-branding,.ytp-spinner{display:none!important}" +
+    ".ytp-ce-element,.ytp-cards-teaser,.ytp-paid-content-overlay,.ytp-watermark,.iv-branding,.ytp-spinner," +
+    ".ytp-caption-window-container,.caption-window,.ytp-caption-segment{display:none!important}" +
     "video.html5-main-video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;" +
     "object-fit:contain!important;z-index:2147483646!important;background:#000!important}";
   function add(){ if (document.getElementById("um-style")) return; var s=document.createElement("style"); s.id="um-style"; s.textContent=css;
@@ -2225,8 +2226,13 @@ function Sync-WvPlayer {
     if (-not $Wv.Ctl -or -not $Wv.Ctl.CoreWebView2) { return }
     $pos = [Math]::Max([double]0, [double](Get-Pos)).ToString('0.00', $inv)
     $play = $(if ($M.Playing) { 'true' } else { 'false' })
-    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=true;if(t>0&&Math.abs(v.currentTime-t)>1.5)v.currentTime=t;" +
-          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return v.currentTime;})($pos,$play)"
+    # aim slightly ahead (the browser's reported position is a moment old), nudge speed for small gaps, jump for big ones
+    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=true;" +
+          "try{var p=document.getElementById('movie_player');if(p&&p.unloadModule){p.unloadModule('captions');p.unloadModule('cc');}}catch(x){}" +
+          "if(play)t+=0.18;var d=t-v.currentTime;" +
+          "if(t>0&&Math.abs(d)>1.0){v.currentTime=t+(play?0.12:0);v.playbackRate=1;}" +
+          "else if(play&&Math.abs(d)>0.05){v.playbackRate=Math.max(0.8,Math.min(1.25,1+d*0.8));}else{v.playbackRate=1;}" +
+          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return d;})($pos,$play)"
     try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($WvCss); [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
 }
 # runs from the video timer: use the own player when it's ready and the browser shows a YouTube video
@@ -2263,7 +2269,7 @@ function Update-WvPlayer {
     if ($PopOpen) { $PopUI.Img.Visibility = 'Collapsed' }
     [UmMirror]::PlayerMode = $true
     $Wv.Tick++
-    if ($Wv.Tick % 10 -eq 0) { Sync-WvPlayer }
+    if ($Wv.Tick % 5 -eq 0) { Sync-WvPlayer }      # twice a second
 }
 
 # ---- pop-out player: its own floating, resizable window
@@ -2964,11 +2970,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.3.1'
+$AppVersion = '1.3.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed: the video player showed the whole YouTube page instead of just the video
-- The player now snaps to video-only on every page load
+- Fixed: the video ran a little behind the audio. It now stays matched, smoothly catching up instead of jumping
+- Fixed: captions no longer turn on by themselves in the video player
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

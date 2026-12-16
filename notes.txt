@@ -1,2 +1,2 @@
-- Fixed: the video player showed the whole YouTube page instead of just the video
-- The player now snaps to video-only on every page load
+- Fixed: the video ran a little behind the audio. It now stays matched, smoothly catching up instead of jumping
+- Fixed: captions no longer turn on by themselves in the video player
