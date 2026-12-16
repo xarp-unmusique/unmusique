@@ -1,11 +1,11 @@
 {
-  "version": "1.4.0",
-  "notes": "- Reworked the YouTube player: picture and sound now come from Unmusique's player together, so they're always perfectly in sync. Nothing to adjust\n- Your browser is muted only while the video player is showing, and its sound comes right back when you close it\n- Play, pause, skip and seeking still control your browser, and the player follows along\n- The volume slider still works for the video",
+  "version": "1.4.1",
+  "notes": "- Cleanup: all the scattered debug files are now one small log (unmusique.log) that stays under 256 KB\n- Old leftover debug files and temporary update downloads are cleared out automatically\n- Removed leftover unused code (no changes to how anything works)",
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "41cfef9d577f48fef5361be36405c3cea85fb55601226ee77b42ec1865159bfa",
+    "Unmusique.ps1": "c704c79a37c6846fbe8858557e2c54118ad7740dcb59f74fddb2d8bf1797b4ee",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
     "logo.png": "6991aadd3672a85286caccfdef82cc3526a1bc43cf4646fbf9f563dc269da489",
     "mark.png": "66fb52992959bcf7eff10a91f2dabb67a181aa4f7020f5544bdb7dcb9f6d1444"

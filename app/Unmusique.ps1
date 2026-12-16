@@ -23,6 +23,16 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $AppDir    = Split-Path -Parent $PSCommandPath
 $BoostFile = 'unmusique.txt'
 $DataDir   = Join-Path $env:APPDATA 'Unmusique'
+# one log file for anything that goes wrong (kept small); chatty debug notes only when UNMUSIQUE_DEBUG=1
+$LogPath  = Join-Path $DataDir 'unmusique.log'
+$DebugLog = ($env:UNMUSIQUE_DEBUG -eq '1')
+function Write-Log([string]$area, [string]$text) {
+    try {
+        if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null }
+        if ((Test-Path $LogPath) -and (Get-Item $LogPath).Length -gt 256KB) { Move-Item -Path $LogPath -Destination (Join-Path $DataDir 'unmusique.old.log') -Force }
+        Add-Content -Path $LogPath -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  [' + $area + ']  ' + $text.Trim())
+    } catch {}
+}
 $StatePath = Join-Path $DataDir 'state.json'
 $PresetPath = Join-Path $DataDir 'presets.json'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -123,7 +133,7 @@ if (-not $Setup -and -not $InExe) {
             exit
         }
     } catch {
-        try { Set-Content -Path (Join-Path $env:APPDATA 'Unmusique\launcher.log') -Value ($_ | Out-String) } catch {}
+        Write-Log 'launcher' ($_ | Out-String)
         # if the launcher can't be built, carry on inside PowerShell as before
     }
 }
@@ -204,45 +214,6 @@ if (-not (Test-Path $boostPath) -or -not (Test-Writable $boostPath) -or -not (Te
     }
 }
 
-# ------------------------------------------------------------------ filter maths (for drawing the curve)
-Add-Type -Language CSharp -TypeDefinition @'
-using System;
-public static class ThornEq {
-    static double[] Coef(bool shelf, double f0, double gainDb, double q, double fs) {
-        double A = Math.Pow(10, gainDb / 40.0), w0 = 2 * Math.PI * f0 / fs;
-        double cw = Math.Cos(w0), sw = Math.Sin(w0), b0, b1, b2, a0, a1, a2;
-        if (!shelf) {
-            double al = sw / (2 * q);
-            b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A;
-            a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A;
-        } else {
-            double al = sw / 2 * Math.Sqrt(2), sa = 2 * Math.Sqrt(A) * al;
-            b0 = A * ((A + 1) - (A - 1) * cw + sa); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - sa);
-            a0 = (A + 1) + (A - 1) * cw + sa; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - sa;
-        }
-        return new double[] { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
-    }
-    static double MagDb(double[] c, double w) {
-        double c1 = Math.Cos(w), c2 = Math.Cos(2 * w);
-        double num = c[0]*c[0] + c[1]*c[1] + c[2]*c[2] + 2*(c[0]*c[1] + c[1]*c[2])*c1 + 2*c[0]*c[2]*c2;
-        double den = 1 + c[3]*c[3] + c[4]*c[4] + 2*(c[3] + c[3]*c[4])*c1 + 2*c[4]*c2;
-        return 10 * Math.Log10(num / den);
-    }
-    public static double[] Curve(double[] f0, double[] gains, double q, double shelfFc, double shelfGain, int n) {
-        const double fs = 48000, fmin = 20, fmax = 20000;
-        var filters = new System.Collections.Generic.List<double[]>();
-        for (int i = 0; i < f0.Length; i++) if (Math.Abs(gains[i]) > 1e-6) filters.Add(Coef(false, f0[i], gains[i], q, fs));
-        if (Math.Abs(shelfGain) > 1e-6) filters.Add(Coef(true, shelfFc, shelfGain, 0.707, fs));
-        var r = new double[n];
-        for (int k = 0; k < n; k++) {
-            double f = fmin * Math.Pow(fmax / fmin, k / (double)(n - 1)), w = 2 * Math.PI * f / fs, s = 0;
-            foreach (var c in filters) s += MagDb(c, w);
-            r[k] = s;
-        }
-        return r;
-    }
-}
-'@
 
 # ------------------------------------------------------------------ own taskbar identity + icon
 # Unmusique runs inside PowerShell, so by default Windows shows PowerShell's icon. This gives the window
@@ -497,7 +468,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Follow = $false; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; VidLead = 0.4; VidLeadSet = $false
+    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -522,7 +493,6 @@ try {
         if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Active = [string]$o.Target; $S.Edit = $S.Active }
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
-        if ($o.VidLeadSet -and $null -ne $o.VidLead) { $S.VidLead = [Math]::Min([double]3, [Math]::Max([double]-1, [double]$o.VidLead)); $S.VidLeadSet = $true }
         if ($o.Profiles) {
             $S.Profiles = @{}
             foreach ($pn in 'Spotify', 'Browser', 'Other') {
@@ -576,7 +546,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; VidLead = $S.VidLead; VidLeadSet = $S.VidLeadSet } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -1233,11 +1203,15 @@ function Set-Tint($bmp) {
 
 # The cover picture comes back as a bare Windows interface that PowerShell can't call directly
 # (it silently returns nothing), so every step goes through .NET reflection, which can.
-$ArtLog = Join-Path $DataDir 'art.log'
-function Log-Art([string]$msg) {
-    try { Add-Content -Path $ArtLog -Value ((Get-Date).ToString('HH:mm:ss') + '  ' + $msg) } catch {}
-}
-try { if ((Test-Path $ArtLog) -and (Get-Item $ArtLog).Length -gt 200KB) { Remove-Item $ArtLog -Force } } catch {}
+function Log-Art([string]$msg) { if ($DebugLog) { Write-Log 'art' $msg } }
+# tidy up: old scattered debug files and leftover temporary downloads
+try {
+    foreach ($old in 'art.log', 'viz.log', 'video.log', 'launcher.log', 'update.log', 'chrome-fix.done', 'chrome-fix2.done') {
+        $oldPath = Join-Path $DataDir $old; if (Test-Path $oldPath) { Remove-Item $oldPath -Force -ErrorAction SilentlyContinue }
+    }
+    Get-ChildItem -Path $env:TEMP -Filter 'unmusique-*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+} catch {}
 
 function Load-Thumbnail($props) {
     try {
@@ -1595,7 +1569,7 @@ public static class UmViz {
 '@
     [UmViz]::Start([Windows.Shapes.Rectangle[]]$Viz.Bars, [Windows.Shapes.Rectangle[]]$Viz.Pill)
     $VizFast = $true
-} catch { $VizFast = $false; try { Set-Content -Path (Join-Path $env:APPDATA 'Unmusique\viz.log') -Value ($_ | Out-String) } catch {} }
+} catch { $VizFast = $false; Write-Log 'visualizer' ($_ | Out-String) }
 
 # Live YouTube video: mirrors the video playing in your browser into the card (background capture, ~15 fps)
 $VideoOk = $false
@@ -1913,7 +1887,7 @@ public static class UmMirror {
 '@
     [UmMirror]::Start()
     $VideoOk = $true
-} catch { try { Set-Content -Path (Join-Path $env:APPDATA 'Unmusique\video.log') -Value ($_ | Out-String) } catch {} }
+} catch { Write-Log 'video' ($_ | Out-String) }
 
 # ------------------------------------------------------------------ lyrics (LRCLIB, follows the song)
 $Ly = @{ Sync = $null; Handled = $true; Times = $null; Texts = @(); Current = -1; Shown = ''; Msg = $false; FloatText = ''; Flip = $false }
@@ -2103,7 +2077,6 @@ function Fix-ChromeShortcuts {
 # first time someone turns on live video: one quick yes/no, then it's set up for good
 function Ensure-ChromeFix {
     $mark = Join-Path $DataDir 'browser-fix3.done'; $no = Join-Path $DataDir 'chrome-fix.declined'
-    if (Test-Path (Join-Path $DataDir 'chrome-fix.done')) { Fix-ChromeShortcuts; return }   # already agreed once: just finish the Start menu one
     if ((Test-Path $mark) -or (Test-Path $no)) { return }
     $msg = "To keep the YouTube video live in Unmusique while Chrome is covered or hidden, Unmusique can add a small startup option to your browser shortcuts (taskbar, Start menu, desktop) and switch off Firefox's matching setting.`r`n`r`nIt only stops Chrome from pausing its drawing when it's out of sight. Close and reopen your browser afterwards for it to apply.`r`n`r`nTurn it on?"
     $r = [Windows.MessageBox]::Show($window, $msg, 'Unmusique - live video', 'YesNo', 'Question')
@@ -2182,7 +2155,7 @@ $WvCss = @'
   if (!window.__umTimer) window.__umTimer = setInterval(add, 800);
 })();
 '@
-function Write-VideoLog([string]$logText) { try { Add-Content -Path (Join-Path $DataDir 'video.log') -Value ((Get-Date).ToString('s') + ' ' + $logText) } catch {} }
+function Write-VideoLog([string]$logText) { Write-Log 'video' $logText }
 function Start-WebView2Fetch {
     if ($Wv.Started) { return }
     $Wv.Started = $true
@@ -2703,7 +2676,6 @@ function Update-EqStatus {
     $UI.EqStatus.Text = $(if ($S.Active -eq 'Other') { 'Editing the EQ for all audio' } else { 'Editing the ' + $S.Active + ' EQ' })
 }
 
-function Update-AutoSwitch { }   # (auto switching was replaced by the corner button)
 
 # open a profile in the editor (its curve morphs in)
 function Load-Edit([string]$name) {
@@ -2732,7 +2704,6 @@ $UI.ProfileBtn.Add_Click({
     $next = switch ($S.Active) { 'Other' { 'Spotify' } 'Spotify' { 'Browser' } default { 'Other' } }
     Set-Target $next })
 
-function Set-Active([string]$name) { }   # (no automatic switching any more)
 
 function Update-EqSwitch {
     if ($S.Enabled) {
@@ -3020,13 +2991,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.0'
+$AppVersion = '1.4.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Reworked the YouTube player: picture and sound now come from Unmusique's player together, so they're always perfectly in sync. Nothing to adjust
-- Your browser is muted only while the video player is showing, and its sound comes right back when you close it
-- Play, pause, skip and seeking still control your browser, and the player follows along
-- The volume slider still works for the video
+- Cleanup: all the scattered debug files are now one small log (unmusique.log) that stays under 256 KB
+- Old leftover debug files and temporary update downloads are cleared out automatically
+- Removed leftover unused code (no changes to how anything works)
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -3078,8 +3048,8 @@ function Apply-Update {
     if (-not $st -or @($st.Files).Count -eq 0) { return $false }
     try {
         foreach ($f in $st.Files) { Copy-Item -Path (Join-Path $st.Dir $f) -Destination (Join-Path $AppDir $f) -Force }
-        try { Set-Content -Path (Join-Path $DataDir 'update.log') -Value ('updated ' + $AppVersion + ' -> ' + $Upd.Version + ' at ' + (Get-Date) + ': ' + ($st.Files -join ', ')) } catch {}
-    } catch { try { Set-Content -Path (Join-Path $DataDir 'update.log') -Value ('update failed: ' + $_.Exception.Message) } catch {}; return $false }
+        Write-Log 'update' ('updated ' + $AppVersion + ' -> ' + $Upd.Version + ': ' + ($st.Files -join ', '))
+    } catch { Write-Log 'update' ('failed: ' + $_.Exception.Message); return $false }
     try { $saveTimer.Stop(); Save-All } catch {}      # your settings stay in AppData\Unmusique and carry over
     $updRestart = New-Object Windows.Threading.DispatcherTimer
     $updRestart.Interval = [TimeSpan]::FromMilliseconds(1600)

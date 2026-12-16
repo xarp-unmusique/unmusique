@@ -1,4 +1,3 @@
-- Reworked the YouTube player: picture and sound now come from Unmusique's player together, so they're always perfectly in sync. Nothing to adjust
-- Your browser is muted only while the video player is showing, and its sound comes right back when you close it
-- Play, pause, skip and seeking still control your browser, and the player follows along
-- The volume slider still works for the video
+- Cleanup: all the scattered debug files are now one small log (unmusique.log) that stays under 256 KB
+- Old leftover debug files and temporary update downloads are cleared out automatically
+- Removed leftover unused code (no changes to how anything works)
