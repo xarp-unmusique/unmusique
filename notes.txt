@@ -1,3 +1,1 @@
-- Cleanup: all the scattered debug files are now one small log (unmusique.log) that stays under 256 KB
-- Old leftover debug files and temporary update downloads are cleared out automatically
-- Removed leftover unused code (no changes to how anything works)
+- Only one Unmusique can be open at a time. Opening it again just brings the open one to the front

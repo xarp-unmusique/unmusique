@@ -138,6 +138,16 @@ if (-not $Setup -and -not $InExe) {
     }
 }
 
+# ------------------------------------------------------------------ only one Unmusique at a time
+# A second copy hands over to the one that's already open (brings it to the front) and quits.
+$OneMutex = New-Object Threading.Mutex($false, 'Local\Unmusique.SingleInstance')
+$OneShow  = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, 'Local\Unmusique.ShowWidget')
+$OneHeld = $false
+try { $OneHeld = $OneMutex.WaitOne(4000) }                       # brief wait covers the restart after an update
+catch [Threading.AbandonedMutexException] { $OneHeld = $true }   # the last copy crashed: take over
+if (-not $OneHeld) { try { [void]$OneShow.Set() } catch {}; exit }
+function Release-SingleInstance { if ($OneHeld) { try { $OneMutex.ReleaseMutex() } catch {}; $script:OneHeld = $false } }
+
 # ------------------------------------------------------------------ Equalizer APO plumbing
 function Get-ApoConfigDir {
     foreach ($key in 'HKLM:\SOFTWARE\EqualizerAPO', 'HKLM:\SOFTWARE\WOW6432Node\EqualizerAPO') {
@@ -2887,6 +2897,10 @@ function Update-TrayItems {
     if ($Tray.Startup) { $Tray.Startup.Checked = (Test-Startup) }
 }
 function Show-Widget { $window.Show(); [void]$window.Activate() }
+$oneTimer = New-Object Windows.Threading.DispatcherTimer
+$oneTimer.Interval = [TimeSpan]::FromMilliseconds(350)
+$oneTimer.Add_Tick({ try { if ($OneShow.WaitOne(0)) { Show-Widget; if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' } } } catch {} })
+$oneTimer.Start()
 
 try {
     $ni = New-Object System.Windows.Forms.NotifyIcon
@@ -2981,6 +2995,7 @@ $window.Add_PreviewKeyDown({ param($src, $e)
     } })
 
 $window.Add_Closed({
+    Release-SingleInstance
     try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
     try { Set-BrowserMuted $false } catch {}
     try { $saveTimer.Stop(); Save-All } catch {}
@@ -2991,12 +3006,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.1'
+$AppVersion = '1.4.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Cleanup: all the scattered debug files are now one small log (unmusique.log) that stays under 256 KB
-- Old leftover debug files and temporary update downloads are cleared out automatically
-- Removed leftover unused code (no changes to how anything works)
+- Only one Unmusique can be open at a time. Opening it again just brings the open one to the front
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -3054,6 +3067,7 @@ function Apply-Update {
     $updRestart = New-Object Windows.Threading.DispatcherTimer
     $updRestart.Interval = [TimeSpan]::FromMilliseconds(1600)
     $updRestart.Add_Tick({ param($src, $e) $src.Stop()
+        Release-SingleInstance
         try {
             if (Test-Path $ExePath) { Start-Process -FilePath $ExePath -WorkingDirectory $AppDir }
             else { Start-Process -FilePath (Join-Path $env:WINDIR 'System32\wscript.exe') -ArgumentList ('"' + (Join-Path $AppDir 'Unmusique.vbs') + '"') }
