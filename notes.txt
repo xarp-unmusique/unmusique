@@ -1,3 +1,4 @@
-tags: Quality of life
-- The full EQ now swings out toward whichever side has more room, away from the nearest edge of the screen (it works out the display the widget is on, so multiple monitors are fine)
-- If even that side is too tight, the widget slides over just enough to make room and slides back when you close the EQ
+tags: New features
+- Everything opens away from the edge of the screen: the card opens upward when the widget is near the bottom, the full EQ opens toward the side with more room, and the lyrics beside the minimized logo move to its right when the logo is near the left edge
+- New "Directions" section in Settings to set each of these to Auto or a fixed direction (Card opens: Auto / Down / Up, Full EQ opens: Auto / Left / Right, Lyrics beside the logo: Auto / Left / Right)
+- New "i" button at the bottom right of the widget: a Keys & tips page that lists every keyboard shortcut and mouse trick, grouped by where they work

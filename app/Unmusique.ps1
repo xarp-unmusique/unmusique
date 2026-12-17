@@ -481,7 +481,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -512,6 +512,7 @@ try {
         if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
         foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
         if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
+        foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right') { $S[$dk] = [string]$o.$dk } }
         if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
         if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
@@ -568,9 +569,9 @@ function Apply-Eq {
 function Save-State {
     try {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -870,6 +871,9 @@ $xaml = @'
               </Grid>
               <TextBlock x:Name="VolLabel" Text="" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,8,0,0"/>
             </StackPanel>
+            <!-- info: every keybind and mouse trick -->
+            <Button x:Name="InfoBtn" Style="{StaticResource Round}" Width="24" Height="24" FontSize="11" Content="&#xE946;" Background="#14FFFFFF"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,10" ToolTip="Keys &amp; tips"/>
           </Grid>
 
           <!-- equalizer view -->
@@ -912,6 +916,35 @@ $xaml = @'
                            VerticalAlignment="Center" IsHitTestVisible="False"/>
               </Grid>
             </StackPanel>
+          </Grid>
+
+          <!-- keys & tips view -->
+          <Grid x:Name="InfoView" Opacity="0" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="InfoX" X="40"/></Grid.RenderTransform>
+            <Grid Margin="14,12,8,10">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,6,0">
+                <Button x:Name="InfoBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
+                <TextBlock Text="Keys &amp; tips" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="44,0,0,0"/>
+              </Grid>
+              <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                  <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
+                    <Setter Property="Template"><Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                            <Border CornerRadius="2" Background="#40FFFFFF" MinHeight="20"/>
+                          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value></Setter>
+                  </Style>
+                </ScrollViewer.Resources>
+                <StackPanel x:Name="InfoList" Margin="0,0,8,6"/>
+              </ScrollViewer>
+            </Grid>
           </Grid>
 
           <!-- settings view -->
@@ -1044,7 +1077,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1253,8 +1286,38 @@ $UI.Shell.Add_SizeChanged({
     Update-ShellClip
 })
 
+# The pill opens into the card downward, or upward when it's near the bottom of the screen (Settings > Card opens).
+# Opening upward = the card is anchored by its bottom edge; the window shifts so the pill itself never moves.
+$ShellAnchor = 'down'
+$SHELL_BOT = 620 - 22 - 468
+function Pill-LocalTop { if ($ShellAnchor -eq 'up') { return (620 - $SHELL_BOT - 60) } return 22 }
+function Set-ShellAnchor([string]$dir) {
+    if ($dir -eq $ShellAnchor) { return }
+    $k0 = [double]$S.Scale
+    $oldTop = Pill-LocalTop
+    $script:ShellAnchor = $dir
+    if ($dir -eq 'up') { $UI.Shell.VerticalAlignment = 'Bottom'; $UI.Shell.Margin = New-Object Windows.Thickness(26, 0, 0, $SHELL_BOT) }
+    else { $UI.Shell.VerticalAlignment = 'Top'; $UI.Shell.Margin = New-Object Windows.Thickness(26, 22, 0, 0) }
+    $newTop = Pill-LocalTop
+    $UI.FloatLyric.Margin = New-Object Windows.Thickness(16, ($newTop + 70), 0, 0)
+    $window.Top = $window.Top + ($oldTop - $newTop) * $k0
+}
+function Pick-ExpandDir {
+    if ($S.OpenDir -eq 'down') { return 'down' }
+    if ($S.OpenDir -eq 'up') { return 'up' }
+    $k0 = [double]$S.Scale
+    $pillY = $window.Top + (Pill-LocalTop) * $k0
+    $wa0 = Get-AreaAt ($window.Left + 176 * $k0) ($pillY + 30 * $k0)
+    $needDown = $pillY + ($CARD_H + 8) * $k0
+    if ($needDown -le $wa0.Bottom) { return 'down' }
+    if ($pillY + 60 * $k0 - ($CARD_H + 8) * $k0 -ge $wa0.Top) { return 'up' }
+    return 'down'
+}
+# where the window's top would be with the card opening downward (what gets saved, so restarts don't jump)
+function Get-NormTop { return ($window.Top + ((Pill-LocalTop) - 22) * [double]$S.Scale) }
 function Expand {
     if ($S.Expanded) { return }
+    try { Set-ShellAnchor (Pick-ExpandDir) } catch {}
     $S.Expanded = $true
     Keys $UI.Shell ([Windows.FrameworkElement]::WidthProperty) @(@(0, $UI.Shell.ActualWidth), @(460, $CARD_W, 'Out'))
     Keys $UI.Shell ([Windows.FrameworkElement]::HeightProperty) @(@(0, $UI.Shell.ActualHeight), @(520, $CARD_H, 'Out'))
@@ -1306,7 +1369,7 @@ $UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
 function Show-View([string]$name, [switch]$Instant) {
     $S.View = $name
     $ms = if ($Instant) { 1 } else { 320 }
-    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX))
+    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX), @('Info', $UI.InfoView, $UI.InfoX))
     foreach ($vw in $views) {
         if ($vw[0] -eq $name) {
             Anim $vw[1] $OP 1 $ms 60 'Soft'; Anim $vw[2] $TX 0 $ms 60; $vw[1].IsHitTestVisible = $true
@@ -1316,6 +1379,7 @@ function Show-View([string]$name, [switch]$Instant) {
     }
     if ($name -eq 'Eq') { Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch }
     else { $UI.SaveRow.Visibility = 'Collapsed' }
+    if ($name -eq 'Info') { Build-Info }
     if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn; Update-SetSwitches; Build-LyricSwatches; $UI.SetScroll.ScrollToTop() }
 }
 $UI.EqBtn.Add_Click({ Show-View 'Eq' })
@@ -1423,6 +1487,74 @@ $UI.AddFontBtn.Add_Click({
 })
 try { if ($S.Font -and $S.Font -ne 'default') { Apply-Font $S.Font } } catch {}
 $UI.SetBackBtn.Add_Click({ Show-View 'Player' })
+$UI.InfoBtn.Add_Click({ Show-View 'Info' })
+$UI.InfoBackBtn.Add_Click({ Show-View 'Player' })
+# ---- keys & tips: every shortcut and mouse trick, grouped by where it works
+$InfoGroups = @(
+    @('KEYBOARD (WIDGET IN FOCUS)', @(
+        @('Space', 'Play or pause'),
+        @('Esc', 'Fold the card back into the pill'),
+        @('Ctrl  +', 'Make the widget bigger'),
+        @('Ctrl  -', 'Make the widget smaller'),
+        @('Ctrl  0', 'Reset the widget size'))),
+    @('WIDGET', @(
+        @('Hover', 'Open the card (or click, if Open on hover is off)'),
+        @('Drag', 'Move the widget by any empty spot'),
+        @('Ctrl + scroll', 'Resize the widget (the full EQ follows)'),
+        @('Double-click video', 'Jump to the browser that is playing it'))),
+    @('EQUALIZER', @(
+        @('Drag a point', 'Raise or lower that band'),
+        @('Double-click', 'Reset a point to 0 dB'),
+        @('Scroll a point', 'Fine steps of 0.5 dB'),
+        @('Scroll elsewhere', 'Change the boost (full EQ)'),
+        @('Right-click', 'Delete one of your presets (widget EQ chips)'),
+        @('Enter', 'Save the preset you named'),
+        @('Esc', 'Fold the full EQ back in'))),
+    @('MINIMIZED LOGO', @(
+        @('Click', 'Bring the widget back'),
+        @('Drag', 'Move the logo'),
+        @('Ctrl + scroll', 'Resize just the logo'))),
+    @('VIDEO POP-OUT', @(
+        @('Scroll', 'Resize the video player'),
+        @('Drag', 'Move it'),
+        @('Double-click', 'Jump to the browser'))),
+    @('ELSEWHERE', @(
+        @('Tray icon', 'Double-click to show or hide Unmusique'),
+        @('Right-click font', 'Remove a font you added (Settings)')))
+)
+function Build-Info {
+    $UI.InfoList.Children.Clear()
+    $first = $true
+    foreach ($grp in $InfoGroups) {
+        $hd = New-Object Windows.Controls.TextBlock
+        $hd.Text = [string]$grp[0]; $hd.Foreground = Brush '#77747F'; $hd.FontSize = 10.5; $hd.FontWeight = [Windows.FontWeights]::SemiBold
+        $hd.Margin = New-Object Windows.Thickness(4, $(if ($first) { 2 } else { 18 }), 0, 8); $first = $false
+        [void]$UI.InfoList.Children.Add($hd)
+        $card = New-Object Windows.Controls.Border
+        $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.Background = Brush '#10FFFFFF'; $card.BorderBrush = Brush '#12FFFFFF'
+        $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(12, 6, 12, 6)
+        $inner = New-Object Windows.Controls.StackPanel; $card.Child = $inner
+        foreach ($kv in $grp[1]) {
+            $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 5, 0, 5)
+            $c1 = New-Object Windows.Controls.ColumnDefinition; $c1.Width = New-Object Windows.GridLength(112)
+            $c2 = New-Object Windows.Controls.ColumnDefinition; $c2.Width = New-Object Windows.GridLength(1, 'Star')
+            $row.ColumnDefinitions.Add($c1); $row.ColumnDefinitions.Add($c2)
+            # the key, as a little keycap
+            $cap = New-Object Windows.Controls.Border
+            $cap.CornerRadius = New-Object Windows.CornerRadius(7); $cap.Background = Brush '#1CFFFFFF'; $cap.BorderBrush = Brush '#2AFFFFFF'
+            $cap.BorderThickness = New-Object Windows.Thickness(1, 1, 1, 2); $cap.Padding = New-Object Windows.Thickness(8, 2, 8, 2)
+            $cap.HorizontalAlignment = 'Left'; $cap.VerticalAlignment = 'Center'
+            $kt = New-Object Windows.Controls.TextBlock; $kt.Text = [string]$kv[0]; $kt.Foreground = Brush '#F4F4F8'; $kt.FontSize = 11; $kt.FontWeight = [Windows.FontWeights]::SemiBold
+            $cap.Child = $kt
+            [void]$row.Children.Add($cap)
+            $dt = New-Object Windows.Controls.TextBlock; $dt.Text = [string]$kv[1]; $dt.Foreground = Brush '#C9C6D4'; $dt.FontSize = 11.5
+            $dt.TextWrapping = 'Wrap'; $dt.VerticalAlignment = 'Center'; $dt.Margin = New-Object Windows.Thickness(8, 0, 0, 0)
+            [Windows.Controls.Grid]::SetColumn($dt, 1); [void]$row.Children.Add($dt)
+            [void]$inner.Children.Add($row)
+        }
+        [void]$UI.InfoList.Children.Add($card)
+    }
+}
 function Set-Switch($sw, $knob, [bool]$on) {
     if ($on) { $sw.Background = $window.FindResource('Chrome'); $knob.Fill = Brush '#0C0B10' } else { $sw.Background = Brush '#2AFFFFFF'; $knob.Fill = Brush '#D9D7E2' }
     $knob.BeginAnimation([Windows.FrameworkElement]::MarginProperty, $null)
@@ -1546,6 +1678,9 @@ function Set-SetChoice([string]$key, [string]$val) {
         'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
         'LyricSize' { $S.LyricSize = [double]::Parse($val, $inv); Resize-Lyrics; Queue-Save }
         'LogoSize' { Set-LogoScale ([double]::Parse($val, $inv)) }
+        'OpenDir' { $S.OpenDir = $val; Queue-Save }
+        'EqSide' { $S.EqSide = $val; Queue-Save }
+        'LogoLyricSide' { $S.LogoLyricSide = $val; if ($MiniOn) { Update-OrbSide }; Queue-Save }
     }
     Build-SetMore
 }
@@ -1570,7 +1705,7 @@ function Do-SetAction([string]$act) {
             if (([DateTime]::Now - $SetResetArm).TotalSeconds -gt 4) { $script:SetResetArm = [DateTime]::Now; Set-Note 'Press Reset again to put every setting on this page back to default'; return }
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
-            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; Resize-Lyrics; Set-LogoScale 1.0
+            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; Resize-Lyrics; Set-LogoScale 1.0; $S.OpenDir = 'auto'; $S.EqSide = 'auto'; $S.LogoLyricSide = 'auto'
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -1593,6 +1728,10 @@ function Build-SetMore {
     Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
     Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
     Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
+    $sec = New-SetSection 'DIRECTIONS'
+    Add-SetChoice $sec 'OpenDir' 'Card opens' 'Auto opens upward when the widget is near the bottom of the screen' @(@('auto', 'Auto'), @('down', 'Down'), @('up', 'Up')) ([string]$S.OpenDir)
+    Add-SetChoice $sec 'EqSide' 'Full EQ opens' 'Auto opens toward the side with more room' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.EqSide)
+    Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Auto keeps them away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.LogoLyricSide)
     $sec = New-SetSection 'PLAYBACK & LYRICS'
     Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
     Add-SetChoice $sec 'LyricSize' 'Lyric size' 'How big the lyric lines are, everywhere they show' @(@('0.85', 'Small'), @('1', 'Normal'), @('1.2', 'Large'), @('1.4', 'Huge')) ($(@('0.85', '1', '1.2', '1.4') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricSize) } | Select-Object -First 1))
@@ -4084,10 +4223,12 @@ function Set-ShellJoin([string]$side) {
     Update-ShellClip
 }
 # put the panel right against the card: on the left if there's room, otherwise on the right
-function Get-WidgetArea {
+function Get-WidgetArea { return (Get-AreaAt ($window.Left + $window.ActualWidth / 2) ($window.Top + $window.ActualHeight / 2)) }
+# the usable area (no taskbar) of the display under a point, in WPF units
+function Get-AreaAt([double]$ax, [double]$ay) {
     try {
         $px0 = [Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformFromDevice.M11
-        $cx0 = [int](($window.Left + $window.ActualWidth / 2) / $px0); $cy0 = [int](($window.Top + $window.ActualHeight / 2) / $px0)
+        $cx0 = [int]($ax / $px0); $cy0 = [int]($ay / $px0)
         $wa0 = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point($cx0, $cy0))).WorkingArea
         return (New-Object Windows.Rect(($wa0.Left * $px0), ($wa0.Top * $px0), ($wa0.Width * $px0), ($wa0.Height * $px0)))
     } catch { return [Windows.SystemParameters]::WorkArea }
@@ -4096,8 +4237,10 @@ function Get-WidgetArea {
 function Pick-BigSide {
     $k0 = [double]$S.Scale
     $wa0 = Get-WidgetArea
-    $cL = $window.Left + 26 * $k0; $cR = $cL + $CARD_W * $k0
-    $roomL = $cL - $wa0.Left; $roomR = $wa0.Right - $cR
+    if ($S.EqSide -eq 'left') { return 'Left' }
+    if ($S.EqSide -eq 'right') { return 'Right' }
+    $edgeL = $window.Left + 26 * $k0; $edgeR = $edgeL + $CARD_W * $k0
+    $roomL = $edgeL - $wa0.Left; $roomR = $wa0.Right - $edgeR
     return $(if ($roomL -ge $roomR) { 'Left' } else { 'Right' })
 }
 function Place-BigEq {
@@ -4598,6 +4741,9 @@ $window.Add_PreviewKeyDown({ param($src, $e)
 # It glows in the accent colour while something is playing.
 $MiniOn = $false
 $ORB_W = 412; $ORB_CX = 356
+$OrbFlip = $false
+# where the logo's centre is across the logo window (it moves to the left end when the lyrics flip to the right)
+function Orb-CX { if ($OrbFlip) { return ($ORB_W - $ORB_CX) } return $ORB_CX }
 $orbXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -4778,8 +4924,9 @@ function Minimize-ToLogo {
     Size-Orb
     $ko = [double]$S.LogoScale
     $spot = Get-LogoSpot
-    $OrbWin.Left = $window.Left + $spot.X - $ORB_CX * $ko
+    $OrbWin.Left = $window.Left + $spot.X - (Orb-CX) * $ko
     $OrbWin.Top = $window.Top + $spot.Y - 56 * $ko
+    Update-OrbSide
     if ($window.IsVisible) {
         # the card gets sucked into the button: it shrinks, blurs and fades in one quick pull
         Set-ZoomCenter
@@ -4831,7 +4978,7 @@ function Restore-FromLogo {
     $spot = Get-LogoSpot
     $wa = [Windows.SystemParameters]::WorkArea
     $ko = [double]$S.LogoScale
-    $nl = $OrbWin.Left + $ORB_CX * $ko - $spot.X; $nt = $OrbWin.Top + 56 * $ko - $spot.Y
+    $nl = $OrbWin.Left + (Orb-CX) * $ko - $spot.X; $nt = $OrbWin.Top + 56 * $ko - $spot.Y
     $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
     $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - ($CARD_H + 30) * $k))
     $window.Left = $nl; $window.Top = $nt
@@ -4998,7 +5145,8 @@ $OrbUI.Orb.Add_MouseLeftButtonDown({ param($src, $e)
     else {
         # remember the spot: the widget comes back (and starts next time) right where the logo is
         $ko = [double]$S.LogoScale; $spot = Get-LogoSpot
-        $window.Left = $OrbWin.Left + $ORB_CX * $ko - $spot.X; $window.Top = $OrbWin.Top + 56 * $ko - $spot.Y
+        Update-OrbSide
+        $window.Left = $OrbWin.Left + (Orb-CX) * $ko - $spot.X; $window.Top = $OrbWin.Top + 56 * $ko - $spot.Y
         Queue-Save
     }
     $e.Handled = $true })
@@ -5007,6 +5155,30 @@ $OrbWin.Add_PreviewMouseWheel({ param($src, $e)
         Set-LogoScale ([double]$S.LogoScale + $(if ($e.Delta -gt 0) { 0.08 } else { -0.08 }))
         $e.Handled = $true } })
 # the logo has its own size, separate from the widget
+# lyrics beside the logo go on whichever side isn't against the screen edge (Settings > Logo lyrics side)
+function Set-OrbFlip([bool]$flip) {
+    if ($flip -eq $OrbFlip) { return }
+    $ko = [double]$S.LogoScale
+    $oldCX = Orb-CX
+    $script:OrbFlip = $flip
+    # mirror the layout (logo + lyric swap ends), but keep the logo and the text themselves the right way round
+    $OrbUI.OrbRoot.FlowDirection = $(if ($flip) { 'RightToLeft' } else { 'LeftToRight' })
+    $OrbUI.Orb.FlowDirection = 'LeftToRight'
+    foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB, $OrbUI.OrbBpm) { $tb.FlowDirection = 'LeftToRight' }
+    foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $tb.TextAlignment = $(if ($flip) { 'Left' } else { 'Right' }) }
+    # the logo stays exactly where it is on screen
+    $OrbWin.Left = $OrbWin.Left + ($oldCX - (Orb-CX)) * $ko
+}
+function Update-OrbSide {
+    if ($S.LogoLyricSide -eq 'left') { Set-OrbFlip $false; return }
+    if ($S.LogoLyricSide -eq 'right') { Set-OrbFlip $true; return }
+    $ko = [double]$S.LogoScale
+    $ocx = $OrbWin.Left + (Orb-CX) * $ko; $ocy = $OrbWin.Top + 56 * $ko
+    $wa0 = Get-AreaAt $ocx $ocy
+    $need = 330 * $ko
+    if (($ocx - $wa0.Left) -lt $need -and ($wa0.Right - $ocx) -ge $need) { Set-OrbFlip $true }
+    elseif (($wa0.Right - $ocx) -lt $need -and ($ocx - $wa0.Left) -ge $need) { Set-OrbFlip $false }
+}
 function Size-Orb {
     $ko = [double]$S.LogoScale
     $OrbScaleT.ScaleX = $ko; $OrbScaleT.ScaleY = $ko
@@ -5016,11 +5188,11 @@ function Set-LogoScale([double]$v) {
     $v = [Math]::Round([Math]::Min(2.2, [Math]::Max(0.5, $v)), 2)
     $old = [double]$S.LogoScale
     # grow / shrink around the logo's centre so it stays where you put it
-    $cx = $OrbWin.Left + $ORB_CX * $old; $cy = $OrbWin.Top + 56 * $old
+    $cx = $OrbWin.Left + (Orb-CX) * $old; $cy = $OrbWin.Top + 56 * $old
     $S.LogoScale = $v
     Size-Orb
     if ($MiniOn) {
-        $OrbWin.Left = $cx - $ORB_CX * $v; $OrbWin.Top = $cy - 56 * $v
+        $OrbWin.Left = $cx - (Orb-CX) * $v; $OrbWin.Top = $cy - 56 * $v; Update-OrbSide
         $spot = Get-LogoSpot
         $window.Left = $cx - $spot.X; $window.Top = $cy - $spot.Y
     }
@@ -5042,11 +5214,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.6'
+$AppVersion = '1.8.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The full EQ now swings out toward whichever side has more room, away from the nearest edge of the screen (it works out the display the widget is on, so multiple monitors are fine)
-- If even that side is too tight, the widget slides over just enough to make room and slides back when you close the EQ
+- Everything opens away from the edge of the screen: the card opens upward when the widget is near the bottom, the full EQ opens toward the side with more room, and the lyrics beside the minimized logo move to its right when the logo is near the left edge
+- New "Directions" section in Settings to set each of these to Auto or a fixed direction (Card opens: Auto / Down / Up, Full EQ opens: Auto / Left / Right, Lyrics beside the logo: Auto / Left / Right)
+- New "i" button at the bottom right of the widget: a Keys & tips page that lists every keyboard shortcut and mouse trick, grouped by where they work
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
