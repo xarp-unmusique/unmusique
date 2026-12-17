@@ -1,0 +1,46 @@
+# Community EQ presets: someone presses "Publish" in Unmusique, which opens a GitHub issue titled "[preset] ..."
+# with the preset as JSON. This checks it, adds it to community/presets.json (which every Unmusique reads),
+# then thanks them and closes the issue.
+name: Community presets
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: community-presets
+  cancel-in-progress: false
+jobs:
+  add:
+    if: startsWith(github.event.issue.title, '[preset]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the preset
+        id: add
+        env:
+          BODY: ${{ github.event.issue.body }}
+          LOGIN: ${{ github.event.issue.user.login }}
+          NUM: ${{ github.event.issue.number }}
+          CREATED: ${{ github.event.issue.created_at }}
+        run: python3 .github/workflows/add_preset.py
+      - name: Save
+        if: steps.add.outputs.ok == 'yes'
+        run: |
+          git config user.name "unmusique-bot"
+          git config user.email "unmusique-bot@users.noreply.github.com"
+          git add community/presets.json
+          git commit -m "Community preset #${{ github.event.issue.number }}"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 3; done
+      - name: Reply and close
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const ok = '${{ steps.add.outputs.ok }}' === 'yes';
+            const why = `${{ steps.add.outputs.why }}`;
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
+              body: ok ? 'Thanks! Your preset is live in Unmusique > Community presets (it can take a few minutes to show up).'
+                       : 'This preset could not be added: ' + (why || 'the preset data was missing or broken') + '. Publish it again from Unmusique.' });
+            await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, state: 'closed', state_reason: ok ? 'completed' : 'not_planned' });
