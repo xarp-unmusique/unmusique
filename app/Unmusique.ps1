@@ -481,7 +481,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -512,6 +512,7 @@ try {
         if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
         foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
         if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
+        if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
         if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
@@ -569,7 +570,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -1544,6 +1545,7 @@ function Set-SetChoice([string]$key, [string]$val) {
         'Size' { Set-WinScale ([double]::Parse($val, $inv)) }
         'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
         'LyricSize' { $S.LyricSize = [double]::Parse($val, $inv); Resize-Lyrics; Queue-Save }
+        'LogoSize' { Set-LogoScale ([double]::Parse($val, $inv)) }
     }
     Build-SetMore
 }
@@ -1568,7 +1570,7 @@ function Do-SetAction([string]$act) {
             if (([DateTime]::Now - $SetResetArm).TotalSeconds -gt 4) { $script:SetResetArm = [DateTime]::Now; Set-Note 'Press Reset again to put every setting on this page back to default'; return }
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
-            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; Resize-Lyrics
+            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; Resize-Lyrics; Set-LogoScale 1.0
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -1597,6 +1599,7 @@ function Build-SetMore {
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
     $sec = New-SetSection 'MINIMIZED LOGO'
+    Add-SetChoice $sec 'LogoSize' 'Logo size' 'Its own size, separate from the widget (Ctrl + scroll on the logo fine-tunes it)' @(@('0.75', 'Small'), @('1', 'Normal'), @('1.35', 'Large'), @('1.7', 'Huge')) ($(@('0.75', '1', '1.35', '1.7') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LogoScale) } | Select-Object -First 1))
     Add-SetToggle $sec 'BeatSway' 'Move with the music' 'The logo sways gently on the beat'
     Add-SetToggle $sec 'BeatFx' 'Strong beat effects' 'Punch, twist, colour split and flash on each beat'
     Add-SetToggle $sec 'ShowBpm' 'BPM counter' 'Show the song''s tempo under the logo'
@@ -4748,11 +4751,11 @@ function Minimize-ToLogo {
     $script:MiniOn = $true
     $orbHider.Stop(); $mainFxDone.Stop()
     $k = [double]$S.Scale
-    $OrbScaleT.ScaleX = $k; $OrbScaleT.ScaleY = $k
-    $OrbWin.Width = $ORB_W * $k; $OrbWin.Height = 112 * $k
+    Size-Orb
+    $ko = [double]$S.LogoScale
     $spot = Get-LogoSpot
-    $OrbWin.Left = $window.Left + $spot.X - $ORB_CX * $k
-    $OrbWin.Top = $window.Top + $spot.Y - 56 * $k
+    $OrbWin.Left = $window.Left + $spot.X - $ORB_CX * $ko
+    $OrbWin.Top = $window.Top + $spot.Y - 56 * $ko
     if ($window.IsVisible) {
         # the card gets sucked into the button: it shrinks, blurs and fades in one quick pull
         Set-ZoomCenter
@@ -4803,7 +4806,8 @@ function Restore-FromLogo {
     Expand-Now
     $spot = Get-LogoSpot
     $wa = [Windows.SystemParameters]::WorkArea
-    $nl = $OrbWin.Left + $ORB_CX * $k - $spot.X; $nt = $OrbWin.Top + 56 * $k - $spot.Y
+    $ko = [double]$S.LogoScale
+    $nl = $OrbWin.Left + $ORB_CX * $ko - $spot.X; $nt = $OrbWin.Top + 56 * $ko - $spot.Y
     $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
     $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - ($CARD_H + 30) * $k))
     $window.Left = $nl; $window.Top = $nt
@@ -4965,20 +4969,35 @@ $OrbUI.Orb.Add_MouseLeftButtonDown({ param($src, $e)
     if ([Math]::Abs($OrbWin.Left - $startL) + [Math]::Abs($OrbWin.Top - $startT) -lt 4) { Restore-FromLogo }
     else {
         # remember the spot: the widget comes back (and starts next time) right where the logo is
-        $k = [double]$S.Scale; $spot = Get-LogoSpot
-        $window.Left = $OrbWin.Left + $ORB_CX * $k - $spot.X; $window.Top = $OrbWin.Top + 56 * $k - $spot.Y
+        $ko = [double]$S.LogoScale; $spot = Get-LogoSpot
+        $window.Left = $OrbWin.Left + $ORB_CX * $ko - $spot.X; $window.Top = $OrbWin.Top + 56 * $ko - $spot.Y
         Queue-Save
     }
     $e.Handled = $true })
 $OrbWin.Add_PreviewMouseWheel({ param($src, $e)
     if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
-        $oldK = [double]$S.Scale
-        $cx = $OrbWin.Left + $ORB_CX * $oldK; $cy = $OrbWin.Top + 56 * $oldK
-        Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 }))
-        $k = [double]$S.Scale
-        $OrbScaleT.ScaleX = $k; $OrbScaleT.ScaleY = $k
-        $OrbWin.Width = $ORB_W * $k; $OrbWin.Height = 112 * $k; $OrbWin.Left = $cx - $ORB_CX * $k; $OrbWin.Top = $cy - 56 * $k
+        Set-LogoScale ([double]$S.LogoScale + $(if ($e.Delta -gt 0) { 0.08 } else { -0.08 }))
         $e.Handled = $true } })
+# the logo has its own size, separate from the widget
+function Size-Orb {
+    $ko = [double]$S.LogoScale
+    $OrbScaleT.ScaleX = $ko; $OrbScaleT.ScaleY = $ko
+    $OrbWin.Width = $ORB_W * $ko; $OrbWin.Height = 112 * $ko
+}
+function Set-LogoScale([double]$v) {
+    $v = [Math]::Round([Math]::Min(2.2, [Math]::Max(0.5, $v)), 2)
+    $old = [double]$S.LogoScale
+    # grow / shrink around the logo's centre so it stays where you put it
+    $cx = $OrbWin.Left + $ORB_CX * $old; $cy = $OrbWin.Top + 56 * $old
+    $S.LogoScale = $v
+    Size-Orb
+    if ($MiniOn) {
+        $OrbWin.Left = $cx - $ORB_CX * $v; $OrbWin.Top = $cy - 56 * $v
+        $spot = Get-LogoSpot
+        $window.Left = $cx - $spot.X; $window.Top = $cy - $spot.Y
+    }
+    Queue-Save
+}
 $UI.MiniBtn.Add_Click({ Minimize-ToLogo })
 
 $window.Add_Closed({
@@ -4995,12 +5014,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.2'
+$AppVersion = '1.7.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed the thin line at the join: the EQ now snaps to whole screen pixels and tucks a little further under the card, so the edge never shows
-- The EQ and the widget resize together: changing the widget size, or Ctrl + scroll on either side, now resizes both as one panel
-- New in Settings: Lyric size (Small, Normal, Large, Huge) for the lyrics under the pill, on the card and next to the minimized logo
+- The minimized logo now has its own size: resizing the widget no longer changes it
+- Ctrl + scroll on the logo resizes just the logo (it grows and shrinks around its centre), and there's a new "Logo size" choice in Settings > Minimized logo
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

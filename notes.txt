@@ -1,4 +1,3 @@
-tags: Bug fixes, New features
-- Fixed the thin line at the join: the EQ now snaps to whole screen pixels and tucks a little further under the card, so the edge never shows
-- The EQ and the widget resize together: changing the widget size, or Ctrl + scroll on either side, now resizes both as one panel
-- New in Settings: Lyric size (Small, Normal, Large, Huge) for the lyrics under the pill, on the card and next to the minimized logo
+tags: Quality of life
+- The minimized logo now has its own size: resizing the widget no longer changes it
+- Ctrl + scroll on the logo resizes just the logo (it grows and shrinks around its centre), and there's a new "Logo size" choice in Settings > Minimized logo
