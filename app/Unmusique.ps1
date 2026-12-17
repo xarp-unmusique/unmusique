@@ -3699,7 +3699,7 @@ $bigEqXaml = @'
 $BigEq = $null
 $BU = @{}
 $BEQ = @{ W = 0; H = 0; PadL = 50; PadR = 22; PadT = 22; PadB = 34; Curve = $null; Fill = $null; Nodes = @(); Scales = @(); Tip = $null; TipText = $null
-          Drag = -1; Hover = -1; Sig = ''; AccSig = ''; VolDrag = $false; IntroAt = [DateTime]::MinValue; DelArm = ''; DelAt = [DateTime]::MinValue; Side = ''; Moving = $false; MoveFrom = $null; MoveL = 0.0; MoveT = 0.0 }
+          Drag = -1; Hover = -1; Sig = ''; AccSig = ''; VolDrag = $false; IntroAt = [DateTime]::MinValue; DelArm = ''; DelAt = [DateTime]::MinValue; Side = ''; Moving = $false; MoveFrom = $null; MoveL = 0.0; MoveT = 0.0; HomeL = $null }
 
 function BX([double]$f) { $BEQ.PadL + 10 + [Math]::Log10($f / 32.0) / [Math]::Log10(16000 / 32.0) * ($BEQ.W - $BEQ.PadL - $BEQ.PadR - 20) }
 function BY([double]$db) { $BEQ.PadT + ($EQ_MAX - $db) / (2 * $EQ_MAX) * ($BEQ.H - $BEQ.PadT - $BEQ.PadB) }
@@ -4107,7 +4107,7 @@ function Place-BigEq {
     $wa2 = [Windows.SystemParameters]::WorkArea
     $lap = 7 * $k0
     $leftX = $cardL - $BigEq.Width + $lap
-    if (-not $BEQ.Side) { $BEQ.Side = $(if ($leftX -ge $wa2.Left - 4) { 'Left' } else { 'Right' }) }
+    $BEQ.Side = 'Left'      # it always opens on the left
     $BigEq.Left = & $snap $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR - $lap })
     $BigEq.Top = & $snap ($cardT - 18)
 }
@@ -4142,7 +4142,13 @@ function Open-BigEq {
     $bw.Owner = $window
     $k0 = [double]$S.Scale
     $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
-    $BEQ.Side = ''          # decide the side fresh each time it opens, then keep it
+    $BEQ.Side = 'Left'
+    $BEQ.HomeL = $null
+    $needL = [Windows.SystemParameters]::WorkArea.Left + ($BIG_CW * $k0 + 18) - 7 * $k0 - 26 * $k0
+    if ($window.Left -lt $needL) {
+        $BEQ.HomeL = $window.Left
+        $window.Left = $needL
+    }
     if (-not $S.Expanded) { Expand-Now } else { Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H; Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W }
     $UI.WinGrid.UpdateLayout()
     Place-BigEq
@@ -4174,7 +4180,7 @@ function Open-BigEq {
         $sc0 = 1.0; try { $sc0 = [Windows.PresentationSource]::FromVisual($BigEq).CompositionTarget.TransformFromDevice.M11 } catch {}
         $window.Left = $BEQ.MoveL + ($now2.X - $BEQ.MoveFrom.X) * $sc0
         $window.Top = $BEQ.MoveT + ($now2.Y - $BEQ.MoveFrom.Y) * $sc0 })
-    $BU.BRoot.Add_MouseLeftButtonUp({ param($src, $e) if ($BEQ.Moving) { $BEQ.Moving = $false; $BU.BRoot.ReleaseMouseCapture(); Queue-Save } })
+    $BU.BRoot.Add_MouseLeftButtonUp({ param($src, $e) if ($BEQ.Moving) { $BEQ.Moving = $false; $BEQ.HomeL = $null; $BU.BRoot.ReleaseMouseCapture(); Queue-Save } })
     $BU.BRoot.Add_LostMouseCapture({ $BEQ.Moving = $false })
     $BU.BClose.Add_Click({ Close-BigEq })
     $bw.Add_PreviewKeyDown({ param($src, $e) if ($e.Key -eq 'Escape' -and -not $BU.BNameBox.IsKeyboardFocused) { Close-BigEq; $e.Handled = $true } })
@@ -4263,6 +4269,7 @@ function Open-BigEq {
     $bw.Add_Closed({
         $script:BigEq = $null; $bigTimer.Stop(); $BEQ.Curve = $null
         Set-EqButtons $true; Set-ShellJoin ''; Set-SharedBackdrop ''
+        if ($null -ne $BEQ.HomeL) { $window.Left = $BEQ.HomeL; $BEQ.HomeL = $null; Queue-Save }
         $leaveTimer.Stop(); $leaveTimer.Start() })
 
     # opening: the panel springs up, its rows cascade in, the curve rises from flat and the boost fills
@@ -5018,11 +5025,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.4'
+$AppVersion = '1.7.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The minimized logo now pulses constantly to the rhythm while music plays (when "Move with the music" is on), instead of only on loud hits
-- Detected beats keep the pulse in time with the song, it holds the tempo through quiet parts, and it reads the tempo fresh for every new song
+- The full EQ now always swings out to the left
+- If the widget is too close to the left edge, it slides over just enough to make room, and slides back when you close the EQ
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

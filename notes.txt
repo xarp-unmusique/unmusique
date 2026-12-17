@@ -1,3 +1,3 @@
 tags: Quality of life
-- The minimized logo now pulses constantly to the rhythm while music plays (when "Move with the music" is on), instead of only on loud hits
-- Detected beats keep the pulse in time with the song, it holds the tempo through quiet parts, and it reads the tempo fresh for every new song
+- The full EQ now always swings out to the left
+- If the widget is too close to the left edge, it slides over just enough to make room, and slides back when you close the EQ
