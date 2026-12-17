@@ -525,13 +525,13 @@ $BuiltIn = [ordered]@{
 }
 $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
 
-$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
+$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'WelcomeRandom', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -656,6 +656,7 @@ try {
         try {
             if ($o.AppEqSeen) { $S.AppEqSeen = $true }
             if ($o.CableAsked) { $S.CableAsked = $true }
+            if ($o.LastGreet) { $S.LastGreet = [string]$o.LastGreet }
             if ($o.RenamePending) { $S.RenamePending = $true }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         # channels (older versions: per-app EQ / Game & Chat outputs carry over)
@@ -779,7 +780,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -5545,26 +5546,62 @@ $CableSources = @(
     @('Voicemeeter Banana', 'Free (donationware). 2 more outputs for channels (not Mic).', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
 # ---- "Download all cables": fetches every free cable from VB-Audio's own site and installs them in one go
 # (one admin prompt). A+B and C+D are pay-what-you-want, so those only open VB-Audio's shop.
+$CablePaidUrls = @()
 $CableJob = [hashtable]::Synchronized(@{ Busy = $false; Step = ''; Done = $false; Ok = @(); Fail = @(); Error = '' })
 $CableFree = @(
     @{ Name = 'VB-CABLE'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Exe = 'VBCABLE_Setup_x64.exe|VBCABLE_Setup.exe'; Args = '-i -h'; Match = '^CABLE (Input|Output)|VB-Audio Virtual Cable' },
     @{ Name = 'Hi-Fi Cable'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/HiFiCableAsioBridgeSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip'; Exe = 'HiFiCableAsioBridgeSetup.exe|*Setup*.exe'; Args = ''; Match = 'Hi-?Fi Cable' },
     @{ Name = 'Voicemeeter Banana'; Page = 'https://vb-audio.com/Voicemeeter/banana.htm'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VoicemeeterSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VoicemeeterSetup_v2134.zip'; Exe = 'VoicemeeterProSetup.exe|VoicemeeterSetup.exe|*Setup*.exe'; Args = ''; Match = 'Voicemeeter' })
+# what's already on this PC: any of its sound devices (playback or recording, even if switched off in Windows),
+# or its entry in Windows' installed programs
+$CableReg = @{ 'VB-CABLE' = 'VB:Audio Virtual Cable|VB-Audio Virtual Cable$|^VB-CABLE'; 'Hi-Fi Cable' = 'Hi-?Fi Cable'; 'Voicemeeter Banana' = 'Voicemeeter'; 'VB-CABLE A+B' = 'Cable A\+B|CABLE-A'; 'VB-CABLE C+D' = 'Cable C\+D|CABLE-C' }
+$CableNameCache = @{ At = [DateTime]::MinValue; Names = @() }
+function Get-InstalledCableNames {
+    if (([DateTime]::Now - $CableNameCache.At).TotalSeconds -lt 8) { return $CableNameCache.Names }
+    $names = @()
+    try { $names += @(Get-Outputs | ForEach-Object { $_.Name }); $names += @(Get-Inputs | ForEach-Object { $_.Name }) } catch {}
+    foreach ($rk in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+        try { $names += @(Get-ItemProperty -Path $rk -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object { [string]$_.DisplayName }) } catch {}
+    }
+    # devices that are installed but switched off still have their name in the MMDevices list
+    try {
+        foreach ($dk in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture') {
+            foreach ($d in @(Get-ChildItem -Path $dk -ErrorAction SilentlyContinue)) {
+                $pp0 = Get-ItemProperty -Path (Join-Path $d.PSPath 'Properties') -ErrorAction SilentlyContinue
+                if ($pp0) { $names += [string]$pp0.'{b3f8fa53-0004-438e-9003-51a46e139bfc},6'; $names += [string]$pp0.'{a45c254e-df1c-4efd-8020-67d146a850e0},2' }
+            }
+        }
+    } catch {}
+    $CableNameCache.Names = @($names | Where-Object { $_ }); $CableNameCache.At = [DateTime]::Now
+    return $CableNameCache.Names
+}
+function Test-CableInstalled([string]$name, $names) {
+    $src = @($CableFree | Where-Object { $_.Name -eq $name } | Select-Object -First 1)
+    $rx = @(); if ($src.Count) { $rx += $src[0].Match }; if ($CableReg[$name]) { $rx += $CableReg[$name] }
+    foreach ($r0 in $rx) { if (@($names | Where-Object { $_ -match $r0 }).Count) { return $true } }
+    return $false
+}
 function Get-MissingCables {
-    $outs = @(); try { $outs = @(Get-Outputs) } catch {}
-    return @($CableFree | Where-Object { $mt = $_.Match; -not @($outs | Where-Object { $_.Name -match $mt }).Count })
+    $names = @(Get-InstalledCableNames)
+    return @($CableFree | Where-Object { -not (Test-CableInstalled $_.Name $names) })
 }
 function Start-CableInstall {
     if ($CableJob.Busy) { Set-Note 'Already installing cables...'; return }
-    $miss = @(Get-MissingCables)
-    $paid = 'VB-CABLE A+B and C+D (2 cables each) are pay-what-you-want, so Unmusique can''t download them for you.'
+    $inst0 = @(Get-InstalledCableNames)
+    $miss = @($CableFree | Where-Object { -not (Test-CableInstalled $_.Name $inst0) })
+    $have0 = @($CableFree | Where-Object { Test-CableInstalled $_.Name $inst0 } | ForEach-Object { $_.Name })
+    $paidMiss = @(@(@('VB-CABLE A+B', 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'), @('VB-CABLE C+D', 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html')) | Where-Object { -not (Test-CableInstalled $_[0] $inst0) })
+    $script:CablePaidUrls = @($paidMiss | ForEach-Object { $_[1] })
+    $paid = $(if ($paidMiss.Count) { (@($paidMiss | ForEach-Object { $_[0] }) -join ' and ') + ' (2 cables each) ' + $(if ($paidMiss.Count -gt 1) { 'are' } else { 'is' }) + ' pay-what-you-want, so Unmusique can''t download ' + $(if ($paidMiss.Count -gt 1) { 'them' } else { 'it' }) + ' for you.' } else { '' })
+    $haveTxt = $(if ($have0.Count) { 'Already installed, skipped: ' + ($have0 -join ', ') + ".`n`n" } else { '' })
     if (-not $miss.Count) {
-        $r = [System.Windows.MessageBox]::Show("All the free cables are already installed.`n`n$paid`n`nOpen their pages on VB-Audio's shop?", 'Unmusique: download all cables', 'YesNo', 'Question')
-        if ([string]$r -eq 'Yes') { Open-Url 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'; Open-Url 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html' }
+        if (-not $paidMiss.Count) { [void][System.Windows.MessageBox]::Show('Every cable Unmusique knows about is already installed. Nothing to download.', 'Unmusique: download all cables', 'OK', 'Information'); return }
+        $r = [System.Windows.MessageBox]::Show("All the free cables are already installed.`n`n$paid`n`nOpen the page on VB-Audio's shop?", 'Unmusique: download all cables', 'YesNo', 'Question')
+        if ([string]$r -eq 'Yes') { foreach ($u0 in $CablePaidUrls) { Open-Url $u0 } }
         return
     }
     $names = (@($miss | ForEach-Object { '  - ' + $_.Name }) -join "`n")
-    $msg = "Unmusique will download these free cables from vb-audio.com and install them:`n`n$names`n`nWindows asks once for admin, and may ask whether to trust VB-Audio's driver: say Install. Some installers show their own window, just press Install there.`nRestart your PC afterwards to finish.`n`n$paid They'll open in your browser at the end, if you want them."
+    $msg = $haveTxt + "Unmusique will download only what's missing, free from vb-audio.com, and install it:`n`n$names`n`nWindows asks once for admin, and may ask whether to trust VB-Audio's driver: say Install. Some installers show their own window, just press Install there.`nRestart your PC afterwards to finish.`n`n$paid"
     $r = [System.Windows.MessageBox]::Show($msg, 'Unmusique: download all cables', 'OKCancel', 'Information')
     if ([string]$r -ne 'OK') { return }
     $CableJob.Busy = $true; $CableJob.Done = $false; $CableJob.Ok = @(); $CableJob.Fail = @(); $CableJob.Error = ''; $CableJob.Step = 'Starting...'
@@ -5623,7 +5660,7 @@ $cableTimer = New-Object Windows.Threading.DispatcherTimer
 $cableTimer.Interval = [TimeSpan]::FromMilliseconds(500)
 $cableTimer.Add_Tick({
     if (-not $CableJob.Done) { Set-Note $CableJob.Step; return }
-    $cableTimer.Stop(); $CableJob.Busy = $false
+    $cableTimer.Stop(); $CableJob.Busy = $false; $CableNameCache.At = [DateTime]::MinValue
     if ($CableJob.Fail.Count) { Write-Log 'cables' ($CableJob.Fail -join '; ') }
     if ($CableJob.Error) { Write-Log 'cables' $CableJob.Error }
     $sum = @()
@@ -5631,12 +5668,12 @@ $cableTimer.Add_Tick({
     if ($CableJob.Fail.Count) { $sum += ('Couldn''t get: ' + ($CableJob.Fail -join '; ') + '. Its "Get it" button opens the download page instead.') }
     if ($CableJob.Error) { $sum += $CableJob.Error }
     if ($S.View -eq 'AppEq') { Build-AppEq }
-    $paidQ = "`n`nVB-CABLE A+B and C+D add 4 more (pay what you want). Open their pages now?"
+    $paidQ = $(if ($CablePaidUrls.Count) { "`n`n" + $(if ($CablePaidUrls.Count -gt 1) { 'VB-CABLE A+B and C+D add 4 more' } else { 'One more pack adds 2 more' }) + ' (pay what you want). Open the shop page now?' } else { '' })
     if ($CableJob.Ok.Count) {
         $S.RenamePending = $true; Queue-Save
-        $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + "`n`nRestart your PC so Windows finishes adding them. Next time Unmusique opens, it offers to name each cable for its channel (like Unmusique Game Cable)." + $paidQ), 'Unmusique: cables', 'YesNo', 'Information')
-    } else { $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + $paidQ), 'Unmusique: cables', 'YesNo', 'Warning') }
-    if ([string]$r -eq 'Yes') { Open-Url 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'; Open-Url 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html' }
+        $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + "`n`nRestart your PC so Windows finishes adding them. Next time Unmusique opens, it offers to name each cable for its channel (like Unmusique Game Cable)." + $paidQ), 'Unmusique: cables', $(if ($paidQ) { 'YesNo' } else { 'OK' }), 'Information')
+    } else { $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + $paidQ), 'Unmusique: cables', $(if ($paidQ) { 'YesNo' } else { 'OK' }), 'Warning') }
+    if ([string]$r -eq 'Yes' -and $paidQ) { foreach ($u0 in $CablePaidUrls) { Open-Url $u0 } }
     Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed. Restart your PC to finish.' } else { 'No cables were installed.' })
 })
 function Add-MoreCables($into, $cables, $outs) {
@@ -6257,107 +6294,182 @@ function Add-ProfileEntry {
 # ------------------------------------------------------------------ welcome screen (replaces the opening animation)
 # A short, personal hello when Unmusique starts: your picture, a message you write, the time, in a look you choose.
 # Click it to skip. Settings > Welcome screen.
-function Expand-WelcomeText([string]$t) {
+# a different hello each time: some go by the time of day, most are just friendly. Never the same one twice running.
+$Greetings = @('Hey', 'Hi there', 'Hello', 'Welcome back', 'Good to see you', 'Look who''s back', 'Hey hey', 'What''s up', 'Howdy', 'Yo',
+    'Ready to vibe', 'Let''s get loud', 'Press play', 'Back for more', 'Ahoy', 'Hola', 'Bonjour', 'Ciao', 'Hallo', 'Konnichiwa', 'Salut', 'Oi', 'Aloha', 'Hey you')
+$WelcomeGreet = ''
+function Get-Greeting {
+    if ($WelcomeGreet) { return $WelcomeGreet }
     $hr = [DateTime]::Now.Hour
-    $greet = $(if ($hr -lt 5) { 'Good night' } elseif ($hr -lt 12) { 'Good morning' } elseif ($hr -lt 18) { 'Good afternoon' } else { 'Good evening' })
+    $timed = $(if ($hr -lt 5) { @('Good night', 'Up late', 'Night owl mode') } elseif ($hr -lt 12) { @('Good morning', 'Morning', 'Rise and shine') } elseif ($hr -lt 18) { @('Good afternoon', 'Afternoon') } else { @('Good evening', 'Evening') })
+    if (-not $S.WelcomeRandom) { return $timed[0] }
+    $pool = @($Greetings + $timed + $timed) | Where-Object { $_ -ne [string]$S.LastGreet }
+    $gr0 = $pool[(Get-Random -Maximum $pool.Count)]
+    $S.LastGreet = $gr0; Queue-Save
+    return $gr0
+}
+function Expand-WelcomeText([string]$t) {
     $pf = Get-Prof
-    return ($t -replace '\{name\}', (Prof-Name) -replace '\{user\}', $(if ($pf.User) { '@' + $pf.User } else { Prof-Name }) -replace '\{greeting\}', $greet -replace '\{day\}', [DateTime]::Now.ToString('dddd'))
+    $gr1 = $(if ($t -match '\{greeting\}') { Get-Greeting } else { '' })
+    return ($t -replace '\{name\}', (Prof-Name) -replace '\{user\}', $(if ($pf.User) { '@' + $pf.User } else { Prof-Name }) -replace '\{greeting\}', $gr1 -replace '\{day\}', [DateTime]::Now.ToString('dddd'))
 }
 $WelcomeWin = $null
+$WelcomeParts = @{}
+function Scale-Keys($st, $frames) { Keys $st ([Windows.Media.ScaleTransform]::ScaleXProperty) $frames; Keys $st ([Windows.Media.ScaleTransform]::ScaleYProperty) $frames }
 function Show-Welcome([switch]$Preview) {
     try { if ($WelcomeWin) { $WelcomeWin.Close() } } catch {}
+    $script:WelcomeGreet = ''; $script:WelcomeGreet = Get-Greeting
     $lay = [string]$S.WelcomeLayout; $bgk = [string]$S.WelcomeBg
     $acc = $(switch ($bgk) { 'profile' { Prof-Colour } 'dark' { '#2A2833' } default { Acc } })
-    $big = ($lay -eq 'center')
+    $big = ($lay -eq 'center'); $mini = ($lay -eq 'minimal')
+    $ac = Col $acc
+    $hot = Mix-Col $ac 0.35 255 255 255
     $ww = New-Object Windows.Window
     $ww.WindowStyle = 'None'; $ww.AllowsTransparency = $true; $ww.Background = [Windows.Media.Brushes]::Transparent; $ww.Topmost = $true; $ww.ShowInTaskbar = $false
     $ww.ResizeMode = 'NoResize'; $ww.SizeToContent = 'WidthAndHeight'; $ww.ShowActivated = $false
     $ww.FontFamily = $window.FontFamily
-    $root = New-Object Windows.Controls.Border; $root.Margin = New-Object Windows.Thickness(30)
-    $root.CornerRadius = New-Object Windows.CornerRadius($(if ($lay -eq 'minimal') { 30 } else { 24 }))
-    $root.Padding = $(if ($lay -eq 'minimal') { New-Object Windows.Thickness(10, 10, 22, 10) } elseif ($big) { New-Object Windows.Thickness(44, 36, 44, 34) } else { New-Object Windows.Thickness(24, 20, 28, 20) })
-    $ac = Col $acc
+    $rad = $(if ($mini) { 30 } else { 24 })
+    # the card, and a sheen that sweeps across it once it's open
+    $host0 = New-Object Windows.Controls.Grid; $host0.Margin = New-Object Windows.Thickness(34)
+    $root = New-Object Windows.Controls.Border; $root.CornerRadius = New-Object Windows.CornerRadius($rad)
+    $root.Padding = $(if ($mini) { New-Object Windows.Thickness(10, 10, 24, 10) } elseif ($big) { New-Object Windows.Thickness(48, 38, 48, 34) } else { New-Object Windows.Thickness(24, 20, 30, 20) })
     $root.Background = $(switch ($bgk) {
         'glass' { New-Grad @(0, 0) @(1, 1) @(@(([Windows.Media.Color]::FromArgb(205, 24, 22, 30)), 0), @(([Windows.Media.Color]::FromArgb(185, 14, 13, 18)), 1)) }
         'dark' { New-Grad @(0, 0) @(1, 1) @(@((Col '#F21A1820'), 0), @((Col '#F20E0D12'), 1)) }
         default { New-Grad @(0, 0) @(1, 1) @(@((With-Alpha (Mix-Col $ac 0.55 22 20 28) 245), 0), @((With-Alpha (Mix-Col $ac 0.2 10 9 14) 245), 1)) } })
-    $root.BorderBrush = New-Object Windows.Media.SolidColorBrush (With-Alpha (Mix-Col $ac 0.5 255 255 255) 90); $root.BorderThickness = New-Object Windows.Thickness(1)
-    $sh = New-Object Windows.Media.Effects.DropShadowEffect; $sh.BlurRadius = 30; $sh.ShadowDepth = 6; $sh.Opacity = 0.55; $sh.Color = [Windows.Media.Colors]::Black; $root.Effect = $sh
-    $wst = New-Object Windows.Media.ScaleTransform 0.9, 0.9; $wtt = New-Object Windows.Media.TranslateTransform 0, 18
-    $wtg = New-Object Windows.Media.TransformGroup; $wtg.Children.Add($wst); $wtg.Children.Add($wtt); $root.RenderTransform = $wtg; $root.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
-    $root.Opacity = 0
+    $root.BorderBrush = New-Object Windows.Media.SolidColorBrush (With-Alpha $hot 110); $root.BorderThickness = New-Object Windows.Thickness(1)
+    $sh = New-Object Windows.Media.Effects.DropShadowEffect; $sh.BlurRadius = 34; $sh.ShadowDepth = 8; $sh.Opacity = 0.55; $sh.Color = (With-Alpha (Mix-Col $ac 0.3 0 0 0) 255); $root.Effect = $sh
+    $sheen = New-Object Windows.Controls.Border; $sheen.CornerRadius = $root.CornerRadius; $sheen.IsHitTestVisible = $false
+    $sg = New-Object Windows.Media.LinearGradientBrush; $sg.StartPoint = New-Object Windows.Point(0, 0.2); $sg.EndPoint = New-Object Windows.Point(1, 0.8)
+    foreach ($gs in @(@(0, 0), @(0.42, 0), @(0.5, 46), @(0.58, 0), @(1, 0))) { $sg.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.Color]::FromArgb([byte]$gs[1], 255, 255, 255)), $gs[0])) }
+    $sgt = New-Object Windows.Media.TranslateTransform -1.2, 0; $sg.RelativeTransform = $sgt; $sheen.Background = $sg
+    [void]$host0.Children.Add($root); [void]$host0.Children.Add($sheen)
+    # the whole thing unfolds from a thin bar
+    $wst = New-Object Windows.Media.ScaleTransform 0.2, 0.5; $wtt = New-Object Windows.Media.TranslateTransform 0, 14
+    $wtg = New-Object Windows.Media.TransformGroup; $wtg.Children.Add($wst); $wtg.Children.Add($wtt)
+    $host0.RenderTransform = $wtg; $host0.RenderTransformOrigin = New-Object Windows.Point($(if ($big) { 0.5 } else { 0.12 }), 0.5); $host0.Opacity = 0
     $pan = New-Object Windows.Controls.StackPanel; $pan.Orientation = $(if ($big) { 'Vertical' } else { 'Horizontal' })
-    $avSz = $(if ($big) { 96 } elseif ($lay -eq 'minimal') { 40 } else { 64 })
-    $avBox = $null
+    $blur = New-Object Windows.Media.Effects.BlurEffect; $blur.Radius = 14; $pan.Effect = $blur
+    $avSz = $(if ($big) { 96 } elseif ($mini) { 40 } else { 64 })
+    $avBox = $null; $ring = $null; $ast = $null; $art = $null
     if ($S.WelcomeAvatar) {
         $avBox = New-Object Windows.Controls.Grid
-        $halo = New-Object Windows.Shapes.Ellipse; $halo.Width = $avSz + 12; $halo.Height = $avSz + 12; $halo.Fill = New-Object Windows.Media.SolidColorBrush (With-Alpha $ac 70)
-        $hfx = New-Object Windows.Media.Effects.BlurEffect; $hfx.Radius = 14; $halo.Effect = $hfx
+        $halo = New-Object Windows.Shapes.Ellipse; $halo.Width = $avSz + 18; $halo.Height = $avSz + 18; $halo.Fill = New-Object Windows.Media.SolidColorBrush (With-Alpha $ac 90)
+        $hfx = New-Object Windows.Media.Effects.BlurEffect; $hfx.Radius = 16; $halo.Effect = $hfx
+        $hst = New-Object Windows.Media.ScaleTransform 1, 1; $halo.RenderTransform = $hst; $halo.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
         $av = New-Avatar (Get-MyAvatar) $avSz (Prof-Name) $(if ($bgk -eq 'profile') { '#FFFFFF' } else { Prof-Colour })
-        [void]$avBox.Children.Add($halo); [void]$avBox.Children.Add($av)
+        # a ring that draws itself around the picture
+        $rd = $avSz + 9; $th = $(if ($mini) { 2 } else { 2.5 })
+        $ring = New-Object Windows.Shapes.Ellipse; $ring.Width = $rd; $ring.Height = $rd; $ring.StrokeThickness = $th
+        $ring.Stroke = New-Grad @(0, 0) @(1, 1) @(@(([Windows.Media.Colors]::White), 0), @($hot, 1))
+        $circ = [Math]::PI * ($rd - $th) / $th
+        $ring.StrokeDashArray = New-Object Windows.Media.DoubleCollection; $ring.StrokeDashArray.Add($circ); $ring.StrokeDashArray.Add($circ + 1)
+        $ring.StrokeDashOffset = $circ; $ring.StrokeDashCap = 'Round'
+        $ring.RenderTransform = New-Object Windows.Media.RotateTransform -90; $ring.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+        [void]$avBox.Children.Add($halo); [void]$avBox.Children.Add($av); [void]$avBox.Children.Add($ring)
         $avBox.HorizontalAlignment = 'Center'; $avBox.VerticalAlignment = 'Center'
-        $avBox.Margin = $(if ($big) { New-Object Windows.Thickness(0, 0, 0, 16) } else { New-Object Windows.Thickness(0, 0, $(if ($lay -eq 'minimal') { 12 } else { 18 }), 0) })
-        $ast = New-Object Windows.Media.ScaleTransform 0.4, 0.4; $avBox.RenderTransform = $ast; $avBox.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5); $avBox.Opacity = 0
+        $avBox.Margin = $(if ($big) { New-Object Windows.Thickness(0, 0, 0, 18) } else { New-Object Windows.Thickness(0, 0, $(if ($mini) { 12 } else { 20 }), 0) })
+        $ast = New-Object Windows.Media.ScaleTransform 0.3, 0.3; $art = New-Object Windows.Media.RotateTransform -30
+        $atg = New-Object Windows.Media.TransformGroup; $atg.Children.Add($ast); $atg.Children.Add($art)
+        $avBox.RenderTransform = $atg; $avBox.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5); $avBox.Opacity = 0
         [void]$pan.Children.Add($avBox)
     }
     $txt = New-Object Windows.Controls.StackPanel; $txt.VerticalAlignment = 'Center'; $txt.HorizontalAlignment = $(if ($big) { 'Center' } else { 'Left' })
+    # the greeting, word by word
+    $fs1 = $(if ($big) { 32 } elseif ($mini) { 15 } else { 22 })
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.HorizontalAlignment = $txt.HorizontalAlignment; $wp.MaxWidth = $(if ($big) { 520 } else { 420 })
+    $words = @(([string](Expand-WelcomeText ([string]$S.WelcomeMsg))).Split(' ') | Where-Object { $_ })
+    $wordEls = @()
+    foreach ($wd in $words) {
+        $tb = New-Object Windows.Controls.TextBlock; $tb.Text = $wd + ' '; $tb.Foreground = Brush '#FFFFFF'; $tb.FontSize = $fs1; $tb.FontWeight = [Windows.FontWeights]::Bold
+        $tb.Opacity = 0; $tb.RenderTransform = New-Object Windows.Media.TranslateTransform 0, ($fs1 * 0.6)
+        [void]$wp.Children.Add($tb); $wordEls += $tb
+    }
+    [void]$txt.Children.Add($wp)
+    # an accent line that grows under it
+    $bar = New-Object Windows.Controls.Border; $bar.Height = $(if ($mini) { 2 } else { 3 }); $bar.CornerRadius = New-Object Windows.CornerRadius(2); $bar.Width = $(if ($big) { 120 } elseif ($mini) { 40 } else { 64 })
+    $bar.HorizontalAlignment = $txt.HorizontalAlignment; $bar.Margin = New-Object Windows.Thickness(0, $(if ($mini) { 3 } else { 6 }), 0, 0)
+    $bar.Background = New-Grad @(0, 0) @(1, 0) @(@(([Windows.Media.Colors]::White), 0), @((With-Alpha $hot 0), 1))
+    $bst = New-Object Windows.Media.ScaleTransform 0, 1; $bar.RenderTransform = $bst; $bar.RenderTransformOrigin = New-Object Windows.Point($(if ($big) { 0.5 } else { 0 }), 0.5)
+    [void]$txt.Children.Add($bar)
     $lines = @()
-    $t1 = New-Object Windows.Controls.TextBlock; $t1.Text = Expand-WelcomeText ([string]$S.WelcomeMsg); $t1.Foreground = Brush '#FFFFFF'
-    $t1.FontSize = $(if ($big) { 30 } elseif ($lay -eq 'minimal') { 15 } else { 21 }); $t1.FontWeight = [Windows.FontWeights]::Bold; $t1.TextAlignment = $(if ($big) { 'Center' } else { 'Left' })
-    $lines += $t1
-    if ($S.WelcomeSub -and $lay -ne 'minimal') {
+    if ($S.WelcomeSub -and -not $mini) {
         $t2 = New-Object Windows.Controls.TextBlock; $t2.Text = Expand-WelcomeText ([string]$S.WelcomeSub); $t2.Foreground = New-Object Windows.Media.SolidColorBrush (With-Alpha (Mix-Col $ac 0.25 255 255 255) 235)
-        $t2.FontSize = $(if ($big) { 15 } else { 13 }); $t2.Margin = New-Object Windows.Thickness(0, 4, 0, 0); $t2.TextAlignment = $t1.TextAlignment; $t2.TextWrapping = 'Wrap'; $t2.MaxWidth = 380
+        $t2.FontSize = $(if ($big) { 15 } else { 13 }); $t2.Margin = New-Object Windows.Thickness(0, 8, 0, 0); $t2.TextAlignment = $(if ($big) { 'Center' } else { 'Left' }); $t2.TextWrapping = 'Wrap'; $t2.MaxWidth = 380
         $lines += $t2
     }
-    if ($S.WelcomeClock -and $lay -ne 'minimal') {
+    if ($S.WelcomeClock -and -not $mini) {
         $t3 = New-Object Windows.Controls.TextBlock; $t3.Text = [DateTime]::Now.ToString('h:mm tt') + '  ' + [char]0x00B7 + '  ' + [DateTime]::Now.ToString('dddd, MMMM d')
-        $t3.Foreground = Brush '#B0FFFFFF'; $t3.FontSize = 12; $t3.FontWeight = [Windows.FontWeights]::SemiBold; $t3.Margin = New-Object Windows.Thickness(0, 10, 0, 0); $t3.TextAlignment = $t1.TextAlignment
+        $t3.Foreground = Brush '#B0FFFFFF'; $t3.FontSize = 12; $t3.FontWeight = [Windows.FontWeights]::SemiBold; $t3.Margin = New-Object Windows.Thickness(0, 10, 0, 0); $t3.TextAlignment = $(if ($big) { 'Center' } else { 'Left' })
         $lines += $t3
     }
     foreach ($ln in $lines) { $ln.Opacity = 0; $ln.RenderTransform = New-Object Windows.Media.TranslateTransform 0, 10; [void]$txt.Children.Add($ln) }
     [void]$pan.Children.Add($txt)
-    $root.Child = $pan; $ww.Content = $root
-    # on the widget's display: centred, or just above the widget
-    $ww.Opacity = 1
+    $root.Child = $pan; $ww.Content = $host0
     $ww.Add_MouseLeftButtonDown({ try { $welcomeOut.Interval = [TimeSpan]::FromMilliseconds(10); $welcomeOut.Stop(); $welcomeOut.Start() } catch {} })
     $script:WelcomeWin = $ww
+    $script:WelcomeParts = @{ Host = $host0; Scale = $wst; Move = $wtt; Blur = $blur; Words = $wordEls; Lines = $lines; Av = $avBox; Big = $big }
     $ww.Show()
     $ww.UpdateLayout()
     $wa = Get-WidgetArea
     if ($big) { $ww.Left = $wa.Left + ($wa.Width - $ww.ActualWidth) / 2; $ww.Top = $wa.Top + ($wa.Height - $ww.ActualHeight) / 2 - 30 }
     else {
         $ww.Left = [Math]::Max($wa.Left, [Math]::Min($window.Left + 10, $wa.Right - $ww.ActualWidth))
-        $ww.Top = $(if ($window.Top - $ww.ActualHeight + 30 -gt $wa.Top) { $window.Top - $ww.ActualHeight + 30 } else { $window.Top + 90 })
+        $ww.Top = $(if ($window.Top - $ww.ActualHeight + 34 -gt $wa.Top) { $window.Top - $ww.ActualHeight + 34 } else { $window.Top + 90 })
     }
-    # in: the card blooms up, the picture pops, the lines rise one after another
-    Keys $root $OP @(@(0, 0), @(380, 1, 'Soft'))
-    Keys $wst ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.9), @(520, 1, 'Back')); Keys $wst ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.9), @(520, 1, 'Back'))
-    Keys $wtt $TY @(@(0, 18), @(520, 0, 'Out'))
+    # in: the card unfolds from a bar and comes into focus...
+    Keys $host0 $OP @(@(0, 0), @(240, 1, 'Soft'))
+    Keys $wst ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.2), @(80, 0.2, 'Linear'), @(640, 1, 'Back'))
+    Keys $wst ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.5), @(420, 1, 'Out'))
+    Keys $wtt $TY @(@(0, 14), @(560, 0, 'Out'))
+    Keys $blur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 14), @(160, 14, 'Linear'), @(560, 0, 'Out'))
+    # ...the picture spins in and its ring draws round it...
     if ($avBox) {
-        Keys $avBox $OP @(@(0, 0), @(140, 0, 'Linear'), @(420, 1, 'Soft'))
-        Keys $ast ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.4), @(140, 0.4, 'Linear'), @(640, 1, 'Back')); Keys $ast ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.4), @(140, 0.4, 'Linear'), @(640, 1, 'Back'))
+        Keys $avBox $OP @(@(0, 0), @(200, 0, 'Linear'), @(460, 1, 'Soft'))
+        Scale-Keys $ast @(@(0, 0.3), @(200, 0.3, 'Linear'), @(760, 1, 'Back'))
+        Keys $art ([Windows.Media.RotateTransform]::AngleProperty) @(@(0, -30), @(200, -30, 'Linear'), @(780, 0, 'Out'))
+        Keys $ring ([Windows.Shapes.Shape]::StrokeDashOffsetProperty) @(@(0, $circ), @(380, $circ, 'Linear'), @(1180, 0, 'InOut'))
+        Keys $ring.RenderTransform ([Windows.Media.RotateTransform]::AngleProperty) @(@(0, -90), @(380, -90, 'Linear'), @(1180, 270, 'InOut'))
+        Scale-Keys $hst @(@(0, 1), @(900, 1, 'Linear'), @(1300, 1.18, 'Soft'), @(1900, 1, 'Soft'))
     }
+    # ...the greeting rises in word by word, the line grows under it, then the rest
+    $i = 0
+    foreach ($tb in $wordEls) {
+        $d0 = 330 + 75 * $i
+        Keys $tb $OP @(@(0, 0), @($d0, 0, 'Linear'), @(($d0 + 340), 1, 'Soft'))
+        Keys $tb.RenderTransform $TY @(@(0, ($fs1 * 0.6)), @($d0, ($fs1 * 0.6), 'Linear'), @(($d0 + 520), 0, 'Back'))
+        $i++
+    }
+    $after = 330 + 75 * $wordEls.Count
+    Keys $bst ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0), @($after, 0, 'Linear'), @(($after + 520), 1, 'Out'))
     $li = 0
     foreach ($ln in $lines) {
-        $d0 = 220 + 110 * $li
+        $d0 = $after + 120 + 120 * $li
         Keys $ln $OP @(@(0, 0), @($d0, 0, 'Linear'), @(($d0 + 380), 1, 'Soft')); Keys $ln.RenderTransform $TY @(@(0, 10), @($d0, 10, 'Linear'), @(($d0 + 460), 0, 'Out'))
         $li++
     }
-    $welcomeOut.Interval = [TimeSpan]::FromSeconds([Math]::Max(1.0, [double]$S.WelcomeSecs))
+    # a sheen sweeps across once it's all there
+    Keys $sgt $TX @(@(0, -1.2), @(($after + 150), -1.2, 'Linear'), @(($after + 1050), 1.2, 'InOut'))
+    $welcomeOut.Interval = [TimeSpan]::FromSeconds([Math]::Max(1.0, [double]$S.WelcomeSecs) + 0.6)
     $welcomeOut.Tag = $(if ($Preview) { 'preview' } else { '' })
     $welcomeOut.Start()
 }
 $welcomeOut = New-Object Windows.Threading.DispatcherTimer
 $welcomeOut.Add_Tick({ $welcomeOut.Stop(); try {
-    $ww = $WelcomeWin; if (-not $ww) { return }
-    $root = $ww.Content
-    Keys $root $OP @(@(0, $root.Opacity), @(360, 0, 'Soft'))
-    Keys $root.RenderTransform.Children[1] $TY @(@(0, 0), @(360, -14, 'In'))
+    $wp0 = $WelcomeParts; if (-not $WelcomeWin -or -not $wp0.Host) { return }
+    # out: the words drift up and away, then the card folds back to a bar and blurs out
+    $i = 0
+    foreach ($tb in @($wp0.Words)) { $d0 = 30 * $i; Keys $tb $OP @(@(0, $tb.Opacity), @($d0, $tb.Opacity, 'Linear'), @(($d0 + 220), 0, 'Soft')); Keys $tb.RenderTransform $TY @(@(0, 0), @($d0, 0, 'Linear'), @(($d0 + 260), -10, 'In')); $i++ }
+    foreach ($ln in @($wp0.Lines)) { Keys $ln $OP @(@(0, $ln.Opacity), @(200, 0, 'Soft')) }
+    Keys $wp0.Blur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 0), @(140, 0, 'Linear'), @(440, 12, 'In'))
+    Keys $wp0.Scale ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 1), @(160, 1, 'Linear'), @(480, 0.25, 'In'))
+    Keys $wp0.Scale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 1), @(260, 1, 'Linear'), @(480, 0.55, 'In'))
+    Keys $wp0.Move $TY @(@(0, 0), @(480, -10, 'In'))
+    Keys $wp0.Host $OP @(@(0, 1), @(260, 1, 'Linear'), @(480, 0, 'Soft'))
     $welcomeClose.Start()
 } catch {} })
 $welcomeClose = New-Object Windows.Threading.DispatcherTimer
-$welcomeClose.Interval = [TimeSpan]::FromMilliseconds(380)
+$welcomeClose.Interval = [TimeSpan]::FromMilliseconds(520)
 $welcomeClose.Add_Tick({ $welcomeClose.Stop(); try { if ($WelcomeWin) { $WelcomeWin.Close(); $script:WelcomeWin = $null } } catch {} })
 # Settings > Welcome screen
 function New-SetTextRow($panel, [string]$title, [string]$desc, [string]$key, [int]$max) {
@@ -6375,6 +6487,7 @@ function Add-WelcomeSettings {
     $sec = New-SetSection 'WELCOME SCREEN'
     Add-SetToggle $sec 'Intro' 'Welcome screen' 'A personal hello when Unmusique starts (click it to skip)'
     New-SetTextRow $sec 'Message' 'Use {greeting}, {name}, {user} or {day}' 'WelcomeMsg' 60
+    Add-SetToggle $sec 'WelcomeRandom' 'Random greetings' 'A different {greeting} each time: Hey, Welcome back, Bonjour, Good morning...'
     New-SetTextRow $sec 'Second line' 'Anything you like, or leave it empty' 'WelcomeSub' 90
     Add-SetChoice $sec 'WelcomeLayout' 'Layout' 'A card above the widget, big in the middle of the screen, or a small pill' @(@('card', 'Card'), @('center', 'Centre'), @('minimal', 'Pill')) ([string]$S.WelcomeLayout)
     Add-SetChoice $sec 'WelcomeBg' 'Background' 'Your accent colour, your profile colour, dark, or see-through glass' @(@('accent', 'Accent'), @('profile', 'Profile colour'), @('dark', 'Dark'), @('glass', 'Glass')) ([string]$S.WelcomeBg)
@@ -8759,12 +8872,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.14.2'
+$AppVersion = '1.14.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Cables can now be renamed in Windows itself to show which channel they carry: Unmusique Game Cable, Unmusique Chat Cable, Unmusique Mic Cable and so on. The new names show up everywhere: Sound settings, Discord, games.
-After "Download all cables" and a restart, Unmusique offers to name them all at once (one admin prompt).
-There's also a "Name cables for their channels" button on the Channels page, for any time you move cables around.
+New welcome animation: the card unfolds, your picture spins in with a ring that draws round it, the greeting rises in word by word with a line growing under it, and a sheen sweeps across.
+Random greetings: Hey, Welcome back, Bonjour, Good morning, Look who's back and more, never the same twice in a row (Settings > Welcome screen, Random greetings).
+Download all cables now checks what's already installed (even cables switched off in Windows) and only downloads what's missing.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

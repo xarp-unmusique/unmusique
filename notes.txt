@@ -1,4 +1,4 @@
-tags: channels, cables
-Cables can now be renamed in Windows itself to show which channel they carry: Unmusique Game Cable, Unmusique Chat Cable, Unmusique Mic Cable and so on. The new names show up everywhere: Sound settings, Discord, games.
-After "Download all cables" and a restart, Unmusique offers to name them all at once (one admin prompt).
-There's also a "Name cables for their channels" button on the Channels page, for any time you move cables around.
+tags: welcome, cables
+New welcome animation: the card unfolds, your picture spins in with a ring that draws round it, the greeting rises in word by word with a line growing under it, and a sheen sweeps across.
+Random greetings: Hey, Welcome back, Bonjour, Good morning, Look who's back and more, never the same twice in a row (Settings > Welcome screen, Random greetings).
+Download all cables now checks what's already installed (even cables switched off in Windows) and only downloads what's missing.

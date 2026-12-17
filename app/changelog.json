@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.14.3",
+  "date": "2026-12-17",
+  "tags": "welcome, cables",
+  "notes": [
+   "New welcome animation: the card unfolds, your picture spins in with a ring that draws round it, the greeting rises in word by word with a line growing under it, and a sheen sweeps across.",
+   "Random greetings: Hey, Welcome back, Bonjour, Good morning, Look who's back and more, never the same twice in a row (Settings > Welcome screen, Random greetings).",
+   "Download all cables now checks what's already installed (even cables switched off in Windows) and only downloads what's missing."
+  ]
+ },
+ {
   "version": "1.14.2",
   "date": "2026-12-17",
   "tags": "channels, cables",
