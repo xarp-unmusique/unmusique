@@ -1,3 +1,2 @@
 tags: channels
-The app list on the Channels page is easier to use: one line per app with its icon, and a row of channel buttons (Game, Chat, Spotify, Browser, Speakers) to tap, with the one it's on lit up and spelled out underneath.
-Apps stay in the same place now (alphabetical) instead of jumping around, and don't blink out when they go quiet for a moment.
+Every picker on the Channels page now works the same easy way: your speakers, each channel's cable, where a channel plays and your microphone are full-width lists with one row per option, the chosen one lit with a check.

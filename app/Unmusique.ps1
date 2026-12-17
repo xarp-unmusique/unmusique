@@ -5951,6 +5951,24 @@ function New-GreenMark([double]$sz) {
     $ge = New-Object Windows.Media.Effects.DropShadowEffect; $ge.ShadowDepth = 0; $ge.BlurRadius = 10; $ge.Color = Col $PerAppGreen.Hot; $ge.Opacity = 0.7; $gm.Effect = $ge
     return $gm
 }
+# a list of choices (speakers, cables, mics): one full-width row each, easy to hit, the chosen one lit with a check
+function New-ChoiceStack([double]$top) { $cs = New-Object Windows.Controls.StackPanel; $cs.Margin = New-Object Windows.Thickness(0, $top, 0, 2); return $cs }
+function New-Choice([string]$text, [string]$tag, [bool]$on) {
+    $b = New-Object Windows.Controls.Border; $b.CornerRadius = New-Object Windows.CornerRadius(9); $b.MinHeight = 30; $b.Margin = New-Object Windows.Thickness(0, 0, 0, 3)
+    $b.Padding = New-Object Windows.Thickness(10, 5, 10, 5); $b.Cursor = [Windows.Input.Cursors]::Hand; $b.Tag = $tag
+    $b.BorderThickness = New-Object Windows.Thickness(1)
+    $b.Background = Brush $(if ($on) { $PerAppGreen.Hot } else { '#12FFFFFF' }); $b.BorderBrush = Brush $(if ($on) { $PerAppGreen.Hot } else { '#1CFFFFFF' })
+    $cg = New-Object Windows.Controls.Grid
+    $t = New-Object Windows.Controls.TextBlock; $t.Text = $text; $t.FontSize = 11.5; $t.FontWeight = $(if ($on) { [Windows.FontWeights]::SemiBold } else { [Windows.FontWeights]::Normal })
+    $t.Foreground = Brush $(if ($on) { '#06200F' } else { '#D6E6DC' }); $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'; $t.Margin = New-Object Windows.Thickness(0, 0, 20, 0)
+    [void]$cg.Children.Add($t)
+    if ($on) { $ck = New-Object Windows.Controls.TextBlock; $ck.Text = [string][char]0xE73E; $ck.FontFamily = $window.FindResource('Icons'); $ck.FontSize = 11; $ck.Foreground = Brush '#06200F'; $ck.HorizontalAlignment = 'Right'; $ck.VerticalAlignment = 'Center'; [void]$cg.Children.Add($ck) }
+    $b.Child = $cg; $b.ToolTip = $text
+    $b.Add_MouseEnter({ param($src, $e) if ($src.Background.Color.A -ne 255) { $src.Background = Brush '#263DDC84'; $src.BorderBrush = Brush $PerAppGreen.Bd } })
+    $b.Add_MouseLeave({ param($src, $e) if ($src.Background.Color.A -ne 255) { $src.Background = Brush '#12FFFFFF'; $src.BorderBrush = Brush '#1CFFFFFF' } })
+    $b.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Do-PerApp ([string]$src.Tag) })
+    return $b
+}
 function New-GreenChip([string]$text, [string]$tag, [bool]$on) {
     $gc = New-Object Windows.Controls.Border; $gc.CornerRadius = New-Object Windows.CornerRadius(11); $gc.Padding = New-Object Windows.Thickness(11, 5, 11, 5)
     $gc.Margin = New-Object Windows.Thickness(0, 0, 6, 6); $gc.Cursor = [Windows.Input.Cursors]::Hand; $gc.Tag = $tag
@@ -6054,9 +6072,9 @@ function Build-AppEq {
     # your speakers
     $in = New-GreenCard $UI.AppEqList 'YOUR SPEAKERS / HEADPHONES'
     [void]$in.Children.Add((New-GreenText 'Where every channel ends up (and where Master''s EQ runs).' '#8FA597' 10.5 $false))
-    $ow = New-Object Windows.Controls.WrapPanel; $ow.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+    $ow = New-ChoiceStack 8
     $ph = Get-Physical -Fresh
-    foreach ($o2 in $outs) { if (-not $o2.Cable) { [void]$ow.Children.Add((New-GreenChip (Short-Name $o2.Name) ('out|' + $o2.Id) ($o2.Id -eq $ph))) } }
+    foreach ($o2 in $outs) { if (-not $o2.Cable) { [void]$ow.Children.Add((New-Choice (Short-Name $o2.Name) ('out|' + $o2.Id) ($o2.Id -eq $ph))) } }
     [void]$in.Children.Add($ow)
     # the channels and their cables
     $devs = @(Get-ChanDevices)
@@ -6074,31 +6092,31 @@ function Build-AppEq {
         $PerAppUI[$cn] = $st
         [void]$in.Children.Add($hg)
         $cur = [string]$S[('Route' + $cn)]
-        $cw = New-Object Windows.Controls.WrapPanel; $cw.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
-        [void]$cw.Children.Add((New-GreenChip 'Off' ('cable|' + $cn + '|') (-not $cur)))
+        $cw = New-ChoiceStack 7
+        [void]$cw.Children.Add((New-Choice 'Off (this channel isn''t used)' ('cable|' + $cn + '|') (-not $cur)))
         $taken = @{}; foreach ($on in $ChanRouted) { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
         # Mic needs a real cable (Discord listens to its recording end); the others can use spare outputs too
         foreach ($cb in @(Get-Cables | Where-Object { Cable-Fits $cn $_ })) {
             $lbl = Short-Name $cb.Name; if ($cb.Spare) { $lbl += ' (spare, muted)' }; if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
-            [void]$cw.Children.Add((New-GreenChip $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
+            [void]$cw.Children.Add((New-Choice $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
         }
         [void]$in.Children.Add($cw)
         if ($cn -ne 'Mic' -and $cur) {
             [void]$in.Children.Add((New-GreenText 'Plays on:' '#8FA597' 10.5 $false))
-            $pw = New-Object Windows.Controls.WrapPanel; $pw.Margin = New-Object Windows.Thickness(0, 5, 0, 0)
+            $pw = New-ChoiceStack 5
             $myOut = [string]$S[('Out' + $cn)]
-            [void]$pw.Children.Add((New-GreenChip 'Main speakers' ('chout|' + $cn + '|') (-not $myOut)))
-            foreach ($o2 in $outs) { if (-not $o2.Cable -and $o2.Id -ne $ph) { [void]$pw.Children.Add((New-GreenChip (Short-Name $o2.Name) ('chout|' + $cn + '|' + $o2.Id) ($o2.Id -eq $myOut))) } }
+            [void]$pw.Children.Add((New-Choice 'Your main speakers / headphones' ('chout|' + $cn + '|') (-not $myOut)))
+            foreach ($o2 in $outs) { if (-not $o2.Cable -and $o2.Id -ne $ph) { [void]$pw.Children.Add((New-Choice (Short-Name $o2.Name) ('chout|' + $cn + '|' + $o2.Id) ($o2.Id -eq $myOut))) } }
             [void]$in.Children.Add($pw)
         }
         if ($cn -eq 'Mic' -and $cur) {
             [void]$in.Children.Add((New-GreenText 'Your microphone:' '#8FA597' 10.5 $false))
-            $mw = New-Object Windows.Controls.WrapPanel; $mw.Margin = New-Object Windows.Thickness(0, 5, 0, 0)
+            $mw = New-ChoiceStack 5
             $mi = Get-MicIn
             $cabIn = @{}; foreach ($cr in $ChanRouted) { $ci0 = Find-CableInput ([string]$S[('Route' + $cr)]); if ($ci0) { $cabIn[$ci0] = $true } }
             # every recording device, Voicemeeter's outputs (B1, B2...) included; only the channel cables' own recording
             # ends are left out, since picking one would feed a channel back into itself
-            foreach ($i2 in @(Get-Inputs -Fresh)) { if (-not $cabIn[$i2.Id]) { [void]$mw.Children.Add((New-GreenChip (Short-Name $i2.Name) ('mic|' + $i2.Id) ($i2.Id -eq $mi))) } }
+            foreach ($i2 in @(Get-Inputs -Fresh)) { if (-not $cabIn[$i2.Id]) { [void]$mw.Children.Add((New-Choice (Short-Name $i2.Name) ('mic|' + $i2.Id) ($i2.Id -eq $mi))) } }
             [void]$in.Children.Add($mw)
         }
         if ($cur) {
@@ -9155,11 +9173,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.4'
+$AppVersion = '1.19.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The app list on the Channels page is easier to use: one line per app with its icon, and a row of channel buttons (Game, Chat, Spotify, Browser, Speakers) to tap, with the one it's on lit up and spelled out underneath.
-Apps stay in the same place now (alphabetical) instead of jumping around, and don't blink out when they go quiet for a moment.
+Every picker on the Channels page now works the same easy way: your speakers, each channel's cable, where a channel plays and your microphone are full-width lists with one row per option, the chosen one lit with a check.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
