@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.14.2",
+  "date": "2026-12-17",
+  "tags": "channels, cables",
+  "notes": [
+   "Cables can now be renamed in Windows itself to show which channel they carry: Unmusique Game Cable, Unmusique Chat Cable, Unmusique Mic Cable and so on. The new names show up everywhere: Sound settings, Discord, games.",
+   "After \"Download all cables\" and a restart, Unmusique offers to name them all at once (one admin prompt).",
+   "There's also a \"Name cables for their channels\" button on the Channels page, for any time you move cables around."
+  ]
+ },
+ {
   "version": "1.14.1",
   "date": "2026-12-17",
   "tags": "channels, cables",

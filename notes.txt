@@ -1,4 +1,4 @@
 tags: channels, cables
-New "Download all cables" button on the Channels page: it downloads every free cable (VB-CABLE, Hi-Fi Cable, Voicemeeter Banana) straight from VB-Audio and installs them in one go, with one admin prompt.
-Turning Channels on without enough cables now offers to do this for you.
-Every installer is checked to be signed by VB-Audio before it runs. A+B and C+D are pay-what-you-want, so it only opens their pages.
+Cables can now be renamed in Windows itself to show which channel they carry: Unmusique Game Cable, Unmusique Chat Cable, Unmusique Mic Cable and so on. The new names show up everywhere: Sound settings, Discord, games.
+After "Download all cables" and a restart, Unmusique offers to name them all at once (one admin prompt).
+There's also a "Name cables for their channels" button on the Channels page, for any time you move cables around.

@@ -531,7 +531,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -656,6 +656,7 @@ try {
         try {
             if ($o.AppEqSeen) { $S.AppEqSeen = $true }
             if ($o.CableAsked) { $S.CableAsked = $true }
+            if ($o.RenamePending) { $S.RenamePending = $true }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         # channels (older versions: per-app EQ / Game & Chat outputs carry over)
         try {
@@ -778,7 +779,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -5459,10 +5460,7 @@ function Find-CableInput([string]$renderId) {
     foreach ($i2 in @(Get-Inputs)) { $cn2 = (Short-Name $i2.Name) -replace '\s+Output$', ''; if ($cn2.Trim() -eq $tok) { return $i2.Id } }
     return ''
 }
-function Rename-Channel([string]$cn) {
-    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not (Load-Router)) { return }
-    $nm = 'Unmusique ' + $cn
-    $jobs = @(,@($id, $nm)); if ($cn -eq 'Mic') { $cin = Find-CableInput $id; if ($cin) { $jobs += ,@($cin, $nm) } }
+function Invoke-Renames($jobs) {
     $res = @(); foreach ($jb in $jobs) { $res += [string][UmRoute]::Rename($jb[0], $jb[1]) }
     if ($res -contains 'denied') {
         # Windows only lets an administrator rename sound devices: one permission prompt does it
@@ -5477,9 +5475,48 @@ function Rename-Channel([string]$cn) {
             $res = @(([string](Get-Content -Path $outf -ErrorAction SilentlyContinue)).Split(','))
         } catch { $res = @('cancelled') }
     }
+    return $res
+}
+# a cable's name says which channel it carries: "Unmusique Game Cable"
+function Cable-NameFor([string]$cn) { return 'Unmusique ' + $(if ($ChanInfo[$cn]) { $ChanInfo[$cn].Label } else { $cn }) + ' Cable' }
+function Rename-Channel([string]$cn) {
+    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not (Load-Router)) { return }
+    $nm = Cable-NameFor $cn
+    $jobs = @(,@($id, $nm)); $cin = Find-CableInput $id; if ($cin) { $jobs += ,@($cin, $nm) }
+    $res = @(Invoke-Renames $jobs)
     $ok = (@($res | Where-Object { $_ -ne 'ok' }).Count -eq 0)
     Set-Note $(if ($ok) { 'Renamed to "' + $nm + '". Apps may need a restart to show the new name.' } elseif ($res -contains 'cancelled') { 'Renaming was cancelled' } else { 'Couldn''t rename it (' + ($res -join ', ') + '). You can rename it in Windows sound settings.' })
     Refresh-PerApp
+}
+# every cable at once: each one named for the channel it carries, the rest "Unmusique Spare Cable 1, 2..."
+function Rename-AllCables([switch]$Quiet) {
+    if (-not (Load-Router)) { return }
+    $byId = @{}; foreach ($cn in $ChanList) { $rid = [string]$S[('Route' + $cn)]; if ($rid -and -not $byId.ContainsKey($rid)) { $byId[$rid] = $cn } }
+    $jobs = @(); $spare = 0; $list = @()
+    foreach ($c in @(Get-Cables)) {
+        if ($S.MutedSpares.ContainsKey($c.Id)) { continue }   # real hardware used as a cable keeps its own name
+        if ($byId.ContainsKey($c.Id)) { $nm = Cable-NameFor $byId[$c.Id] } else { $spare++; $nm = 'Unmusique Spare Cable ' + $spare }
+        $cin = Find-CableInput $c.Id
+        if ((Short-Name $c.Name) -ne $nm) { $jobs += ,@($c.Id, $nm) }
+        if ($cin -and (Short-Name ([string][UmRoute]::NameOfId($cin))) -ne $nm) { $jobs += ,@($cin, $nm) }
+        $list += $nm
+    }
+    if (-not $jobs.Count) { if (-not $Quiet) { Set-Note 'Your cables already have their Unmusique names' }; return }
+    $res = @(Invoke-Renames $jobs)
+    $bad = @($res | Where-Object { $_ -ne 'ok' })
+    if (-not $bad.Count) { Set-Note ('Renamed ' + $list.Count + ' cables: ' + ($list -join ', ') + '. Apps may need a restart to show the new names.') }
+    elseif ($res -contains 'cancelled') { Set-Note 'Renaming was cancelled' }
+    else { Set-Note ('Some cables couldn''t be renamed (' + (($bad | Select-Object -Unique) -join ', ') + ')'); Write-Log 'cables' ('rename: ' + ($res -join ',')) }
+    Refresh-PerApp
+}
+# after "Download all cables" and the restart: name them for their channels (asks first, once)
+function Check-RenamePending {
+    if (-not $S.RenamePending -or -not $S.Channels -or $CableJob.Busy) { return }
+    if (@(Get-MissingCables).Count) { return }
+    $S.RenamePending = $false; Queue-Save
+    $ex = (@($ChanList | Where-Object { $S[('Route' + $_)] } | ForEach-Object { Cable-NameFor $_ }) | Select-Object -First 3) -join ', '
+    $r = [System.Windows.MessageBox]::Show("Your new cables are ready.`n`nRename them so Windows, Discord and your games show which channel each one is for?`n(" + $ex + "...)`n`nWindows asks for admin once.", 'Unmusique: name your cables', 'YesNo', 'Question')
+    if ([string]$r -eq 'Yes') { Rename-AllCables }
 }
 # every few seconds: keep paths running, follow device changes, sort new apps
 $chanTimer = New-Object Windows.Threading.DispatcherTimer
@@ -5495,6 +5532,7 @@ $chanTimer.Add_Tick({ try {
         if ($playing -and [double][UmRoute]::Peak($cn) -lt 0.0005) { if (-not $SpareQuiet[$cn]) { $SpareQuiet[$cn] = [DateTime]::Now } } else { $SpareQuiet.Remove($cn) }
     }
     if ($S.View -eq 'AppEq' -and $PerAppUI.Count) { Update-PerAppStatus }
+    if ($S.RenamePending) { $chanTimer.Stop(); try { Check-RenamePending } finally { $chanTimer.Start() } }
 } catch {} })
 $chanTimer.Start()
 
@@ -5595,7 +5633,8 @@ $cableTimer.Add_Tick({
     if ($S.View -eq 'AppEq') { Build-AppEq }
     $paidQ = "`n`nVB-CABLE A+B and C+D add 4 more (pay what you want). Open their pages now?"
     if ($CableJob.Ok.Count) {
-        $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + "`n`nRestart your PC so Windows finishes adding them, then open Channels and press Refresh." + $paidQ), 'Unmusique: cables', 'YesNo', 'Information')
+        $S.RenamePending = $true; Queue-Save
+        $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + "`n`nRestart your PC so Windows finishes adding them. Next time Unmusique opens, it offers to name each cable for its channel (like Unmusique Game Cable)." + $paidQ), 'Unmusique: cables', 'YesNo', 'Information')
     } else { $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + $paidQ), 'Unmusique: cables', 'YesNo', 'Warning') }
     if ([string]$r -eq 'Yes') { Open-Url 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'; Open-Url 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html' }
     Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed. Restart your PC to finish.' } else { 'No cables were installed.' })
@@ -5623,6 +5662,11 @@ function Add-MoreCables($into, $cables, $outs) {
     [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
     $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; if (-not $CableJob.Busy) { Do-PerApp 'getall' } })
     [void]$in.Children.Add($dl)
+    if ($have) {
+        $rnw = New-Object Windows.Controls.WrapPanel
+        [void]$rnw.Children.Add((New-GreenChip 'Name cables for their channels' 'renameall' $false))
+        [void]$in.Children.Add($rnw)
+    }
     [void]$in.Children.Add((New-GreenText 'Game, Chat, Spotify, Browser, Aux and Mic each need their own. Or add them one by one and press Refresh (cables need a restart after installing):' '#8FA597' 10.5 $false))
     foreach ($src in $CableSources) {
         $got = @($outs | Where-Object { $_.Name -match $src[3] }).Count
@@ -5860,6 +5904,7 @@ function Do-PerApp([string]$act) {
     $pp = $act.Split('|')
     switch ($pp[0]) {
         'getall' { Start-CableInstall; return }
+        'renameall' { Rename-AllCables; return }
         'toggle' {
             $S.Channels = -not $S.Channels
             if ($S.Channels -and -not (Load-Router)) { Set-Note 'The channel audio engine couldn''t start on this PC' }
@@ -8714,12 +8759,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.14.1'
+$AppVersion = '1.14.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New "Download all cables" button on the Channels page: it downloads every free cable (VB-CABLE, Hi-Fi Cable, Voicemeeter Banana) straight from VB-Audio and installs them in one go, with one admin prompt.
-Turning Channels on without enough cables now offers to do this for you.
-Every installer is checked to be signed by VB-Audio before it runs. A+B and C+D are pay-what-you-want, so it only opens their pages.
+Cables can now be renamed in Windows itself to show which channel they carry: Unmusique Game Cable, Unmusique Chat Cable, Unmusique Mic Cable and so on. The new names show up everywhere: Sound settings, Discord, games.
+After "Download all cables" and a restart, Unmusique offers to name them all at once (one admin prompt).
+There's also a "Name cables for their channels" button on the Channels page, for any time you move cables around.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
