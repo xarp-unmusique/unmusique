@@ -4509,7 +4509,7 @@ $ChanList = @('Master', 'Game', 'Media', 'Mic')
 $ChanRouted = @('Game', 'Media', 'Mic')
 $ChanApp = @('Game', 'Media')
 # which cables a channel may use
-function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable|VB-Audio Cable\b|\bVB-CABLE\b') { return 'vb' }; return '' }
+function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable|VB-Audio Cable\b|\bVB-CABLE\b|Hi-?Fi Cable') { return 'vb' }; return '' }
 # a device can be passed in whole (its driver name counts too), or just a name
 function Cable-Fits([string]$cn, $dev) { $nm = $(if ($dev -is [hashtable]) { [string]$dev.Name + ' ' + [string]$dev.Iface } else { [string]$dev }); $k0 = Cable-Kind $nm; if ($cn -eq 'Mic') { return ($k0 -eq 'vb') }; return ($k0 -eq 'vm') }
 $ChanInfo = @{
@@ -5471,11 +5471,11 @@ $CableSources = @(
 $CablePaidUrls = @()
 $CableJob = [hashtable]::Synchronized(@{ Busy = $false; Step = ''; Done = $false; Ok = @(); Fail = @(); Error = ''; Phase = ''; Root = ''; Result = ''; Renamed = ''; Assigned = 0; Skipped = @() })
 $CableFree = @(
-    @{ Name = 'VB-CABLE'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Exe = 'VBCABLE_Setup_x64.exe|VBCABLE_Setup.exe'; Args = '-i -h'; Match = '^CABLE (Input|Output)|VB-Audio Virtual Cable' },
+    @{ Name = 'VB-CABLE'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Exe = 'VBCABLE_Setup_x64.exe|VBCABLE_Setup.exe'; Args = '-i -h'; Match = '^CABLE (Input|Output)|VB-Audio Virtual Cable|Hi-?Fi Cable' },
     @{ Name = 'Voicemeeter Banana'; Page = 'https://vb-audio.com/Voicemeeter/banana.htm'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VoicemeeterSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VoicemeeterSetup_v2134.zip'; Exe = 'VoicemeeterProSetup.exe|VoicemeeterSetup.exe|*Setup*.exe'; Args = ''; Match = 'Voicemeeter' })
 # what's already on this PC: any of its sound devices (playback or recording, even if switched off in Windows),
 # or its entry in Windows' installed programs
-$CableReg = @{ 'VB-CABLE' = 'VB:Audio Virtual Cable|VB-Audio Virtual Cable$|^VB-CABLE'; 'Hi-Fi Cable' = 'Hi-?Fi Cable'; 'Voicemeeter Banana' = 'Voicemeeter'; 'VB-CABLE A+B' = 'Cable A\+B|CABLE-A'; 'VB-CABLE C+D' = 'Cable C\+D|CABLE-C' }
+$CableReg = @{ 'VB-CABLE' = 'VB:Audio Virtual Cable|VB-Audio Virtual Cable$|^VB-CABLE|Hi-?Fi Cable'; 'Hi-Fi Cable' = 'Hi-?Fi Cable'; 'Voicemeeter Banana' = 'Voicemeeter'; 'VB-CABLE A+B' = 'Cable A\+B|CABLE-A'; 'VB-CABLE C+D' = 'Cable C\+D|CABLE-C' }
 $CableNameCache = @{ At = [DateTime]::MinValue; Names = @() }
 function Get-InstalledCableNames {
     if (([DateTime]::Now - $CableNameCache.At).TotalSeconds -lt 60) { return $CableNameCache.Names }
@@ -5501,6 +5501,40 @@ function Test-CableInstalled([string]$name, $names) {
     $rx = @(); if ($src.Count) { $rx += $src[0].Match }; if ($CableReg[$name]) { $rx += $CableReg[$name] }
     foreach ($r0 in $rx) { if (@($names | Where-Object { $_ -match $r0 }).Count) { return $true } }
     return $false
+}
+# where the cables stand: Ready = Windows has it on and Unmusique can use it; NotOn = installed but not on yet (restart)
+function Get-CableState {
+    $kinds = @{}; foreach ($c in @(Get-Cables)) { $kinds[(Cable-Kind ($c.Name + ' ' + $c.Iface))] = $true }
+    $names = @(Get-InstalledCableNames)
+    $st = @{ Ready = @(); NotOn = @(); Missing = @() }
+    foreach ($c in $CableFree) {
+        $kd = $(if ($c.Name -eq 'VB-CABLE') { 'vb' } else { 'vm' })
+        if ($kinds[$kd]) { $st.Ready += $c.Name } elseif (Test-CableInstalled $c.Name $names) { $st.NotOn += $c.Name } else { $st.Missing += $c.Name }
+    }
+    return $st
+}
+# a boot id: when Windows last started (to the minute)
+function Get-BootId { $up = [Diagnostics.Stopwatch]::GetTimestamp() / [double][Diagnostics.Stopwatch]::Frequency; return [DateTime]::Now.AddSeconds(-$up).ToString('yyyyMMddHHmm') }
+# installed but not on: ask for a restart (orange, like the update prompt). Asked once per start of Windows: if the
+# cable still isn't on after a restart, the Channels page says how to switch it on instead of asking again
+function Check-RestartNeeded {
+    if ($CableJob.Busy) { return }
+    $st = Get-CableState
+    $need = ($st.NotOn.Count -gt 0)
+    if ($need -and -not $S.RebootBoot) { $S.RebootBoot = Get-BootId; Queue-Save }
+    $thisBoot = $false
+    if ($S.RebootBoot) { try { $thisBoot = ([Math]::Abs(([DateTime]::ParseExact([string]$S.RebootBoot, 'yyyyMMddHHmm', $inv) - [DateTime]::ParseExact((Get-BootId), 'yyyyMMddHHmm', $inv)).TotalMinutes) -le 2) } catch {} }
+    if (-not $need) { if ($S.RebootBoot) { $S.RebootBoot = ''; Queue-Save } }
+    $script:RestartAsk = ($need -and $thisBoot)
+    if ($RestartAsk -and $UpdState -in '', 'done') { Show-UpdatePill 'reboot' }
+    elseif (-not $RestartAsk -and $UpdState -in 'reboot', 'rebootarm') { Hide-UpdatePill }
+}
+$RestartAsk = $false
+function Restart-ForCables {
+    Write-Log 'cables' 'restarting the PC to finish the cables'
+    $S.RenamePending = $true
+    try { Save-State } catch {}
+    try { Start-Process -FilePath 'shutdown.exe' -ArgumentList @('/r', '/t', '5', '/c', 'Unmusique: restarting to finish setting up your audio channels') -WindowStyle Hidden } catch { Set-Note 'Couldn''t restart. Restart your PC from the Start menu.' }
 }
 function Get-MissingCables {
     $names = @(Get-InstalledCableNames)
@@ -5600,7 +5634,10 @@ function Auto-AssignCables {
         $S[('Route' + $cn)] = $pick[0].Id; $used[$pick[0].Id] = $true; $n++
     }
     # nothing fitted: write down what Windows has, so a problem can be found from the log
-    if (-not $n -and @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { Write-Log 'cables' ('no cable fits; outputs: ' + ((@(Get-Outputs) | ForEach-Object { $_.Name + ' [' + $_.Iface + ']' }) -join '; ')) }
+    if (-not $n -and @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) {
+        $lst0 = 'no cable fits; outputs: ' + ((@(Get-Outputs) | ForEach-Object { $_.Name + ' [' + $_.Iface + ']' }) -join '; ')
+        if ($lst0 -ne $script:LastFitLog) { $script:LastFitLog = $lst0; Write-Log 'cables' $lst0 }
+    }
     if ($n) { Queue-Save; try { Update-Routes } catch {} }
     return $n
 }
@@ -5637,9 +5674,10 @@ $cableTimer.Add_Tick({ try {
     if ($CableJob.Assigned) { $sum += ('Turned on ' + $CableJob.Assigned + ' channels' + $(if ($named -and $CableJob.Renamed) { ' and named the cables (' + $CableJob.Renamed + ')' } else { '' }) + '. Games and Spotify are already sorted into them.') }
     if ($CableJob.Fail.Count) { $sum += ('Couldn''t get ' + ($CableJob.Fail -join '; ') + '.') }
     if ($CableJob.Error) { $sum += $CableJob.Error }
-    if ($CableJob.Ok.Count -and @(Get-MissingCables).Count) { $sum += 'Some cables only appear after a restart. Restart your PC and Unmusique turns the rest on by itself.'; $S.RenamePending = $true; Queue-Save; $renameTimer.Start() }
+    if ($CableJob.Ok.Count -and @((Get-CableState).NotOn).Count) { $sum += 'Restart your PC to switch the new cables on. Unmusique finishes the rest by itself.'; $S.RenamePending = $true; Queue-Save; $renameTimer.Start() }
     if ($CableJob.Ok.Count) { try { [void](Finish-CableSetup) } catch {} }
     $CableJob.Result = ($sum -join ' ')
+    try { $S.RebootBoot = ''; Check-RestartNeeded } catch {}
     Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed' } else { 'No cables were installed' })
     Refresh-PerApp
 } catch { Write-Log 'cables' $_.Exception.Message } })
@@ -5655,27 +5693,44 @@ function Add-MoreCables($into, $cables, $outs) {
     [void]$bar.Children.Add($tr); [void]$bar.Children.Add($fl); [void]$hg.Children.Add($bar)
     [void]$in.Children.Add($hg)
     # one button does everything
+    $cst = Get-CableState
+    $mode0 = $(if ($CableJob.Busy) { 'busy' } elseif ($cst.Missing.Count) { 'download' } elseif ($cst.NotOn.Count) { $(if ($RestartAsk) { 'restart' } else { 'off' }) } elseif ($ready -lt 3) { 'setup' } else { 'done' })
+    $orange = ($mode0 -in 'restart', 'off')
     $dl = New-Object Windows.Controls.Border; $dl.CornerRadius = New-Object Windows.CornerRadius(12); $dl.Padding = New-Object Windows.Thickness(14, 9, 14, 9); $dl.Margin = New-Object Windows.Thickness(0, 10, 0, 4)
-    $dl.Cursor = [Windows.Input.Cursors]::Hand; $dl.Tag = 'getall'; $dl.Background = Brush $(if ($CableJob.Busy) { $PerAppGreen.Bg } else { $PerAppGreen.Hot })
+    $dl.Cursor = [Windows.Input.Cursors]::Hand; $dl.Tag = $mode0
+    $dl.Background = Brush $(if ($mode0 -eq 'busy') { $PerAppGreen.Bg } elseif ($orange) { '#FF9F43' } else { $PerAppGreen.Hot })
     $dsp = New-Object Windows.Controls.StackPanel
-    $miss0 = @(Get-MissingCables)
-    $t1 = New-GreenText $(if ($CableJob.Busy) { 'Installing cables...' } elseif ($miss0.Count) { 'Download all cables' } elseif ($ready -lt 3) { 'Set up channels' } else { 'All set' }) $(if ($CableJob.Busy) { $PerAppGreen.Text } else { '#06200F' }) 13 $true
-    $t2 = New-GreenText $(if ($CableJob.Busy) { [string]$CableJob.Step } elseif ($miss0.Count) { 'Installs ' + (@($miss0 | ForEach-Object { $_.Name }) -join ' and ') + ', sets up Game, Spotify and Mic and names the cables. Free, all in one go' } elseif ($ready -lt 3) { 'Gives each channel its cable and names them' } else { 'Game and Spotify run on Voicemeeter''s cables, Mic on VB-CABLE' }) $(if ($CableJob.Busy) { '#8FA597' } else { '#0E3A20' }) 10.5 $false
+    $ink = $(if ($mode0 -eq 'busy') { $PerAppGreen.Text } elseif ($orange) { '#2A1400' } else { '#06200F' })
+    $ink2 = $(if ($mode0 -eq 'busy') { '#8FA597' } elseif ($orange) { '#4A2A08' } else { '#0E3A20' })
+    $t1 = New-GreenText $(switch ($mode0) { 'busy' { 'Installing cables...' } 'download' { 'Download all' } 'restart' { $(if ($CardArm) { 'Click again to restart now' } else { 'Restart your PC to finish' }) } 'off' { 'Switch the cables on' } 'setup' { 'Setting up channels...' } default { 'All set' } }) $ink 13 $true
+    $t2 = New-GreenText $(switch ($mode0) {
+            'busy' { [string]$CableJob.Step }
+            'download' { 'Installs ' + ($cst.Missing -join ' and ') + ', then sets up Game, Spotify and Mic by itself. Free, all in one go' }
+            'restart' { $(if ($CableJob.Busy) { '' } elseif ($CardArm) { 'Save anything you''re working on first' } else { ($cst.NotOn -join ' and ') + ' installed. Windows switches ' + $(if ($cst.NotOn.Count -gt 1) { 'them' } else { 'it' }) + ' on after a restart, then Unmusique finishes by itself' }) }
+            'off' { ($cst.NotOn -join ' and ') + ' is installed but switched off in Windows. Click to open Sound settings and enable it' }
+            'setup' { 'Everything''s downloaded. Giving each channel its cable' }
+            default { 'Game and Spotify run on Voicemeeter, Mic on VB-CABLE' } }) $ink2 10.5 $false
     [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
     $PerAppUI.CableStep = $(if ($CableJob.Busy) { $t2 } else { $null })
-    $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; if (-not $CableJob.Busy) { Do-PerApp 'getall' } })
+    $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true
+        switch ([string]$src.Tag) {
+            'download' { Do-PerApp 'getall' }
+            'setup' { Do-PerApp 'getall' }
+            'restart' { if ($CardArm) { $script:CardArm = $false; Restart-ForCables } else { $script:CardArm = $true; $cardArmTimer.Stop(); $cardArmTimer.Start(); Refresh-PerApp } }
+            'off' { try { Start-Process 'mmsys.cpl' } catch {} }
+        } })
     [void]$in.Children.Add($dl)
-    if (-not $CableJob.Busy -and $CableJob.Result) { $rs = New-GreenText ([string]$CableJob.Result) '#BFEBCF' 11 $false; $rs.Margin = New-Object Windows.Thickness(2, 4, 0, 6); [void]$in.Children.Add($rs) }
-    $kinds = @{}; foreach ($c in @(Get-Cables)) { $kinds[(Cable-Kind ($c.Name + ' ' + $c.Iface))] = $true }
+    if ($mode0 -eq 'setup' -and -not $CableJob.Busy) { $window.Dispatcher.BeginInvoke([Action]{ try { [void](Finish-CableSetup); Auto-NameCables; Refresh-PerApp } catch {} }, [Windows.Threading.DispatcherPriority]::Background) | Out-Null }
+    if (-not $CableJob.Busy -and $CableJob.Result -and $mode0 -ne 'done') { $rs = New-GreenText ([string]$CableJob.Result) '#BFEBCF' 11 $false; $rs.Margin = New-Object Windows.Thickness(2, 4, 0, 6); [void]$in.Children.Add($rs) }
     foreach ($src in $CableSources) {
-        $got = -not @($miss0 | Where-Object { $_.Name -eq $src[0] }).Count
-        $works = $kinds[$(if ($src[0] -eq 'VB-CABLE') { 'vb' } else { 'vm' })]
+        $nm1 = $src[0]
         $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
         $tx2 = New-Object Windows.Controls.StackPanel; $tx2.Margin = New-Object Windows.Thickness(0, 0, 96, 0)
-        [void]$tx2.Children.Add((New-GreenText $src[0] '#DCEFE3' 12 $true)); [void]$tx2.Children.Add((New-GreenText $src[1] '#7E9587' 10.5 $false))
+        [void]$tx2.Children.Add((New-GreenText $nm1 '#DCEFE3' 12 $true)); [void]$tx2.Children.Add((New-GreenText $src[1] '#7E9587' 10.5 $false))
         [void]$row.Children.Add($tx2)
-        $ok = New-GreenText $(if ($works) { [string][char]0x2713 + ' ready' } elseif ($got) { 'restart PC' } else { 'not installed' }) $(if ($works) { $PerAppGreen.Hot } elseif ($got) { '#F2C14E' } else { '#7E9587' }) 11 $true
-        if ($got -and -not $works) { $ok.ToolTip = 'It''s installed, but Windows hasn''t switched it on yet. Restart your PC (or turn it on in Sound settings) and Unmusique sets it up by itself.' }; $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok)
+        $isR = ($cst.Ready -contains $nm1); $isN = ($cst.NotOn -contains $nm1)
+        $ok = New-GreenText $(if ($isR) { [string][char]0x2713 + ' ready' } elseif ($isN) { 'needs restart' } else { 'not installed' }) $(if ($isR) { $PerAppGreen.Hot } elseif ($isN) { '#FF9F43' } else { '#7E9587' }) 11 $true
+        $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok)
         [void]$in.Children.Add($row)
     }
 }
@@ -8816,13 +8871,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.15.5'
+$AppVersion = '1.16.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed a crash when setting up channels on PCs with Voicemeeter ("A hash table can only be added to another hash table").
-Cables are now recognised by their driver, so channels set themselves up even if a cable was renamed before. Game, Spotify and Mic pick their cables by themselves.
-The cable list now says "ready" only when Windows has the cable switched on, and "restart PC" when it's installed but not on yet. Unmusique finishes the setup by itself once it is.
-Shuffle and repeat are back to how they worked before Smart Shuffle (Smart Shuffle is off for now).
+The Channels page now has one Download all button that does everything inside Unmusique: it installs only the cables you're missing, sets up Game, Spotify and Mic, and names the cables.
+When Windows needs a restart to switch new cables on, an orange "Restart your PC to finish your channels" prompt appears (like the update prompt). Click it twice to restart; when you're back, Unmusique finishes the setup by itself.
+VB-Audio Hi-Fi Cable now works for Mic too.
+The cable list shows ready, needs restart or not installed, based on what Windows really has switched on.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -9158,6 +9213,7 @@ $UpdState = ''
 $UpdLook = @{
     ready = @{ Hot = '#FF3B4E'; Bg = '#26FF3B4E'; Bd = '#66FF3B4E'; Fg = '#FFD0D5' }
     done  = @{ Hot = '#3B8EFF'; Bg = '#263B8EFF'; Bd = '#663B8EFF'; Fg = '#D2E6FF' }
+    reboot = @{ Hot = '#FF9F43'; Bg = '#26FF9F43'; Bd = '#66FF9F43'; Fg = '#FFE2C4' }
 }
 if ($markBmp) { foreach ($mk in $UI.UpdMark, $UI.NewsMark, $UI.AppEqMark, $UI.AppEqPillMark) { $mb0 = New-Object Windows.Media.ImageBrush $markBmp; $mb0.Stretch = 'Uniform'; $mk.OpacityMask = $mb0 } }
 function Show-UpdatePill([string]$mode) {
@@ -9168,7 +9224,10 @@ function Show-UpdatePill([string]$mode) {
     $UI.UpdDot.Fill = Brush $lk.Hot; $UI.UpdDotGlow.Color = Col $lk.Hot
     $UI.UpdPill.IsEnabled = $true
     $UI.UpdMarkRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null); $UI.UpdMarkRot.Angle = 0
-    if ($mode -eq 'ready') {
+    if ($mode -eq 'reboot') {
+        $UI.UpdPillText.Text = 'Restart your PC to finish your channels'
+        $UI.UpdPill.ToolTip = 'Your new audio cables only switch on after a restart. Unmusique sets up Game, Spotify and Mic by itself when you''re back.'
+    } elseif ($mode -eq 'ready') {
         $UI.UpdPillText.Text = 'Restart to update to ' + $Upd.Version
         $tg = @($Upd.Tags | Where-Object { $_ })
         $UI.UpdPill.ToolTip = $(if ($tg.Count) { ($tg -join '  ·  ') + '. Your settings carry over.' } else { 'Your settings carry over.' })
@@ -9207,6 +9266,17 @@ function Hide-UpdatePill {
     Keys $UI.CreditY $TY @(@(0, 6), @(200, 6, 'Linear'), @(520, 0, 'Out'))
     $updPillGone.Stop(); $updPillGone.Start()
 }
+$CardArm = $false
+$cardArmTimer = New-Object Windows.Threading.DispatcherTimer
+$cardArmTimer.Interval = [TimeSpan]::FromSeconds(6)
+$cardArmTimer.Add_Tick({ $cardArmTimer.Stop(); if ($CardArm) { $script:CardArm = $false; if ($S.View -eq 'AppEq') { Refresh-PerApp } } })
+$rebootArm = New-Object Windows.Threading.DispatcherTimer
+$rebootArm.Interval = [TimeSpan]::FromSeconds(6)
+$rebootArm.Add_Tick({ $rebootArm.Stop(); if ($UpdState -eq 'rebootarm') { Show-UpdatePill 'reboot' } })
+$restartCheck = New-Object Windows.Threading.DispatcherTimer
+$restartCheck.Interval = [TimeSpan]::FromSeconds(20)
+$restartCheck.Add_Tick({ try { Check-RestartNeeded } catch {} })
+$restartCheck.Start()
 $updPillGone = New-Object Windows.Threading.DispatcherTimer
 $updPillGone.Interval = [TimeSpan]::FromMilliseconds(300)
 $updPillGone.Add_Tick({ $updPillGone.Stop(); if (-not $UpdState) { $UI.UpdPill.Visibility = 'Collapsed' } })
@@ -9216,6 +9286,8 @@ $updDoneTimer.Interval = [TimeSpan]::FromSeconds(60)
 $updDoneTimer.Add_Tick({ $updDoneTimer.Stop(); if ($UpdState -eq 'done') { Hide-UpdatePill } })
 $UI.UpdPill.Add_Click({
     if ($UpdState -eq 'done') { Hide-UpdatePill; Show-View 'News'; return }
+    if ($UpdState -eq 'reboot') { $script:UpdState = 'rebootarm'; $UI.UpdPillText.Text = 'Save your work, then click again to restart'; $rebootArm.Stop(); $rebootArm.Start(); return }
+    if ($UpdState -eq 'rebootarm') { $rebootArm.Stop(); $UI.UpdPillText.Text = 'Restarting...'; $UI.UpdPill.IsEnabled = $false; Restart-ForCables; return }
     if ($UpdState -ne 'ready') { return }
     # installing: the symbol spins while the new version goes in, then Unmusique restarts
     $script:UpdState = 'installing'

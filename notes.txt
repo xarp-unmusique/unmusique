@@ -1,5 +1,5 @@
-tags: fixes, channels, shuffle
-Fixed a crash when setting up channels on PCs with Voicemeeter ("A hash table can only be added to another hash table").
-Cables are now recognised by their driver, so channels set themselves up even if a cable was renamed before. Game, Spotify and Mic pick their cables by themselves.
-The cable list now says "ready" only when Windows has the cable switched on, and "restart PC" when it's installed but not on yet. Unmusique finishes the setup by itself once it is.
-Shuffle and repeat are back to how they worked before Smart Shuffle (Smart Shuffle is off for now).
+tags: channels, cables
+The Channels page now has one Download all button that does everything inside Unmusique: it installs only the cables you're missing, sets up Game, Spotify and Mic, and names the cables.
+When Windows needs a restart to switch new cables on, an orange "Restart your PC to finish your channels" prompt appears (like the update prompt). Click it twice to restart; when you're back, Unmusique finishes the setup by itself.
+VB-Audio Hi-Fi Cable now works for Mic too.
+The cable list shows ready, needs restart or not installed, based on what Windows really has switched on.

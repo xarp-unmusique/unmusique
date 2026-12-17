@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.16.0",
+  "date": "2026-12-17",
+  "tags": "channels, cables",
+  "notes": [
+   "The Channels page now has one Download all button that does everything inside Unmusique: it installs only the cables you're missing, sets up Game, Spotify and Mic, and names the cables.",
+   "When Windows needs a restart to switch new cables on, an orange \"Restart your PC to finish your channels\" prompt appears (like the update prompt). Click it twice to restart; when you're back, Unmusique finishes the setup by itself.",
+   "VB-Audio Hi-Fi Cable now works for Mic too.",
+   "The cable list shows ready, needs restart or not installed, based on what Windows really has switched on."
+  ]
+ },
+ {
   "version": "1.15.5",
   "date": "2026-12-17",
   "tags": "fixes, channels, shuffle",
