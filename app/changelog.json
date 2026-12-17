@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.16.2",
+  "date": "2026-12-17",
+  "tags": "fixes, channels, mic",
+  "notes": [
+   "Switching a channel Off now works and stays off: Unmusique no longer turns it back on by itself, and the apps on it go straight back to your speakers. Turning Channels off sends every app back to your speakers too.",
+   "Your microphone now lists every recording device, including Voicemeeter's outputs (like Voicemeeter Out B1)."
+  ]
+ },
+ {
   "version": "1.16.1",
   "date": "2026-12-17",
   "tags": "fixes, volume",
