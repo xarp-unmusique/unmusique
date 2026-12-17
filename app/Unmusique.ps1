@@ -481,7 +481,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -512,6 +512,7 @@ try {
         if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
         foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
         if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
+        if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
@@ -568,7 +569,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -1472,7 +1473,7 @@ function Apply-Setting([string]$key) {
         'Fold'      { $leaveTimer.Interval = [TimeSpan]::FromMilliseconds([int]$S.FoldMs) }
     }
 }
-function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} } }
+function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} }; try { Resize-Lyrics } catch {} }
 function Set-Startup([bool]$on) {
     if (-not $on) { Remove-ItemProperty -Path $RunKey -Name 'Unmusique' -ErrorAction SilentlyContinue }
     else {
@@ -1542,6 +1543,7 @@ function Set-SetChoice([string]$key, [string]$val) {
     switch ($key) {
         'Size' { Set-WinScale ([double]::Parse($val, $inv)) }
         'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
+        'LyricSize' { $S.LyricSize = [double]::Parse($val, $inv); Resize-Lyrics; Queue-Save }
     }
     Build-SetMore
 }
@@ -1566,7 +1568,7 @@ function Do-SetAction([string]$act) {
             if (([DateTime]::Now - $SetResetArm).TotalSeconds -gt 4) { $script:SetResetArm = [DateTime]::Now; Set-Note 'Press Reset again to put every setting on this page back to default'; return }
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
-            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900
+            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; Resize-Lyrics
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -1591,6 +1593,7 @@ function Build-SetMore {
     Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
     $sec = New-SetSection 'PLAYBACK & LYRICS'
     Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
+    Add-SetChoice $sec 'LyricSize' 'Lyric size' 'How big the lyric lines are, everywhere they show' @(@('0.85', 'Small'), @('1', 'Normal'), @('1.2', 'Large'), @('1.4', 'Huge')) ($(@('0.85', '1', '1.2', '1.4') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricSize) } | Select-Object -First 1))
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
     $sec = New-SetSection 'MINIMIZED LOGO'
@@ -2565,6 +2568,12 @@ function Lyric-Colour {
     if ($S.LyricColor -match '^#[0-9A-Fa-f]{6}$') { return $S.LyricColor }
     return '#F4F4F8'
 }
+function Resize-Lyrics {
+    $f = [double]$S.LyricSize
+    $UI.CardLyric.FontSize = 13 * $f; $UI.CardLyric.Height = [Math]::Ceiling(19 * $f)
+    foreach ($tb in $UI.FloatA, $UI.FloatB) { $tb.FontSize = 15.5 * $f }
+    if ($OrbUI) { foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { if ($tb) { $tb.FontSize = 15.5 * $f } } }
+}
 function Recolour-Lyrics {
     if ($Ly.Msg) { return }
     $lc = Brush (Lyric-Colour)
@@ -2595,7 +2604,7 @@ function Update-FloatLyric([switch]$Force) {
     $Ly.Flip = -not $Ly.Flip
     $incoming.Text = $Ly.Shown
     $incoming.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { (Lyric-Colour) })
-    $incoming.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 })
+    $incoming.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 * [double]$S.LyricSize })
     Keys $incoming $OP @(@(0, 0), @(120, 0, 'Linear'), @(600, 1, 'Soft'))
     Keys $inY $TY @(@(0, 16), @(120, 16, 'Linear'), @(700, 0, 'Out'))
     Keys $outgoing $OP @(@(0, $outgoing.Opacity), @(380, 0, 'Soft'))
@@ -3961,7 +3970,7 @@ function Sync-BigLook {
 # while joined, the art and tint are laid out as ONE picture across both panels: the full EQ shows its left
 # part and the card its right part (or the other way round), so there's no visible seam
 function Set-SharedBackdrop([string]$side) {
-    $both = $BIG_CW + $CARD_W
+    $both = $BIG_CW + $CARD_W - 7
     foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Tint) {
         if ($side) { $el.Width = $both; $el.HorizontalAlignment = $(if ($side -eq 'Left') { 'Right' } else { 'Left' }) }
         else { $el.Width = [double]::NaN; $el.HorizontalAlignment = 'Stretch' }
@@ -4086,14 +4095,26 @@ function Place-BigEq {
             if ($p2.X - $p1.X -gt 100 -and $p2.Y - $p1.Y -gt 100) { $cardL = $p1.X; $cardT = $p1.Y; $cardR = $p2.X; $cardH = $p2.Y - $p1.Y }
         }
     } catch {}
-    # same height as the card, edge to edge, tucked a hair under it so no gap can show
-    $BigEq.Height = $cardH + 36
+    # same height as the card, tucked under the card's soft edge so no hairline can show, and snapped to
+    # whole screen pixels so the EQ's own edge never lands between two pixels
+    $px = 1.0; try { $px = [Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformFromDevice.M11 } catch {}
+    $snap = { param($v) [Math]::Round([double]$v / $px) * $px }
+    $BigEq.Width = & $snap ($BIG_CW * $k0 + 18)
+    $BigEq.Height = & $snap ($cardH + 36)
     $wa2 = [Windows.SystemParameters]::WorkArea
-    $lap = 2 * $k0
+    $lap = 7 * $k0
     $leftX = $cardL - $BigEq.Width + $lap
     if (-not $BEQ.Side) { $BEQ.Side = $(if ($leftX -ge $wa2.Left - 4) { 'Left' } else { 'Right' }) }
-    $BigEq.Left = $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR - $lap })
-    $BigEq.Top = $cardT - 18
+    $BigEq.Left = & $snap $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR - $lap })
+    $BigEq.Top = & $snap ($cardT - 18)
+}
+# the widget changed size: the EQ follows so both halves stay one panel
+function Resize-BigEq {
+    if (-not $BigEq) { return }
+    $k0 = [double]$S.Scale
+    $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
+    $UI.WinGrid.UpdateLayout()
+    Place-BigEq
 }
 function Set-EqButtons([bool]$show) {
     $vis = $(if ($show) { 'Visible' } else { 'Collapsed' })
@@ -4118,7 +4139,6 @@ function Open-BigEq {
     $bw.Owner = $window
     $k0 = [double]$S.Scale
     $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
-    $bw.Width = $BIG_CW * $k0 + 18; $bw.Height = $BIG_CH * $k0 + 36
     $BEQ.Side = ''          # decide the side fresh each time it opens, then keep it
     if (-not $S.Expanded) { Expand-Now } else { Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H; Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W }
     $UI.WinGrid.UpdateLayout()
@@ -4171,6 +4191,9 @@ function Open-BigEq {
     $BU.BGraph.Add_SizeChanged({ try { Build-BigGraph } catch { Big-Fail $_ } })
     $bw.Add_PreviewMouseWheel({ param($src, $e)
         if ($BU.BPresetPopup.IsOpen) { return }
+        # Ctrl + scroll resizes the whole thing, same as on the widget
+        if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
+            Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true; return }
         $step = 0.5 * [Math]::Sign($e.Delta)
         if ($BU.BGraph.IsMouseOver -and $BEQ.Hover -ge 0) { Big-SetGain $BEQ.Hover ($S.Gains[$BEQ.Hover] + $step); Big-Tip $BEQ.Hover }
         else { $np2 = [double]$S.Preamp + $step; if ($np2 -ge 12) { $np2 = $PRE_TOP }; if ($step -lt 0 -and $S.Preamp -gt 12) { $np2 = 11.5 }
@@ -4514,6 +4537,7 @@ function Set-WinScale([double]$k) {
     $k = [Math]::Round([Math]::Min([double]1.8, [Math]::Max([double]0.7, $k)), 2)
     $S.Scale = $k
     $WinScale.ScaleX = $k; $WinScale.ScaleY = $k
+    if ($BigEq) { $script:ResizeEqPending = $true }
     $window.Width = 372 * $k; $window.Height = 620 * $k
     # keep it on screen
     $wa = [Windows.SystemParameters]::WorkArea
@@ -4522,6 +4546,8 @@ function Set-WinScale([double]$k) {
     Queue-Save
 }
 Set-WinScale $S.Scale
+$ResizeEqPending = $false
+$window.Add_SizeChanged({ if ($ResizeEqPending -and $BigEq) { $script:ResizeEqPending = $false; try { Resize-BigEq } catch {} } })
 $window.Add_PreviewMouseWheel({ param($src, $e)
     if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
         Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true } })
@@ -4823,7 +4849,7 @@ function Update-OrbLyric([bool]$redo) {
     $OrbLy.Flip = -not $OrbLy.Flip
     $inTb.Text = $Ly.Shown
     $inTb.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { (Lyric-Colour) })
-    $inTb.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 })
+    $inTb.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 * [double]$S.LyricSize })
     Keys $inTb $OP @(@(0, 0), @(120, 0, 'Linear'), @(600, 1, 'Soft'))
     Keys $inT $TY @(@(0, 14), @(120, 14, 'Linear'), @(700, 0, 'Out'))
     Keys $outTb $OP @(@(0, $outTb.Opacity), @(380, 0, 'Soft'))
@@ -4969,11 +4995,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.1'
+$AppVersion = '1.7.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The EQ now lines up with the card to the pixel: it measures where the card really is on screen, so it's exact at every widget size and display scaling
-- Drag the whole thing from the EQ too: grab any empty spot on the EQ and the widget and EQ move together
+- Fixed the thin line at the join: the EQ now snaps to whole screen pixels and tucks a little further under the card, so the edge never shows
+- The EQ and the widget resize together: changing the widget size, or Ctrl + scroll on either side, now resizes both as one panel
+- New in Settings: Lyric size (Small, Normal, Large, Huge) for the lyrics under the pill, on the card and next to the minimized logo
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

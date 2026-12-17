@@ -1,3 +1,4 @@
-tags: Bug fixes
-- The EQ now lines up with the card to the pixel: it measures where the card really is on screen, so it's exact at every widget size and display scaling
-- Drag the whole thing from the EQ too: grab any empty spot on the EQ and the widget and EQ move together
+tags: Bug fixes, New features
+- Fixed the thin line at the join: the EQ now snaps to whole screen pixels and tucks a little further under the card, so the edge never shows
+- The EQ and the widget resize together: changing the widget size, or Ctrl + scroll on either side, now resizes both as one panel
+- New in Settings: Lyric size (Small, Normal, Large, Huge) for the lyrics under the pill, on the card and next to the minimized logo
