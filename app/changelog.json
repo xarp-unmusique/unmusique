@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.18.1",
+  "date": "2026-12-17",
+  "tags": "welcome",
+  "notes": [
+   "The widget now waits until the welcome screen has finished, then fades in.",
+   "Greetings that ask something end with a question mark: \"Back for more, @you?\", \"What's up, @you?\""
+  ]
+ },
+ {
   "version": "1.18.0",
   "date": "2026-12-17",
   "tags": "channels, widget",

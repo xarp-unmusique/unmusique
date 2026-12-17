@@ -1,17 +1,16 @@
 {
-  "version": "1.18.0",
-  "notes": "channels \u00b7 widget",
+  "version": "1.18.1",
+  "notes": "welcome",
   "tags": [
-    "channels",
-    "widget"
+    "welcome"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "6a157d90399fb0f50591e1752a149146700ef0b1d24b86a27f51ea0972e6aa52",
+    "Unmusique.ps1": "8d240b0a6511311cf38b0e070658f2c7beb89be7dcb17897d0115e4eab990e40",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
-    "changelog.json": "a21be634d981631d44006b2882b01ac1767a95599ace6b486d5ea5bd3972297c",
+    "changelog.json": "9862714d7803d2f9972395ec3b3bfd58d6763fbd55bb999eeb4bf4ce78ccea30",
     "design-amor-body.png": "1276db3f09847ea90bc13918e6e369e35a324acb31f46ce1d75197ceafe27b1d",
     "design-amor-line.png": "00a28aacb3f0eff5f69b22f3e8bfd836b13c3ae38fc47742f993bd53c762d92b",
     "design-amor-mask.png": "622d15ca23f8f8f2cdcbe15e3e89d134e82ffea9d34015161e6f2980edda8cb5",

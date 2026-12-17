@@ -6439,6 +6439,8 @@ function Add-ProfileEntry {
 $Greetings = @('Hey', 'Hi there', 'Hello', 'Welcome back', 'Good to see you', 'Look who''s back', 'Hey hey', 'What''s up', 'Howdy', 'Yo',
     'Ready to vibe', 'Let''s get loud', 'Press play', 'Back for more', 'Ahoy', 'Hola', 'Bonjour', 'Ciao', 'Hallo', 'Konnichiwa', 'Salut', 'Oi', 'Aloha', 'Hey you')
 $WelcomeGreet = ''
+# these ask something, so the message ends with "?" ("What's up, xarp?")
+$QuestionGreets = @('What''s up', 'Ready to vibe', 'Back for more', 'Up late', 'Look who''s back')
 function Get-Greeting {
     if ($WelcomeGreet) { return $WelcomeGreet }
     $hr = [DateTime]::Now.Hour
@@ -6452,7 +6454,10 @@ function Get-Greeting {
 function Expand-WelcomeText([string]$t) {
     $pf = Get-Prof
     $gr1 = $(if ($t -match '\{greeting\}') { Get-Greeting } else { '' })
-    return ($t -replace '\{name\}', (Prof-Name) -replace '\{user\}', $(if ($pf.User) { '@' + $pf.User } else { Prof-Name }) -replace '\{greeting\}', $gr1 -replace '\{day\}', [DateTime]::Now.ToString('dddd'))
+    $out = ($t -replace '\{name\}', (Prof-Name) -replace '\{user\}', $(if ($pf.User) { '@' + $pf.User } else { Prof-Name }) -replace '\{greeting\}', $gr1 -replace '\{day\}', [DateTime]::Now.ToString('dddd'))
+    if ($gr1 -and $QuestionGreets -contains $gr1) { $out = $out.TrimEnd(); if ($out -notmatch '[.!?]$') { $out += '?' } }
+    elseif ($gr1 -eq 'Look who''s back') { }
+    return $out
 }
 $WelcomeWin = $null
 $WelcomeParts = @{}
@@ -6616,7 +6621,18 @@ $welcomeUnblur.Interval = [TimeSpan]::FromMilliseconds(650)
 $welcomeUnblur.Add_Tick({ $welcomeUnblur.Stop(); try { if ($welcomeUnblur.Tag) { $welcomeUnblur.Tag.Effect = $null } } catch {} })
 $welcomeClose = New-Object Windows.Threading.DispatcherTimer
 $welcomeClose.Interval = [TimeSpan]::FromMilliseconds(520)
-$welcomeClose.Add_Tick({ $welcomeClose.Stop(); try { if ($WelcomeWin) { $WelcomeWin.Close(); $script:WelcomeWin = $null } } catch {} })
+$welcomeClose.Add_Tick({ $welcomeClose.Stop(); try { if ($WelcomeWin) { $WelcomeWin.Close(); $script:WelcomeWin = $null } } catch {}; Reveal-Widget })
+$WelcomeHolding = $false
+function Reveal-Widget {
+    if (-not $WelcomeHolding) { return }
+    $script:WelcomeHolding = $false; $welcomeSafety.Stop()
+    $UI.WinGrid.IsHitTestVisible = $true
+    Keys $UI.WinGrid $OP @(@(0, 0), @(420, 1, 'Soft'))
+}
+# never stuck hidden: if the welcome goes wrong, the widget shows anyway
+$welcomeSafety = New-Object Windows.Threading.DispatcherTimer
+$welcomeSafety.Interval = [TimeSpan]::FromSeconds(9)
+$welcomeSafety.Add_Tick({ $welcomeSafety.Stop(); Reveal-Widget })
 # Settings > Welcome screen
 function New-SetTextRow($panel, [string]$title, [string]$desc, [string]$key, [int]$max) {
     Add-SetDivider $panel
@@ -9013,14 +9029,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.18.0'
+$AppVersion = '1.18.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Drag the little bar on the widget's edge to make it taller or shorter, so the Channels page fits without scrolling. Your size is remembered.
-Channels you switch off (or all of them, with Channels off) disappear from the EQ's channel buttons and the full EQ's sidebar.
-Scrolling no longer changes any volume, so scrolling down a page can't turn things down by accident.
-Moving an app to another channel now sticks: Unmusique no longer moves it back, and it now goes by what's actually playing instead of leftovers. If an app picks its own output (like Discord), you get told how to fix it in that app.
-Master now only affects your speakers or headphones, never your mic.
+The widget now waits until the welcome screen has finished, then fades in.
+Greetings that ask something end with a question mark: "Back for more, @you?", "What's up, @you?"
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -9629,7 +9642,12 @@ $window.Add_ContentRendered({
         $frameTimer.Start()
         $UI.Splash.Visibility = 'Collapsed'; $UI.Shell.Opacity = 1; $UI.PillArtBox.Opacity = 1
         $introTimer.Interval = [TimeSpan]::FromMilliseconds(30); $introTimer.Start()
-        if ($S.Intro) { try { Show-Welcome } catch { Write-Log 'welcome' $_.Exception.Message } }
+        if ($S.Intro) {
+            # the widget stays hidden until the welcome has said hello and gone
+            $UI.WinGrid.Opacity = 0; $UI.WinGrid.IsHitTestVisible = $false; $script:WelcomeHolding = $true
+            $welcomeSafety.Start()
+            try { Show-Welcome } catch { Write-Log 'welcome' $_.Exception.Message; Reveal-Widget }
+        }
     } catch {
         $UI.Splash.Visibility = 'Collapsed'
         $UI.Shell.BeginAnimation($OP, $null); $UI.Shell.Opacity = 1; $UI.Shell.RenderTransform = $null
