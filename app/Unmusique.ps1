@@ -4147,8 +4147,15 @@ $orbXaml = @'
       </TextBlock>
     </Grid>
     <Canvas x:Name="OrbFx" IsHitTestVisible="False"/>
+    <!-- live tempo under the logo -->
+    <TextBlock x:Name="OrbBpm" Text="" Width="80" TextAlignment="Center" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,0"
+               Foreground="#E6E6EE" FontSize="9.5" FontWeight="Bold" Opacity="0" IsHitTestVisible="False">
+      <TextBlock.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.9" Color="#000000"/></TextBlock.Effect>
+    </TextBlock>
     <Grid x:Name="Orb" Width="64" Height="64" HorizontalAlignment="Right" Margin="0,0,24,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
-      <Grid.RenderTransform><ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+      <Grid.RenderTransform><TransformGroup>
+        <ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/><TranslateTransform x:Name="OrbShake"/>
+      </TransformGroup></Grid.RenderTransform>
       <Ellipse x:Name="OrbGlow" Margin="-6" Opacity="0" IsHitTestVisible="False">
         <Ellipse.Fill><SolidColorBrush x:Name="OrbGlowBrush" Color="#7AA2FF"/></Ellipse.Fill>
         <Ellipse.Effect><BlurEffect Radius="16"/></Ellipse.Effect>
@@ -4166,6 +4173,13 @@ $orbXaml = @'
         </Ellipse.Stroke>
         <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.55" Color="#000000"/></Ellipse.Effect>
       </Ellipse>
+      <!-- colour-split ghosts of the logo that jump out on every beat -->
+      <Rectangle x:Name="OrbRed" Width="38" Height="38" Fill="#FF2B4A" Opacity="0" IsHitTestVisible="False">
+        <Rectangle.RenderTransform><TranslateTransform x:Name="OrbRedX"/></Rectangle.RenderTransform>
+      </Rectangle>
+      <Rectangle x:Name="OrbCyan" Width="38" Height="38" Fill="#2BE7FF" Opacity="0" IsHitTestVisible="False">
+        <Rectangle.RenderTransform><TranslateTransform x:Name="OrbCyanX"/></Rectangle.RenderTransform>
+      </Rectangle>
       <Image x:Name="OrbLogo" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
         <Image.RenderTransform><RotateTransform x:Name="OrbLogoRot" Angle="0"/></Image.RenderTransform>
       </Image>
@@ -4176,8 +4190,9 @@ $orbXaml = @'
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash') { $OrbUI[$n] = $OrbWin.FindName($n) }
+foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
 $OrbUI.OrbLogo.Source = $markBmp
+if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
 foreach ($ot in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $ot.FontFamily = $window.FontFamily }
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
 $OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
@@ -4361,13 +4376,74 @@ function Update-Orb {
     if ([string]$OrbUI.Orb.ToolTip -ne $tip) { $OrbUI.Orb.ToolTip = $tip }
     if ($OrbWasPlaying -ne [bool]$M.Playing) {
         $script:OrbWasPlaying = [bool]$M.Playing
-        if ($M.Playing) {
-            $ga = New-Object Windows.Media.Animation.DoubleAnimation
-            $ga.From = 0.18; $ga.To = 0.55; $ga.AutoReverse = $true
-            $ga.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-            $ga.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1400)); $ga.EasingFunction = New-Ease 'Soft'
-            $OrbUI.OrbGlow.BeginAnimation($OP, $ga)
-        } else { Anim $OrbUI.OrbGlow $OP 0 400 }
+        $OrbUI.OrbGlow.BeginAnimation($OP, $null)
+        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OP 0 400; Anim $OrbUI.OrbBpm $OP 0 400 }
+    }
+    if ($MiniOn -and $M.Playing -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
+}
+
+# ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
+# (zoom punch, shake, a little twist, red/cyan split, flash, glow and a ring), and shows the tempo underneath.
+$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
+$beatTimer = New-Object Windows.Threading.DispatcherTimer
+$beatTimer.Interval = [TimeSpan]::FromMilliseconds(30)
+$beatTimer.Add_Tick({
+    try {
+        if (-not $MiniOn -or -not $OrbWin.IsVisible -or -not $M.Playing) {
+            $Beat.Fast = 0; if (-not $MiniOn -or -not $M.Playing) { $beatTimer.Stop() }; return
+        }
+        $pk = $(if ($AudioOk) { [double][UmAudio]::Peak() } else { 0.0 })
+        $Beat.Fast = [Math]::Max($pk, $Beat.Fast * 0.8)
+        $Beat.Slow = $Beat.Slow * 0.965 + $pk * 0.035
+        # the glow breathes with the loudness all the time
+        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.1 + $Beat.Fast * 0.95)
+        $now = [DateTime]::Now
+        $since = ($now - $Beat.Last).TotalMilliseconds
+        if ($pk -gt 0.05 -and $pk -gt ($Beat.Slow * 1.4 + 0.02) -and $since -gt 230) {
+            $hit = [Math]::Min(1.0, ($pk - $Beat.Slow) / ($Beat.Slow + 0.06))
+            if ($since -lt 1500) {
+                $Beat.Gaps.Add($since); while ($Beat.Gaps.Count -gt 10) { $Beat.Gaps.RemoveAt(0) }
+                if ($Beat.Gaps.Count -ge 4) {
+                    $sorted = @($Beat.Gaps | Sort-Object); $med = $sorted[[int][Math]::Floor($sorted.Count / 2)]
+                    $raw = 60000.0 / $med
+                    while ($raw -lt 70) { $raw *= 2 }; while ($raw -gt 180) { $raw /= 2 }   # fold into a normal tempo range
+                    $Beat.Bpm = $(if ($Beat.Bpm -gt 0) { $Beat.Bpm * 0.7 + $raw * 0.3 } else { $raw })
+                    $OrbUI.OrbBpm.Text = ([string][Math]::Round($Beat.Bpm)) + ' BPM'
+                    if ($OrbUI.OrbBpm.Opacity -lt 0.7) { Anim $OrbUI.OrbBpm $OP 0.85 300 }
+                }
+            }
+            $Beat.Last = $now
+            Orb-Hit $hit
+        } elseif ($since -gt 3500 -and $OrbUI.OrbBpm.Opacity -gt 0.1) {
+            Anim $OrbUI.OrbBpm $OP 0 500; $Beat.Gaps.Clear(); $Beat.Bpm = 0
+        }
+    } catch {}
+})
+function Orb-Hit([double]$hit) {
+    $amp = 0.45 + 0.55 * $hit
+    $Beat.Side = -$Beat.Side
+    $sxP = [Windows.Media.ScaleTransform]::ScaleXProperty; $syP = [Windows.Media.ScaleTransform]::ScaleYProperty
+    # zoom punch
+    Keys $OrbUI.OrbScale $sxP @(@(0, (1 + 0.24 * $amp)), @(260, 1, 'Out'))
+    Keys $OrbUI.OrbScale $syP @(@(0, (1 + 0.24 * $amp)), @(260, 1, 'Out'))
+    # shake
+    $sh = 4 * $amp * $Beat.Side
+    Keys $OrbUI.OrbShake $TX @(@(0, $sh), @(40, (-$sh * 0.7), 'Linear'), @(85, ($sh * 0.4), 'Linear'), @(150, 0, 'Out'))
+    Keys $OrbUI.OrbShake $TY @(@(0, (-$sh * 0.5)), @(50, ($sh * 0.35), 'Linear'), @(150, 0, 'Out'))
+    # twist
+    Keys $OrbUI.OrbLogoRot ([Windows.Media.RotateTransform]::AngleProperty) @(@(0, (9 * $amp * $Beat.Side)), @(240, 0, 'Out'))
+    # red / cyan split
+    Keys $OrbUI.OrbRedX $TX @(@(0, (-5 * $amp)), @(220, 0, 'Out'))
+    Keys $OrbUI.OrbCyanX $TX @(@(0, (5 * $amp)), @(220, 0, 'Out'))
+    Keys $OrbUI.OrbRed $OP @(@(0, (0.85 * $amp)), @(220, 0, 'Soft'))
+    Keys $OrbUI.OrbCyan $OP @(@(0, (0.85 * $amp)), @(220, 0, 'Soft'))
+    # flash
+    Keys $OrbUI.OrbFlash $OP @(@(0, (0.35 * $amp)), @(180, 0, 'Soft'))
+    # a ring rolls out on the bigger hits
+    if ($hit -gt 0.35) {
+        $fxc = $OrbUI.OrbFx
+        while ($fxc.Children.Count -gt 10) { $fxc.Children.RemoveAt(0) }
+        Fx-Ring $fxc $ORB_CX 56 64 (Acc) 0 420 0.9 1.6 (0.7 * $amp) 1.6
     }
 }
 $orbPulse = New-Object Windows.Threading.DispatcherTimer
@@ -4414,13 +4490,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.6.0'
+$AppVersion = '1.6.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- New Settings page: the gear on the album art opens it
-- Fonts: switch Unmusique to a different font, choose from good ones that come with Windows, or add your own .ttf / .otf files. Each font previews itself, and right-click removes one you added
-- Lyrics and Accent colour moved into Settings, so the album art only has four roomier buttons: video, EQ, settings and minimize
-- Cleaner preset menu in the full EQ: built-in and your own presets in separate sections, a tiny preview of each curve, and the one in use lit up with a check
+- The minimized logo is now a BPM visualizer: it listens to what's playing, finds the beats and hits on every one with a zoom punch, shake, a little twist, a red/cyan split, a flash and a glow, with a ring on the bigger hits
+- The glow breathes with the loudness, and the live tempo (BPM) shows under the logo
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

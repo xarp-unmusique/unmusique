@@ -1,5 +1,3 @@
-tags: New features, Visual polish
-- New Settings page: the gear on the album art opens it
-- Fonts: switch Unmusique to a different font, choose from good ones that come with Windows, or add your own .ttf / .otf files. Each font previews itself, and right-click removes one you added
-- Lyrics and Accent colour moved into Settings, so the album art only has four roomier buttons: video, EQ, settings and minimize
-- Cleaner preset menu in the full EQ: built-in and your own presets in separate sections, a tiny preview of each curve, and the one in use lit up with a check
+tags: New features
+- The minimized logo is now a BPM visualizer: it listens to what's playing, finds the beats and hits on every one with a zoom punch, shake, a little twist, a red/cyan split, a flash and a glow, with a ring on the bigger hits
+- The glow breathes with the loudness, and the live tempo (BPM) shows under the logo
