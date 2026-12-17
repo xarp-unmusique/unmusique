@@ -1,2 +1,4 @@
-tags: Quality of life
-- The version you're on now shows quietly in the bottom-left corner of the widget
+tags: New features
+- All three EQs (All audio, Spotify, Browser) are now saved and ready at once, and the right one switches on by itself: Spotify plays through your Spotify EQ, browsers through your Browser EQ, and everything else through All audio
+- The EQ picker (the button on the album art and the one in the full EQ) now only chooses which EQ you're editing; it never changes which one you're hearing
+- The status line tells you which one you're editing and, if it's a different one, which EQ is on right now

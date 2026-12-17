@@ -1,14 +1,14 @@
 {
-  "version": "1.8.6",
-  "notes": "Quality of life",
+  "version": "1.9.0",
+  "notes": "New features",
   "tags": [
-    "Quality of life"
+    "New features"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "3a45183ac99b1613d1814a6406b64c354c2a6650610e94995f8977fa7186b49b",
+    "Unmusique.ps1": "7f845900a4b74befb5e482da7e91486847b853331af715b039f003ff4ec499d5",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
     "logo.png": "6991aadd3672a85286caccfdef82cc3526a1bc43cf4646fbf9f563dc269da489",
     "mark.png": "66fb52992959bcf7eff10a91f2dabb67a181aa4f7020f5544bdb7dcb9f6d1444"
