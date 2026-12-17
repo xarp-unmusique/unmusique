@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.11.2",
+  "date": "2026-12-17",
+  "tags": "New features, Visual polish",
+  "notes": [
+   "Smart Shuffle for Spotify: the shuffle button now goes off, shuffle, Smart Shuffle - just like in Spotify - and shows a little sparkle when Smart Shuffle is on.",
+   "The EQ page now has a green \"Recommended download\" pill at the bottom (like the update pill) that opens Per-app EQ and explains what it does. It goes away once it's set up.",
+   "The button style preview in Settings has more room: a bright cover and a dark cover side by side.",
+   "The previous / next buttons stay see-through with every button style."
+  ]
+ },
+ {
   "version": "1.11.0",
   "date": "2026-12-17",
   "tags": "New features, Bug fixes",

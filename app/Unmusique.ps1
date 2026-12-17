@@ -890,7 +890,14 @@ $xaml = @'
 
               <Border CornerRadius="18" Background="#14FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,10,0,0" Padding="10,7">
                 <Grid>
-                  <Button x:Name="ShuffleBtn" Style="{StaticResource Round}" Content="&#xE8B1;" HorizontalAlignment="Left"/>
+                  <Grid HorizontalAlignment="Left">
+                    <Button x:Name="ShuffleBtn" Style="{StaticResource Round}" Content="&#xE8B1;"/>
+                    <!-- Spotify's Smart Shuffle: a little sparkle on the button -->
+                    <Border x:Name="SmartBadge" Width="15" Height="15" CornerRadius="7.5" Background="#FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="0,-4,-4,0" Visibility="Collapsed" IsHitTestVisible="False">
+                      <TextBlock Text="&#x2726;" FontSize="9" FontWeight="Bold" Foreground="#0C0B10" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                    </Border>
+                  </Grid>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <Button x:Name="PrevBtn" Style="{StaticResource Round}" Background="Transparent" Content="&#xE892;" FontSize="15"/>
                     <Button x:Name="PlayBtn" Style="{StaticResource Round}" Width="46" Height="46" Margin="14,0" FontSize="17" Foreground="#0C0B10" Background="{StaticResource Chrome}" Content="&#xE768;">
@@ -970,6 +977,28 @@ $xaml = @'
                 </Button>
               </Grid>
             </StackPanel>
+
+            <!-- EQ page: a green "Recommended download" pill in the bottom line (like the update pill); opens Per-app EQ -->
+            <Button x:Name="AppEqPill" FocusVisualStyle="{x:Null}" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,9" Height="26" Visibility="Collapsed">
+              <Button.RenderTransform><TranslateTransform x:Name="AppEqPillY"/></Button.RenderTransform>
+              <Button.Template>
+                <ControlTemplate TargetType="Button">
+                  <Border x:Name="pb" CornerRadius="13" Background="#2A3DDC84" BorderBrush="#773DDC84" BorderThickness="1" Padding="9,0,11,0">
+                    <ContentPresenter VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pb" Property="Background" Value="#443DDC84"/></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Button.Template>
+              <StackPanel Orientation="Horizontal">
+                <Rectangle x:Name="AppEqPillMark" Width="13" Height="13" Fill="#3DDC84" VerticalAlignment="Center" Margin="0,0,7,0">
+                  <Rectangle.Effect><DropShadowEffect x:Name="AppEqPillGlow" BlurRadius="8" ShadowDepth="0" Color="#3DDC84" Opacity="0.9"/></Rectangle.Effect>
+                </Rectangle>
+                <TextBlock x:Name="AppEqPillText" Text="Recommended download" Foreground="#CFF7DE" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="8.5" Foreground="#3DDC84" VerticalAlignment="Center" Margin="7,1,0,0"/>
+              </StackPanel>
+            </Button>
             <!-- the version you're on, tucked in the corner; click it for the logs of every change -->
             <StackPanel x:Name="LogsBtn" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="15,0,0,13"
                         Background="#01000000" Cursor="Hand">
@@ -1005,25 +1034,6 @@ $xaml = @'
                 <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" ClipToBounds="True">
                   <Canvas x:Name="Graph" Background="Transparent" ClipToBounds="True"/>
                 </Border>
-                <!-- green nudge: this EQ only plays on its app once per-app EQ is set up -->
-                <Button FocusVisualStyle="{x:Null}" x:Name="AppEqPill" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0" Visibility="Collapsed">
-                  <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                      <Border x:Name="pb" CornerRadius="12" Background="#E6103A24" BorderBrush="#AA3DDC84" BorderThickness="1" Padding="10,4,11,4">
-                        <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#3DDC84" Opacity="0.45"/></Border.Effect>
-                        <ContentPresenter/>
-                      </Border>
-                      <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pb" Property="Background" Value="#F2165A35"/></Trigger>
-                      </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                  </Button.Template>
-                  <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="#3DDC84" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                    <TextBlock x:Name="AppEqPillText" Text="" Foreground="#CFF7DE" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <TextBlock Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#3DDC84" VerticalAlignment="Center" Margin="7,1,0,0"/>
-                  </StackPanel>
-                </Button>
               </Grid>
               <Grid Margin="2,14,2,0">
                 <TextBlock Text="Preamp" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -1306,8 +1316,8 @@ $UI = @{}
 foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Backdrop2','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
-               'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'WingHost','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'PlayGlow','ShuffleBtn','SmartBadge','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
+               'WingHost','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','AppEqPillY','AppEqPillMark','AppEqPillGlow','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1612,6 +1622,7 @@ function Show-View([string]$name, [switch]$Instant) {
             Anim $vw[1] $OP 0 ([Math]::Min($ms, 180)); Anim $vw[2] $TX $(if ($vw[0] -eq 'Player') { -40 } else { 40 }) $ms; $vw[1].IsHitTestVisible = $false
         }
     }
+    try { Update-AppEqPill } catch {}
     if ($name -eq 'Eq') { Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch }
     else { $UI.SaveRow.Visibility = 'Collapsed' }
     if ($name -eq 'Info') { Build-Info }
@@ -2056,7 +2067,7 @@ function Add-SetButtons($panel, $btns) {
 }
 # ---- Settings > Buttons: make the buttons easy to see on any album cover
 # Style: Soft (see-through, the original), Dark, Light, Outline or the album's colour; how strong; and a shadow.
-$BtnNames = @('EqBtn', 'SetBtn', 'MiniBtn', 'HideBrowserBtn', 'PopOutBtn', 'ShuffleBtn', 'PrevBtn', 'NextBtn', 'RepeatBtn', 'InfoBtn', 'BackBtn', 'EqExpandBtn',
+$BtnNames = @('EqBtn', 'SetBtn', 'MiniBtn', 'HideBrowserBtn', 'PopOutBtn', 'ShuffleBtn', 'RepeatBtn', 'InfoBtn', 'BackBtn', 'EqExpandBtn',
               'NewsBackBtn', 'InfoBackBtn', 'AppEqBackBtn', 'CommBackBtn', 'SetBackBtn', 'LyricsBtn', 'PaletteBtn')
 function Get-BtnLook {
     $k = $(switch ([string]$S.BtnStrength) { 'subtle' { 0.65 } 'strong' { 1.5 } default { 1.0 } })
@@ -2085,6 +2096,7 @@ function Apply-ButtonStyle {
         $b.Background = $bg; $b.Foreground = $fg; $b.BorderBrush = $ring
         $b.Effect = $(if ($lk.Shadow) { New-BtnShadow } else { $null })
     }
+    foreach ($pb in $UI.PrevBtn, $UI.NextBtn) { $pb.Foreground = Brush $(if ([string]$S.BtnStyle -eq 'light') { '#F4F4F8' } else { '#ECECF2' }); $pb.Effect = $(if ($lk.Shadow) { New-BtnShadow } else { $null }) }
     # the "what's playing" badge and the Watch button on the art follow it too
     foreach ($bb in $UI.SourceBadge, $UI.VideoBtn) {
         if (-not $bb) { continue }
@@ -2099,21 +2111,27 @@ function Apply-ButtonStyle {
 }
 $BtnPrev = @{}
 function Add-BtnPreview($panel) {
-    # sample buttons over a bright cover and a dark one, so you can see they stand out on both
-    $stage = New-Object Windows.Controls.Grid; $stage.Height = 64; $stage.Margin = New-Object Windows.Thickness(0, 10, 0, 6)
-    $bgb = New-Object Windows.Controls.Border; $bgb.CornerRadius = New-Object Windows.CornerRadius(12)
-    $bgb.Background = New-Grad @(0, 0) @(1, 0) @(@((Col '#F1ECE4'), 0), @((Col '#C9D6E6'), 0.48), @((Col '#2A2833'), 0.52), @((Col '#121117'), 1))
-    [void]$stage.Children.Add($bgb)
+    # three sample buttons on a bright cover and three on a dark one, so you can see they stand out on both
+    $stage = New-Object Windows.Controls.Grid; $stage.Height = 92; $stage.Margin = New-Object Windows.Thickness(0, 10, 0, 6)
+    foreach ($cw in 1, 1) { $cd = New-Object Windows.Controls.ColumnDefinition; $cd.Width = New-Object Windows.GridLength(1, 'Star'); $stage.ColumnDefinitions.Add($cd) }
     $BtnPrev.Clear(); $BtnPrev.Btns = @()
-    foreach ($half in 'Left', 'Right') {
-        $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = $half; $row.VerticalAlignment = 'Center'
-        $row.Margin = New-Object Windows.Thickness($(if ($half -eq 'Left') { 22 } else { 0 }), 0, $(if ($half -eq 'Right') { 22 } else { 0 }), 0)
+    $halves = @(@(0, '#F3EEE6', '#C7D3E4', 'Bright cover', '#5C5966', (New-Object Windows.CornerRadius(12, 0, 0, 12))), @(1, '#2B2934', '#111016', 'Dark cover', '#8D8A98', (New-Object Windows.CornerRadius(0, 12, 12, 0))))
+    foreach ($hf in $halves) {
+        $bd = New-Object Windows.Controls.Border; $bd.CornerRadius = $hf[5]
+        $bd.Background = New-Grad @(0, 0) @(1, 1) @(@((Col $hf[1]), 0), @((Col $hf[2]), 1))
+        [Windows.Controls.Grid]::SetColumn($bd, $hf[0])
+        $sp = New-Object Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
+        $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = 'Center'
         foreach ($ic in 0xE9E9, 0xE713, 0xE921) {
             $b = New-Object Windows.Controls.Button; $b.Style = $window.FindResource('Round'); $b.Width = 30; $b.Height = 30; $b.Content = [string][char]$ic
-            $b.Margin = New-Object Windows.Thickness(0, 0, 7, 0); $b.IsHitTestVisible = $false
+            $b.Margin = New-Object Windows.Thickness(5, 0, 5, 0); $b.IsHitTestVisible = $false
             [void]$row.Children.Add($b); $BtnPrev.Btns += $b
         }
-        [void]$stage.Children.Add($row)
+        [void]$sp.Children.Add($row)
+        $cap = New-Object Windows.Controls.TextBlock; $cap.Text = $hf[3]; $cap.FontSize = 10; $cap.FontWeight = [Windows.FontWeights]::SemiBold; $cap.Foreground = Brush $hf[4]
+        $cap.HorizontalAlignment = 'Center'; $cap.Margin = New-Object Windows.Thickness(0, 9, 0, 0); [void]$sp.Children.Add($cap)
+        $bd.Child = $sp
+        [void]$stage.Children.Add($bd)
     }
     [void]$panel.Children.Add($stage)
     Update-BtnPreview
@@ -2201,7 +2219,7 @@ function Build-SetMore {
 # ------------------------------------------------------------------ now playing (Windows media controls)
 $M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''; Source = ''
         PosBase = 0.0; PosAt = [DateTime]::Now; RawPos = -1.0; RawAt = [DateTime]::MinValue; RawPlaying = $false; Dur = 0.0; Playing = $false; Shuffle = $false; Repeat = 0
-        SeekDrag = $false; SeekPreview = -1.0; SeekSentAt = [DateTime]::MinValue; VolDrag = $false; PreDrag = $false; AppVol = $false; Vol = 0.5
+        SeekDrag = $false; SeekPreview = -1.0; SeekSentAt = [DateTime]::MinValue; VolDrag = $false; PreDrag = $false; AppVol = $false; Vol = 0.5; ShuffleMode = ''
         CanShuffle = $false; CanRepeat = $false; ModeHold = [DateTime]::MinValue; ArtTries = 0 }
 
 $WinRtAsTask = $null
@@ -2556,7 +2574,10 @@ function Update-ModeButtons {
     $UI.ShuffleBtn.Opacity = $(if ($M.CanShuffle) { 1.0 } else { 0.35 })
     $UI.RepeatBtn.Opacity = $(if ($M.CanRepeat) { 1.0 } else { 0.35 })
     $who = if ($M.App) { $M.App } else { 'This app' }
-    $UI.ShuffleBtn.ToolTip = $(if ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
+    $UI.ShuffleBtn.ToolTip = $(if ($M.App -eq Spotify -and $Smart -and $Smart.Seen) { switch ([string]$M.ShuffleMode) { 'smart' { 'Smart Shuffle is on (click: off)' } 'on' { 'Shuffle is on (click: Smart Shuffle)' } default { 'Shuffle (click: on, again: Smart Shuffle)' } } } elseif ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
+    $smartOn = (($M.App -eq Spotify -and $Smart -and $Smart.Seen) -and [string]$M.ShuffleMode -eq 'smart')
+    if ($smartOn -and $UI.SmartBadge.Visibility -ne 'Visible') { $UI.SmartBadge.Visibility = 'Visible'; Keys $UI.SmartBadge $OP @(@(0, 0), @(260, 1, 'Soft')) }
+    elseif (-not $smartOn) { $UI.SmartBadge.Visibility = 'Collapsed' }
     $UI.RepeatBtn.ToolTip = $(if ($M.CanRepeat) { 'Repeat: off, all, one' } else { "$who doesn't let other apps change repeat" })
     $UI.RepeatBtn.Content = $(if ($M.Repeat -eq 1) { [string][char]0xE8ED } else { [string][char]0xE8EE })
     $UI.RepeatBadge.Visibility = $(if ($M.Repeat -eq 1) { 'Visible' } else { 'Collapsed' })
@@ -2577,10 +2598,74 @@ $UI.PlayBtn.Add_Click({
 $UI.NextBtn.Add_Click({ Media-Call { param($x) $x.TrySkipNextAsync() } })
 $UI.PrevBtn.Add_Click({ Media-Call { param($x) $x.TrySkipPreviousAsync() } })
 $UI.ShuffleBtn.Add_Click({
+    if (Use-SmartShuffle) {
+        # Spotify: off -> shuffle -> Smart Shuffle -> off, pressed on Spotify's own button
+        $M.ShuffleMode = switch ([string]$M.ShuffleMode) { 'off' { 'on' } 'on' { 'smart' } default { 'off' } }
+        $M.Shuffle = ($M.ShuffleMode -ne 'off'); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
+        $Smart.Want = $true; $Smart.Click = $true
+        return
+    }
     if (-not $M.CanShuffle) { return }
     $M.Shuffle = -not $M.Shuffle; $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
     $want = $M.Shuffle
     Media-Call { param($x) $x.TryChangeShuffleActiveAsync($want) } })
+# ---- Spotify Smart Shuffle. Windows' media controls only know shuffle on/off, so for Spotify Unmusique reads and
+# presses Spotify's own shuffle button through Windows accessibility (in the background, no keystrokes). Spotify's
+# button goes off -> shuffle -> Smart Shuffle -> off, so the button here does the same and shows which one is on.
+$Smart = [hashtable]::Synchronized(@{ Want = $false; Click = $false; State = ''; Seen = $false; Stop = $false })
+try {
+    $smartPs = [powershell]::Create()
+    [void]$smartPs.AddScript({
+        param($sy)
+        try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { $sy.State = ''; return }
+        $btn = $null; $lastFind = [DateTime]::MinValue
+        $isBtn = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+        while (-not $sy.Stop) {
+            try {
+                if (-not $sy.Want) { Start-Sleep -Milliseconds 700; continue }
+                $name = ''
+                if ($btn) { try { $name = [string]$btn.Current.Name } catch { $btn = $null } }
+                if ($name -notmatch 'shuffle') { $btn = $null }
+                if (-not $btn -and ([DateTime]::Now - $lastFind).TotalSeconds -gt 6) {
+                    $lastFind = [DateTime]::Now
+                    $sp = Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+                    if ($sp) {
+                        $root = [Windows.Automation.AutomationElement]::FromHandle($sp.MainWindowHandle)
+                        foreach ($b in $root.FindAll([Windows.Automation.TreeScope]::Descendants, $isBtn)) {
+                            $bn = [string]$b.Current.Name
+                            if ($bn -match '(?i)shuffle' -and $bn -notmatch '(?i)play') { $btn = $b; $name = $bn; break }
+                        }
+                    }
+                }
+                if ($btn) {
+                    if ($sy.Click) {
+                        $sy.Click = $false
+                        try { ($btn.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke() } catch {}
+                        Start-Sleep -Milliseconds 350
+                        try { $name = [string]$btn.Current.Name } catch {}
+                    }
+                    # Spotify labels the button with what pressing it will do next
+                    $sy.State = $(if ($name -match '(?i)disable') { 'smart' } elseif ($name -match '(?i)smart') { 'on' } elseif ($name -match '(?i)enable') { 'off' } else { '' })
+                    $sy.Seen = ($sy.State -ne '')
+                } else { $sy.Seen = $false; $sy.State = '' }
+            } catch { $btn = $null }
+            Start-Sleep -Milliseconds 900
+        }
+    }).AddArgument($Smart)
+    [void]$smartPs.BeginInvoke()
+} catch {}
+function Use-SmartShuffle { return ($M.App -eq 'Spotify' -and $Smart.Seen) }
+$smartTimer = New-Object Windows.Threading.DispatcherTimer
+$smartTimer.Interval = [TimeSpan]::FromMilliseconds(600)
+$smartTimer.Add_Tick({ try {
+    $Smart.Want = ($M.App -eq 'Spotify' -and ($S.Expanded -or $Smart.Click))
+    if ($Smart.Seen -and $M.App -eq 'Spotify' -and [DateTime]::Now -gt $M.ModeHold) {
+        $was = [string]$M.ShuffleMode
+        $M.ShuffleMode = [string]$Smart.State
+        if ($M.ShuffleMode -ne $was) { $M.Shuffle = ($M.ShuffleMode -ne 'off'); Update-ModeButtons }
+    }
+} catch {} })
+$smartTimer.Start()
 $UI.RepeatBtn.Add_Click({
     if (-not $M.CanRepeat) { return }
     # Windows' values: 0 = off, 1 = this song, 2 = whole list. Cycle off -> list -> song -> off
@@ -4057,11 +4142,24 @@ function Update-Seg {
 }
 
 function Update-AppEqPill {
-    $want = $false
-    if ($S.Enabled -and $S.Edit -ne 'Other') { $rs = 'off'; try { $rs = Get-RouteState $S.Edit } catch {}; $want = ($rs -ne 'live') }
-    $UI.AppEqPillText.Text = $(if (-not $S.PerApp) { 'Make this EQ play on ' + $(if ($S.Edit -eq 'Spotify') { 'Spotify' } else { 'your browser' }) + ' only' } else { 'Finish setting up per-app EQ' })
-    if ($want -and $UI.AppEqPill.Visibility -ne 'Visible') { $UI.AppEqPill.Visibility = 'Visible'; Keys $UI.AppEqPill $OP @(@(0, 0), @(320, 1, 'Soft')) }
-    elseif (-not $want) { $UI.AppEqPill.Visibility = 'Collapsed' }
+    # only on the EQ page, and only until per-app EQ is up and running
+    $live = $false
+    if ($S.PerApp) { foreach ($pn in 'Spotify', 'Browser') { try { if ((Get-RouteState $pn) -eq 'live') { $live = $true } } catch {} } }
+    $want = ($S.View -eq 'Eq' -and -not $live)
+    $UI.AppEqPillText.Text = $(if (-not $S.PerApp) { 'Recommended download  ' + [char]0x00B7 + '  Per-app EQ' } else { 'Finish setting up per-app EQ' })
+    $UI.AppEqPill.ToolTip = 'Give Spotify and your browser their own EQ, all playing at once. Click to see how it works.'
+    if ($want -and $UI.AppEqPill.Visibility -ne 'Visible') {
+        $UI.AppEqPill.Visibility = 'Visible'
+        Keys $UI.AppEqPill $OP @(@(0, 0), @(160, 0, 'Linear'), @(460, 1, 'Soft'))
+        Keys $UI.AppEqPillY $TY @(@(0, 8), @(160, 8, 'Linear'), @(560, 0, 'Back'))
+        $gp = New-Object Windows.Media.Animation.DoubleAnimation
+        $gp.From = 4; $gp.To = 12; $gp.AutoReverse = $true; $gp.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+        $gp.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1100)); $gp.EasingFunction = New-Ease 'Soft'
+        $UI.AppEqPillGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $gp)
+    } elseif (-not $want -and $UI.AppEqPill.Visibility -eq 'Visible') { $UI.AppEqPill.Visibility = 'Collapsed' }
+    # the version tag steps aside while it's there
+    $vis = $(if ($UI.AppEqPill.Visibility -eq 'Visible') { 0.0 } else { 1.0 })
+    Anim $UI.LogsBtn $OP $vis 200; $UI.LogsBtn.IsHitTestVisible = ($vis -gt 0)
 }
 function Update-EqStatus {
     try { Update-AppEqPill } catch {}
@@ -6993,6 +7091,7 @@ $window.Add_Closed({
     try { if ($RouteOk) { [UmRoute]::StopAll() } } catch {}
     try { if ($BigEq) { Close-BigEq -Instant } } catch {}
     try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
+    try { $Smart.Stop = $true } catch {}
     try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
     try { Set-BrowserMuted $false } catch {}
     try { $saveTimer.Stop(); Save-All } catch {}
@@ -7003,11 +7102,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.11.0'
+$AppVersion = '1.11.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New Game & Chat outputs (on the Per-app EQ page): two outputs called "Unmusique Game" and "Unmusique Chat" that you can pick in any app - your game on one, Discord on the other - each with its own volume slider in Unmusique. They use free virtual cables (VB-CABLE A+B gives two), and Unmusique can name them for you.
-Fete de la vanille: the white sticker edge, the shadow and the shine now move together with the logo on every beat.
+Smart Shuffle for Spotify: the shuffle button now goes off, shuffle, Smart Shuffle - just like in Spotify - and shows a little sparkle when Smart Shuffle is on.
+The EQ page now has a green "Recommended download" pill at the bottom (like the update pill) that opens Per-app EQ and explains what it does. It goes away once it's set up.
+The button style preview in Settings has more room: a bright cover and a dark cover side by side.
+The previous / next buttons stay see-through with every button style.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -7344,7 +7445,7 @@ $UpdLook = @{
     ready = @{ Hot = '#FF3B4E'; Bg = '#26FF3B4E'; Bd = '#66FF3B4E'; Fg = '#FFD0D5' }
     done  = @{ Hot = '#3B8EFF'; Bg = '#263B8EFF'; Bd = '#663B8EFF'; Fg = '#D2E6FF' }
 }
-if ($markBmp) { foreach ($mk in $UI.UpdMark, $UI.NewsMark, $UI.AppEqMark) { $mb0 = New-Object Windows.Media.ImageBrush $markBmp; $mb0.Stretch = 'Uniform'; $mk.OpacityMask = $mb0 } }
+if ($markBmp) { foreach ($mk in $UI.UpdMark, $UI.NewsMark, $UI.AppEqMark, $UI.AppEqPillMark) { $mb0 = New-Object Windows.Media.ImageBrush $markBmp; $mb0.Stretch = 'Uniform'; $mk.OpacityMask = $mb0 } }
 function Show-UpdatePill([string]$mode) {
     $script:UpdState = $mode
     $lk = $UpdLook[$mode]

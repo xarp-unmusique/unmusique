@@ -1,3 +1,5 @@
-tags: New features, Bug fixes
-New Game & Chat outputs (on the Per-app EQ page): two outputs called "Unmusique Game" and "Unmusique Chat" that you can pick in any app - your game on one, Discord on the other - each with its own volume slider in Unmusique. They use free virtual cables (VB-CABLE A+B gives two), and Unmusique can name them for you.
-Fete de la vanille: the white sticker edge, the shadow and the shine now move together with the logo on every beat.
+tags: New features, Visual polish
+Smart Shuffle for Spotify: the shuffle button now goes off, shuffle, Smart Shuffle - just like in Spotify - and shows a little sparkle when Smart Shuffle is on.
+The EQ page now has a green "Recommended download" pill at the bottom (like the update pill) that opens Per-app EQ and explains what it does. It goes away once it's set up.
+The button style preview in Settings has more room: a bright cover and a dark cover side by side.
+The previous / next buttons stay see-through with every button style.
