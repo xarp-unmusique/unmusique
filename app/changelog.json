@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.19.4",
+  "date": "2026-12-17",
+  "tags": "channels",
+  "notes": [
+   "The app list on the Channels page is easier to use: one line per app with its icon, and a row of channel buttons (Game, Chat, Spotify, Browser, Speakers) to tap, with the one it's on lit up and spelled out underneath.",
+   "Apps stay in the same place now (alphabetical) instead of jumping around, and don't blink out when they go quiet for a moment."
+  ]
+ },
+ {
   "version": "1.19.3",
   "date": "2026-12-17",
   "tags": "fixes, channels",

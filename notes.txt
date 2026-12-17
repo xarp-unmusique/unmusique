@@ -1,2 +1,3 @@
-tags: fixes, channels
-Discord and other voice chat no longer fall into the Browser channel: while Browser is on, Windows' voice-chat default stays on your real speakers, so Discord set to "Default" can be sorted into Chat.
+tags: channels
+The app list on the Channels page is easier to use: one line per app with its icon, and a row of channel buttons (Game, Chat, Spotify, Browser, Speakers) to tap, with the one it's on lit up and spelled out underneath.
+Apps stay in the same place now (alphabetical) instead of jumping around, and don't blink out when they go quiet for a moment.
