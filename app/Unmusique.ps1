@@ -665,14 +665,14 @@ $xaml = @'
     <Border x:Name="Shell" Width="300" Height="60" CornerRadius="20" HorizontalAlignment="Left" VerticalAlignment="Top"
             Margin="26,22,0,0" BorderThickness="1" Opacity="0">
       <Border.BorderBrush>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
           <GradientStop Color="#55FFFFFF" Offset="0"/>
           <GradientStop Color="#14FFFFFF" Offset="0.5"/>
           <GradientStop Color="#30FFFFFF" Offset="1"/>
         </LinearGradientBrush>
       </Border.BorderBrush>
       <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0.3,1">
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
           <GradientStop Color="#F2161519" Offset="0"/>
           <GradientStop Color="#F70B0B0E" Offset="1"/>
         </LinearGradientBrush>
@@ -681,6 +681,7 @@ $xaml = @'
 
       <Grid x:Name="ShellClip">
         <!-- the album art itself, hugely blurred, as the widget's background -->
+        <Image x:Name="Backdrop2" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality"/>
         <Image x:Name="Backdrop" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality"/>
         <Border x:Name="Shade" Opacity="0">
           <Border.Background>
@@ -992,7 +993,7 @@ $xaml = @'
 
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
 $UI = @{}
-foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
+foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Backdrop2','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
@@ -1442,8 +1443,13 @@ function Set-Art($bmp) {
         try {
             $tiny = New-Object Windows.Media.Imaging.TransformedBitmap($bmp, (New-Object Windows.Media.ScaleTransform((18.0 / $bmp.PixelWidth), (18.0 / $bmp.PixelHeight))))
             $tiny.Freeze()
+            # the old art stays underneath while the new one fades in over it
+            if ($UI.Backdrop.Source -and $UI.Backdrop.Opacity -gt 0.05) {
+                $UI.Backdrop2.BeginAnimation($OP, $null); $UI.Backdrop2.Source = $UI.Backdrop.Source; $UI.Backdrop2.Opacity = $UI.Backdrop.Opacity
+                Keys $UI.Backdrop2 $OP @(@(0, $UI.Backdrop2.Opacity), @(950, $UI.Backdrop2.Opacity, 'Linear'), @(1300, 0, 'Soft'))
+            }
             $UI.Backdrop.Source = $tiny
-            Keys $UI.Backdrop $OP @(@(0, 0), @(700, 1, 'Soft'))
+            Keys $UI.Backdrop $OP @(@(0, 0), @(950, 1, 'Soft'))
             Anim $UI.Shade $OP 1 500
         } catch {}
         Set-Tint $bmp
@@ -1457,10 +1463,33 @@ function Set-Art($bmp) {
 }
 
 # album colour for the visualizer, bars, seek bar and play-button glow (white when there's no art)
+# a new song's colour doesn't jump in: it glides from the old one over about a second, and everything
+# that follows the album colour (buttons, sliders, visualizer, glow, full EQ, minimized logo) glides with it
+$AlbumTw = @{ From = $null; To = $null; Has = $false; Start = [DateTime]::MinValue; Ms = 950; Now = $null }
+$albumTimer = New-Object Windows.Threading.DispatcherTimer
+$albumTimer.Interval = [TimeSpan]::FromMilliseconds(30)
+$albumTimer.Add_Tick({
+    try {
+        $q = [Math]::Min(1.0, ([DateTime]::Now - $AlbumTw.Start).TotalMilliseconds / $AlbumTw.Ms)
+        $ez = 0.5 - 0.5 * [Math]::Cos([Math]::PI * $q)
+        $f = $AlbumTw.From; $t = $AlbumTw.To
+        $mix = [Windows.Media.Color]::FromRgb([byte]($f.R + ($t.R - $f.R) * $ez), [byte]($f.G + ($t.G - $f.G) * $ez), [byte]($f.B + ($t.B - $f.B) * $ez))
+        $AlbumTw.Now = $mix
+        Apply-AlbumColour $mix ($AlbumTw.Has -or $q -lt 1)
+        if ($S.AccentMode -eq 'Album') { Update-ModeButtons; Update-LyricsBtn; Draw-VolColour; Update-Seg }
+        if ($q -ge 1) { $albumTimer.Stop(); Apply-AlbumColour $t $AlbumTw.Has; if ($S.AccentMode -eq 'Album') { Refresh-Accent } }
+    } catch { $albumTimer.Stop() }
+})
 function Set-AlbumColour($c) {
     if ($c) {
         $light = [Windows.Media.Color]::FromRgb([byte]($c.R + (255 - $c.R) * 0.5), [byte]($c.G + (255 - $c.G) * 0.5), [byte]($c.B + (255 - $c.B) * 0.5))
     } else { $light = [Windows.Media.Color]::FromRgb(242, 242, 246) }
+    $from = $(if ($AlbumTw.Now) { $AlbumTw.Now } else { $light })
+    $AlbumTw.From = $from; $AlbumTw.To = $light; $AlbumTw.Has = [bool]$c; $AlbumTw.Start = [DateTime]::Now
+    $albumTimer.Stop(); $albumTimer.Start()
+}
+function Apply-AlbumColour($light, [bool]$has) {
+    $c = $(if ($has) { $light } else { $null })
     $br = New-Object Windows.Media.SolidColorBrush($light); $br.Freeze()
     foreach ($bar in $Viz.Bars) { $bar.Fill = $br }
     foreach ($bar in $Viz.Pill) { $bar.Fill = $br }
@@ -1474,7 +1503,7 @@ function Set-AlbumColour($c) {
     $UI.PlayGlow.Color = $light
     $UI.PlayGlow.Opacity = $(if ($c) { 0.55 } else { 0.3 })
     $M.AlbumHex = $(if ($c) { '#{0:X2}{1:X2}{2:X2}' -f $light.R, $light.G, $light.B } else { $null })
-    if ($S.AccentMode -eq 'Album') { Refresh-Accent }
+    if ($MiniOn) { Set-OrbColour }
 }
 
 function Set-Tint($bmp) {
@@ -1491,8 +1520,15 @@ function Set-Tint($bmp) {
             $rr += $px[$i + 2] * $wgt; $gg += $px[$i + 1] * $wgt; $bb += $px[$i] * $wgt; $nn += $wgt
         }
         $cr = [byte]([Math]::Min(255, $rr / $nn * 0.55)); $cg = [byte]([Math]::Min(255, $gg / $nn * 0.55)); $cb = [byte]([Math]::Min(255, $bb / $nn * 0.55))
-        $UI.TintA.Color = [Windows.Media.Color]::FromArgb(170, $cr, $cg, $cb)
-        $UI.TintB.Color = [Windows.Media.Color]::FromArgb(40, $cr, $cg, $cb)
+        $ta = [Windows.Media.Color]::FromArgb(170, $cr, $cg, $cb); $tb2 = [Windows.Media.Color]::FromArgb(40, $cr, $cg, $cb)
+        if ($UI.Tint.Opacity -lt 0.05) { $UI.TintA.Color = $ta; $UI.TintB.Color = $tb2 }
+        else {
+            foreach ($pair in @(@($UI.TintA, $ta), @($UI.TintB, $tb2))) {
+                $ca = New-Object Windows.Media.Animation.ColorAnimation
+                $ca.To = $pair[1]; $ca.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(950)); $ca.EasingFunction = New-Ease 'Soft'
+                $pair[0].BeginAnimation([Windows.Media.GradientStop]::ColorProperty, $ca)
+            }
+        }
         Anim $UI.Tint $OP 1 700 0 'Soft'
         $raw = [Windows.Media.Color]::FromRgb([byte]([Math]::Min(255, $rr / $nn)), [byte]([Math]::Min(255, $gg / $nn)), [byte]([Math]::Min(255, $bb / $nn)))
         Set-AlbumColour $raw
@@ -3103,8 +3139,37 @@ $bigEqXaml = @'
     </LinearGradientBrush>
     <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <Style x:Key="Glass" TargetType="Border">
-      <Setter Property="Background" Value="#0DFFFFFF"/><Setter Property="BorderBrush" Value="#1EFFFFFF"/>
-      <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="Background" Value="#12FFFFFF"/><Setter Property="BorderBrush" Value="#10FFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/>
+    </Style>
+    <Style x:Key="BRound" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#ECECF2"/><Setter Property="Background" Value="#1FFFFFFF"/>
+      <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform><ScaleTransform x:Name="sc"/></Grid.RenderTransform>
+            <Ellipse Fill="{TemplateBinding Background}"/><Ellipse x:Name="h" Fill="#24FFFFFF" Opacity="0"/>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+              <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX" To="0.88" Duration="0:0:0.08"/>
+                <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleY" To="0.88" Duration="0:0:0.08"/>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+              <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2"/>
+                <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2"/>
+              </Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
     </Style>
     <Style x:Key="BBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#E4E4EC"/><Setter Property="Background" Value="#1FFFFFFF"/>
@@ -3114,8 +3179,8 @@ $bigEqXaml = @'
         <ControlTemplate TargetType="Button">
           <Grid RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><ScaleTransform x:Name="sc"/></Grid.RenderTransform>
-            <Border CornerRadius="15" Background="{TemplateBinding Background}" BorderBrush="#22FFFFFF" BorderThickness="1"/>
-            <Border x:Name="h" CornerRadius="15" Background="#1CFFFFFF" Opacity="0"/>
+            <Border CornerRadius="14" Background="{TemplateBinding Background}" BorderBrush="#22FFFFFF" BorderThickness="1"/>
+            <Border x:Name="h" CornerRadius="14" Background="#1CFFFFFF" Opacity="0"/>
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
           </Grid>
           <ControlTemplate.Triggers>
@@ -3179,18 +3244,19 @@ $bigEqXaml = @'
       <ScaleTransform x:Name="BRootScale" ScaleX="0.04" ScaleY="0.92"/><SkewTransform x:Name="BRootSkew" AngleY="0"/>
     </TransformGroup></Border.RenderTransform>
     <Border.BorderBrush>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
+      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#55FFFFFF" Offset="0"/><GradientStop Color="#14FFFFFF" Offset="0.5"/><GradientStop Color="#30FFFFFF" Offset="1"/>
       </LinearGradientBrush>
     </Border.BorderBrush>
     <Border.Background>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="0.3,1">
+      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#F2161519" Offset="0"/><GradientStop Color="#F70B0B0E" Offset="1"/>
       </LinearGradientBrush>
     </Border.Background>
     <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.55" Color="#000000"/></Border.Effect>
     <Grid x:Name="BClip">
       <!-- the same album-art colourway as the widget: blurred art, shade and tint -->
+      <Image x:Name="BBackdrop2" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
       <Image x:Name="BBackdrop" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
       <Border x:Name="BShade" Opacity="0" IsHitTestVisible="False">
         <Border.Background>
@@ -3201,7 +3267,7 @@ $bigEqXaml = @'
       </Border>
       <Border x:Name="BTint" IsHitTestVisible="False" Opacity="0">
         <Border.Background>
-          <RadialGradientBrush Center="0.7,0.1" GradientOrigin="0.7,0.05" RadiusX="1.1" RadiusY="0.9">
+          <RadialGradientBrush Center="0.3,0.1" GradientOrigin="0.3,0.05" RadiusX="1.1" RadiusY="0.9">
             <GradientStop x:Name="BTintA" Color="#55302028" Offset="0"/><GradientStop x:Name="BTintB" Color="#00302028" Offset="1"/>
           </RadialGradientBrush>
         </Border.Background>
@@ -3211,33 +3277,26 @@ $bigEqXaml = @'
           <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- header: name, which EQ, on/off, fold back -->
+        <!-- header: same as the widget's EQ page -->
         <Grid Grid.Row="0" x:Name="BHeader" Background="Transparent" Margin="0,0,0,12">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
-            <Image x:Name="BLogo" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="Unmusique" FontSize="19" FontWeight="Bold" Foreground="{StaticResource Chrome}">
-                <TextBlock.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FFFFFF" Opacity="0.3"/></TextBlock.Effect>
-              </TextBlock>
-              <TextBlock Text="B O O S T  ·  E Q" Foreground="#A9A6B4" FontSize="9.5" FontWeight="SemiBold" Margin="1,0,0,0"/>
-            </StackPanel>
+          <Button x:Name="BClose" Style="{StaticResource BRound}" Content="&#xE76B;" ToolTip="Fold the EQ back in"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False">
+            <TextBlock Text="Equalizer" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Ellipse x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" VerticalAlignment="Center" Margin="14,1,7,0">
+              <Ellipse.Effect><DropShadowEffect x:Name="BDotGlow" BlurRadius="8" ShadowDepth="0" Color="#7CF2A6" Opacity="0.9"/></Ellipse.Effect>
+            </Ellipse>
+            <TextBlock x:Name="BLive" Text="" Foreground="#A9A6B4" FontSize="12" VerticalAlignment="Center"/>
           </StackPanel>
-          <Border Grid.Column="1" x:Name="BRow1" CornerRadius="16" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="3"
+          <Border Grid.Column="2" x:Name="BRow1" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Padding="3"
                   HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel x:Name="BTargets" Orientation="Horizontal"/>
           </Border>
-          <Button Grid.Column="2" x:Name="BPower" Style="{StaticResource BBtn}" Margin="0,0,0,0" Padding="12,6" ToolTip="Turn the EQ on or off">
-            <StackPanel Orientation="Horizontal">
-              <Ellipse x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" Margin="0,0,8,0" VerticalAlignment="Center">
-                <Ellipse.Effect><DropShadowEffect x:Name="BDotGlow" BlurRadius="8" ShadowDepth="0" Color="#7CF2A6" Opacity="0.9"/></Ellipse.Effect>
-              </Ellipse>
-              <TextBlock x:Name="BLive" Text="EQ ON" FontSize="11.5" FontWeight="SemiBold"/>
-            </StackPanel>
-          </Button>
-          <Button Grid.Column="3" x:Name="BClose" Style="{StaticResource BIcon}" Content="&#xE711;" Margin="8,0,0,0" ToolTip="Fold the EQ back in"/>
+          <Border Grid.Column="3" x:Name="BSwitch" Width="44" Height="24" CornerRadius="12" Cursor="Hand" VerticalAlignment="Center" ToolTip="EQ on / off">
+            <Ellipse x:Name="BKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="23,0,0,0"/>
+          </Border>
         </Grid>
 
         <!-- mixer -->
@@ -3246,19 +3305,19 @@ $bigEqXaml = @'
           <Border Grid.Column="0" Style="{StaticResource Glass}" x:Name="BVolPanel">
             <Grid Margin="0,14,0,12">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <TextBlock Text="BOOST" Foreground="#9A97A6" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+              <TextBlock Text="Boost" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
               <Grid x:Name="BVolTrack" Grid.Row="1" Width="48" Margin="0,10" Background="Transparent" Cursor="Hand">
-                <Border Width="8" CornerRadius="4" Background="#22FFFFFF"/>
-                <Border x:Name="BVolFill" Width="8" CornerRadius="4" VerticalAlignment="Bottom" Height="11"/>
-                <Ellipse x:Name="BVolThumb" Width="22" Height="22" VerticalAlignment="Bottom" Fill="{StaticResource Chrome}" Stroke="#FFFFFF" StrokeThickness="1">
-                  <Ellipse.Effect><DropShadowEffect x:Name="BVolGlow" BlurRadius="16" ShadowDepth="0" Color="#FFFFFF" Opacity="0.55"/></Ellipse.Effect>
+                <Border Width="5" CornerRadius="2.5" Background="#26FFFFFF"/>
+                <Border x:Name="BVolFill" Width="5" CornerRadius="2.5" VerticalAlignment="Bottom" Height="9"/>
+                <Ellipse x:Name="BVolThumb" Width="18" Height="18" VerticalAlignment="Bottom" Fill="#FFFFFF">
+                  <Ellipse.Effect><DropShadowEffect x:Name="BVolGlow" BlurRadius="8" ShadowDepth="0" Color="#000000" Opacity="0.5"/></Ellipse.Effect>
                 </Ellipse>
               </Grid>
               <StackPanel Grid.Row="2" HorizontalAlignment="Center">
-                <TextBlock x:Name="BVolText" Text="100%" FontSize="27" FontWeight="SemiBold" Foreground="{StaticResource Chrome}" HorizontalAlignment="Center">
-                  <TextBlock.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FFFFFF" Opacity="0.25"/></TextBlock.Effect>
+                <TextBlock x:Name="BVolText" Text="100%" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Chrome}" HorizontalAlignment="Center">
+                  <TextBlock.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#FFFFFF" Opacity="0.18"/></TextBlock.Effect>
                 </TextBlock>
-                <TextBlock x:Name="BVolDb" Text="+0.0 dB" Foreground="#9A97A6" FontSize="11.5" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="BVolDb" Text="+0.0 dB" Foreground="#9C99A8" FontSize="11.5" HorizontalAlignment="Center"/>
               </StackPanel>
             </Grid>
           </Border>
@@ -3361,7 +3420,7 @@ function Build-BigGraph {
     for ($bi = 0; $bi -lt 10; $bi++) {
         $bx0 = BX $Freqs[$bi]
         $col = New-Object Windows.Shapes.Rectangle
-        $col.Width = 3; $col.Height = ($BEQ.H - $BEQ.PadT - $BEQ.PadB); $col.RadiusX = 1.5; $col.RadiusY = 1.5; $col.Fill = Brush '#10FFFFFF'
+        $col.Width = 3; $col.Height = ($BEQ.H - $BEQ.PadT - $BEQ.PadB); $col.RadiusX = 1.5; $col.RadiusY = 1.5; $col.Fill = Brush '#16FFFFFF'
         [Windows.Controls.Canvas]::SetLeft($col, $bx0 - 1.5); [Windows.Controls.Canvas]::SetTop($col, $BEQ.PadT)
         [void]$bc2.Children.Add($col)
         $ft = New-Object Windows.Controls.TextBlock
@@ -3374,21 +3433,21 @@ function Build-BigGraph {
     $bfill = New-Object Windows.Shapes.Path
     $bfb = New-Object Windows.Media.LinearGradientBrush
     $bfb.StartPoint = New-Object Windows.Point(0, 0); $bfb.EndPoint = New-Object Windows.Point(0, 1)
-    $bfb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col (Acc '66')), 0)))
-    $bfb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col (Acc '00')), 1)))
+    $bfb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#30FFFFFF'), 0)))
+    $bfb.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#00FFFFFF'), 1)))
     $bfill.Fill = $bfb; $bfill.IsHitTestVisible = $false
     [void]$bc2.Children.Add($bfill); $BEQ.Fill = $bfill
     $bcurve = New-Object Windows.Shapes.Path
-    $bcurve.Stroke = Brush '#F6F6FA'; $bcurve.StrokeThickness = 2.6; $bcurve.StrokeLineJoin = 'Round'
+    $bcurve.Stroke = Brush '#F4F4F8'; $bcurve.StrokeThickness = 2.4; $bcurve.StrokeLineJoin = 'Round'
     $bcurve.StrokeStartLineCap = 'Round'; $bcurve.StrokeEndLineCap = 'Round'; $bcurve.IsHitTestVisible = $false
     $bcg = New-Object Windows.Media.Effects.DropShadowEffect
-    $bcg.BlurRadius = 14; $bcg.ShadowDepth = 0; $bcg.Color = Col $acc; $bcg.Opacity = 0.8
+    $bcg.BlurRadius = 10; $bcg.ShadowDepth = 0; $bcg.Color = Col '#FFFFFF'; $bcg.Opacity = 0.45
     $bcurve.Effect = $bcg
     [void]$bc2.Children.Add($bcurve); $BEQ.Curve = $bcurve
     $BEQ.Nodes = @(); $BEQ.Scales = @()
     for ($bi = 0; $bi -lt 10; $bi++) {
         $nd = New-Object Windows.Shapes.Ellipse
-        $nd.Width = 16; $nd.Height = 16; $nd.Fill = Brush '#FFFFFF'; $nd.Stroke = Brush $acc; $nd.StrokeThickness = 2; $nd.IsHitTestVisible = $false
+        $nd.Width = 14; $nd.Height = 14; $nd.Fill = Brush '#FFFFFF'; $nd.Stroke = Brush '#33000000'; $nd.StrokeThickness = 1; $nd.IsHitTestVisible = $false
         $nsh = New-Object Windows.Media.Effects.DropShadowEffect
         $nsh.BlurRadius = 12; $nsh.ShadowDepth = 0; $nsh.Color = Col '#000000'; $nsh.Opacity = 0.7
         $nd.Effect = $nsh
@@ -3435,8 +3494,8 @@ function Update-BigGraph {
     $alpha = $(if ($S.Enabled) { 1.0 } else { 0.32 })
     $BEQ.Curve.Opacity = $alpha; $BEQ.Fill.Opacity = $alpha
     for ($bi = 0; $bi -lt 10; $bi++) {
-        [Windows.Controls.Canvas]::SetLeft($BEQ.Nodes[$bi], (BX $Freqs[$bi]) - 8)
-        [Windows.Controls.Canvas]::SetTop($BEQ.Nodes[$bi], (BY $gv[$bi]) - 8)
+        [Windows.Controls.Canvas]::SetLeft($BEQ.Nodes[$bi], (BX $Freqs[$bi]) - 7)
+        [Windows.Controls.Canvas]::SetTop($BEQ.Nodes[$bi], (BY $gv[$bi]) - 7)
         $BEQ.Nodes[$bi].Opacity = $alpha
     }
 }
@@ -3473,8 +3532,8 @@ function Update-BigVol {
     $vh = $BU.BVolTrack.ActualHeight
     if ($vh -le 30) { return }
     $frac = [Math]::Min(1.0, [Math]::Max(0.0, [double]$S.Preamp / $PRE_TOP)) * (Big-Intro)
-    $BU.BVolFill.Height = 11 + $frac * ($vh - 22)
-    $BU.BVolThumb.Margin = New-Object Windows.Thickness(0, 0, 0, ($frac * ($vh - 22)))
+    $BU.BVolFill.Height = 9 + $frac * ($vh - 18)
+    $BU.BVolThumb.Margin = New-Object Windows.Thickness(0, 0, 0, ($frac * ($vh - 18)))
     $pct = [Math]::Round([Math]::Pow(10, [double]$S.Preamp / 20.0) * 100)
     $BU.BVolText.Text = [string]$pct + '%'
     $BU.BVolDb.Text = '+' + ([double]$S.Preamp).ToString('0.0', $inv) + ' dB'
@@ -3482,7 +3541,7 @@ function Update-BigVol {
 function Big-VolFromY([double]$y) {
     $vh = $BU.BVolTrack.ActualHeight
     if ($vh -le 30) { return }
-    $v = 1 - ([double]$y - 11) / ($vh - 22)
+    $v = 1 - ([double]$y - 9) / ($vh - 18)
     $S.Preamp = $(if ($v -ge 0.985) { $PRE_TOP } else { [Math]::Round([Math]::Min(1.0, [Math]::Max(0.0, $v)) * 24) / 2 })
     Update-Preamp; Update-BigVol; Queue-Save
 }
@@ -3581,20 +3640,38 @@ $bigNoteTimer.Add_Tick({ $bigNoteTimer.Stop(); if ($BigEq) { Anim $BU.BStatus $O
 
 function Sync-BigLook {
     if ($BU.BBackdrop.Source -ne $UI.Backdrop.Source) { $BU.BBackdrop.Source = $UI.Backdrop.Source }
-    $BU.BBackdrop.Opacity = $UI.Backdrop.Opacity; $BU.BShade.Opacity = $UI.Shade.Opacity; $BU.BTint.Opacity = $UI.Tint.Opacity
+    if ($BU.BBackdrop2.Source -ne $UI.Backdrop2.Source) { $BU.BBackdrop2.Source = $UI.Backdrop2.Source }
+    $BU.BBackdrop.Opacity = $UI.Backdrop.Opacity; $BU.BBackdrop2.Opacity = $UI.Backdrop2.Opacity
+    $BU.BShade.Opacity = $UI.Shade.Opacity; $BU.BTint.Opacity = $UI.Tint.Opacity
     if ($BU.BTintA.Color -ne $UI.TintA.Color) { $BU.BTintA.Color = $UI.TintA.Color; $BU.BTintB.Color = $UI.TintB.Color }
+}
+# while joined, the art and tint are laid out as ONE picture across both panels: the full EQ shows its left
+# part and the card its right part (or the other way round), so there's no visible seam
+function Set-SharedBackdrop([string]$side) {
+    $both = $BIG_CW + $CARD_W
+    foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Tint) {
+        if ($side) { $el.Width = $both; $el.HorizontalAlignment = $(if ($side -eq 'Left') { 'Right' } else { 'Left' }) }
+        else { $el.Width = [double]::NaN; $el.HorizontalAlignment = 'Stretch' }
+    }
+    if ($BigEq) {
+        foreach ($el in $BU.BBackdrop, $BU.BBackdrop2, $BU.BTint) {
+            $el.Width = $both; $el.HorizontalAlignment = $(if ($side -eq 'Left') { 'Left' } else { 'Right' })
+        }
+    }
+}
+function Update-BigColours([string]$acc) {
+    $BEQ.AccSig = $acc
 }
 function Refresh-Big([switch]$Force) {
     if (-not $BigEq) { return }
     $acc = Acc
     if ($acc -ne $BEQ.AccSig) {
-        Build-BigGraph
+        if ($BEQ.Curve) { Update-BigColours $acc } else { Build-BigGraph }
         $vb2 = New-Object Windows.Media.LinearGradientBrush
         $vb2.StartPoint = New-Object Windows.Point(0, 1); $vb2.EndPoint = New-Object Windows.Point(0, 0)
-        $vb2.GradientStops.Add((New-Object Windows.Media.GradientStop((Col $acc), 0)))
-        $vb2.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#F1F1F6'), 1)))
+        $vb2.GradientStops.Add((New-Object Windows.Media.GradientStop((Col '#D9D7E2'), 0)))
+        $vb2.GradientStops.Add((New-Object Windows.Media.GradientStop((Col $acc), 1)))
         $BU.BVolFill.Background = $vb2
-        $BU.BVolGlow.Color = Col $acc
     }
     Sync-BigLook
     $sig = ($S.Gains -join ',') + '|' + $S.Preamp + '|' + $S.Enabled + '|' + $S.Bass + '|' + $S.Preset + '|' + $S.Active + '|' + $UserPresets.Count
@@ -3604,10 +3681,12 @@ function Refresh-Big([switch]$Force) {
     Update-BigGraph; Update-BigVol
     $BU.BPresetName.Text = [string]$S.Preset
     if ($S.Enabled) {
-        $BU.BPower.Background = Brush '#1FFFFFFF'; $BU.BLive.Text = 'EQ ON'
+        $BU.BSwitch.Background = $BigEq.FindResource('Chrome'); $BU.BKnob.Fill = Brush '#0C0B10'; $BU.BKnob.Margin = New-Object Windows.Thickness(23, 0, 0, 0)
+        $BU.BLive.Text = $(if ($S.Active -eq 'Other') { 'Editing the EQ for all audio' } else { 'Editing the ' + $S.Active + ' EQ' })
         $BU.BDot.Fill = Brush '#7CF2A6'; $BU.BDotGlow.Color = Col '#7CF2A6'
     } else {
-        $BU.BPower.Background = Brush '#0AFFFFFF'; $BU.BLive.Text = 'EQ OFF'
+        $BU.BSwitch.Background = Brush '#2AFFFFFF'; $BU.BKnob.Fill = Brush '#D9D7E2'; $BU.BKnob.Margin = New-Object Windows.Thickness(3, 0, 0, 0)
+        $BU.BLive.Text = 'Off - your audio is untouched'
         $BU.BDot.Fill = Brush '#77747F'; $BU.BDotGlow.Color = Col '#000000'
     }
     if ($Force -or $prevActive -ne [string]$S.Active) { Build-BigTargets }
@@ -3629,7 +3708,7 @@ function Big-Fail($err) {
     Write-Log 'eq' ('full EQ problem: ' + $msg + $where)
     $bigTimer.Stop()
     if ($BigEq) { $bw0 = $BigEq; $script:BigEq = $null; try { $bw0.Close() } catch {} }
-    try { Set-EqButtons $true; Set-ShellJoin '' } catch {}
+    try { Set-EqButtons $true; Set-ShellJoin ''; Set-SharedBackdrop '' } catch {}
 }
 $bigCloser = New-Object Windows.Threading.DispatcherTimer
 $bigCloser.Interval = [TimeSpan]::FromMilliseconds(240)
@@ -3686,9 +3765,10 @@ function Place-BigEq {
     $cardL = $window.Left + 26 * $k0; $cardR = $window.Left + (26 + $CARD_W) * $k0; $cardT = $window.Top + 22 * $k0
     $wa2 = [Windows.SystemParameters]::WorkArea
     # flush against the card, no gap: the window's seam edge is the card's edge (its shadow stops there too)
-    $leftX = $cardL - $BigEq.Width
+    $lap = 2 * $k0
+    $leftX = $cardL - $BigEq.Width + $lap
     if (-not $BEQ.Side) { $BEQ.Side = $(if ($leftX -ge $wa2.Left - 4) { 'Left' } else { 'Right' }) }
-    $BigEq.Left = $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR })
+    $BigEq.Left = $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR - $lap })
     $BigEq.Top = $cardT - 18
 }
 function Set-EqButtons([bool]$show) {
@@ -3704,11 +3784,10 @@ function Open-BigEq {
     } catch { Write-Log 'eq' ('full EQ window failed: ' + $_.Exception.Message); return }
     $script:BigEq = $bw
     $script:BU = @{}
-    foreach ($bn in 'BRoot','BRootScale','BRootSkew','BClip','BBackdrop','BShade','BTint','BTintA','BTintB','BHeader','BLogo','BDot','BDotGlow','BLive','BClose',
+    foreach ($bn in 'BRoot','BRootScale','BRootSkew','BClip','BBackdrop','BBackdrop2','BShade','BTint','BTintA','BTintB','BHeader','BDot','BDotGlow','BLive','BClose','BSwitch','BKnob',
                     'BRow1','BTargets','BMixer','BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
                     'BPresetBtn','BPresetName','BPresetChevRot','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BPresetPopup','BPresetList',
-                    'BPower','BStatus') { $BU[$bn] = $bw.FindName($bn) }
-    $BU.BLogo.Source = $markBmp
+                    'BStatus') { $BU[$bn] = $bw.FindName($bn) }
     try { $bw.Icon = $window.Icon } catch {}
     $bw.FontFamily = $window.FontFamily
     # it's part of the widget: no taskbar entry of its own, stays with the widget, swings out from the card's edge
@@ -3718,6 +3797,7 @@ function Open-BigEq {
     $bw.Width = $BIG_CW * $k0 + 18; $bw.Height = $BIG_CH * $k0 + 36
     Place-BigEq
     $joinL = ($BEQ.Side -eq 'Left')
+    $BU.BClose.Content = [string][char]$(if ($joinL) { 0xE76C } else { 0xE76B })
     $BU.BRoot.RenderTransformOrigin = New-Object Windows.Point($(if ($joinL) { 1 } else { 0 }), 0.5)
     $BU.BRoot.Margin = $(if ($joinL) { New-Object Windows.Thickness(18, 18, 0, 18) } else { New-Object Windows.Thickness(0, 18, 18, 18) })
     $BU.BRoot.CornerRadius = $(if ($joinL) { New-Object Windows.CornerRadius(20, 0, 0, 20) } else { New-Object Windows.CornerRadius(0, 20, 20, 0) })
@@ -3727,6 +3807,7 @@ function Open-BigEq {
         $src.Clip = New-RoundGeo $src.ActualWidth $src.ActualHeight $(if ($jl) { $rr } else { 0 }) $(if ($jl) { 0 } else { $rr }) $(if ($jl) { 0 } else { $rr }) $(if ($jl) { $rr } else { 0 }) })
     # the card squares off its corners on the same side, so the two read as one panel
     Set-ShellJoin $(if ($joinL) { 'Left' } else { 'Right' })
+    Set-SharedBackdrop $(if ($joinL) { 'Left' } else { 'Right' })
     # while it's out, the widget shows the player and its own EQ buttons step aside
     if (-not $S.Expanded) { Expand-Now }
     if ($S.View -ne 'Player') { Show-View 'Player' }
@@ -3816,10 +3897,10 @@ function Open-BigEq {
                 Big-Note ('Imported "' + $pn + '"'); Refresh-Big -Force
             } catch { Big-Note "That file isn't an EQ preset" }
         } })
-    $BU.BPower.Add_Click({ $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; Refresh-Big -Force })
+    $BU.BSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; Refresh-Big -Force; $e.Handled = $true })
     $bw.Add_Closed({
         $script:BigEq = $null; $bigTimer.Stop(); $BEQ.Curve = $null
-        Set-EqButtons $true; Set-ShellJoin ''
+        Set-EqButtons $true; Set-ShellJoin ''; Set-SharedBackdrop ''
         $leaveTimer.Stop(); $leaveTimer.Start() })
 
     # opening: the panel springs up, its rows cascade in, the curve rises from flat and the boost fills
@@ -4152,47 +4233,39 @@ $orbXaml = @'
                Foreground="#E6E6EE" FontSize="9.5" FontWeight="Bold" Opacity="0" IsHitTestVisible="False">
       <TextBlock.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.9" Color="#000000"/></TextBlock.Effect>
     </TextBlock>
-    <Grid x:Name="Orb" Width="64" Height="64" HorizontalAlignment="Right" Margin="0,0,24,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
+    <Grid x:Name="Orb" Width="64" Height="64" HorizontalAlignment="Right" Margin="0,0,24,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand" Background="#01000000">
       <Grid.RenderTransform><TransformGroup>
         <ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/><TranslateTransform x:Name="OrbShake"/>
       </TransformGroup></Grid.RenderTransform>
-      <Ellipse x:Name="OrbGlow" Margin="-6" Opacity="0" IsHitTestVisible="False">
-        <Ellipse.Fill><SolidColorBrush x:Name="OrbGlowBrush" Color="#7AA2FF"/></Ellipse.Fill>
-        <Ellipse.Effect><BlurEffect Radius="16"/></Ellipse.Effect>
-      </Ellipse>
-      <Ellipse StrokeThickness="1">
-        <Ellipse.Fill>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0.3,1">
-            <GradientStop Color="#F2161519" Offset="0"/><GradientStop Color="#F70B0B0E" Offset="1"/>
-          </LinearGradientBrush>
-        </Ellipse.Fill>
-        <Ellipse.Stroke>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
-            <GradientStop Color="#55FFFFFF" Offset="0"/><GradientStop Color="#14FFFFFF" Offset="0.5"/><GradientStop Color="#30FFFFFF" Offset="1"/>
-          </LinearGradientBrush>
-        </Ellipse.Stroke>
-        <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.55" Color="#000000"/></Ellipse.Effect>
-      </Ellipse>
       <!-- colour-split ghosts of the logo that jump out on every beat -->
-      <Rectangle x:Name="OrbRed" Width="38" Height="38" Fill="#FF2B4A" Opacity="0" IsHitTestVisible="False">
+      <Rectangle x:Name="OrbRed" Width="54" Height="54" Fill="#FF2B4A" Opacity="0" IsHitTestVisible="False">
         <Rectangle.RenderTransform><TranslateTransform x:Name="OrbRedX"/></Rectangle.RenderTransform>
       </Rectangle>
-      <Rectangle x:Name="OrbCyan" Width="38" Height="38" Fill="#2BE7FF" Opacity="0" IsHitTestVisible="False">
+      <Rectangle x:Name="OrbCyan" Width="54" Height="54" Fill="#2BE7FF" Opacity="0" IsHitTestVisible="False">
         <Rectangle.RenderTransform><TranslateTransform x:Name="OrbCyanX"/></Rectangle.RenderTransform>
       </Rectangle>
-      <Image x:Name="OrbLogo" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
-        <Image.RenderTransform><RotateTransform x:Name="OrbLogoRot" Angle="0"/></Image.RenderTransform>
-      </Image>
-      <Ellipse x:Name="OrbFlash" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
+      <!-- just the Unmusique symbol, filled with the song's colour and glowing in it -->
+      <Rectangle x:Name="OrbLogo" Width="54" Height="54" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+        <Rectangle.Fill><SolidColorBrush x:Name="OrbTint" Color="#E6E6EE"/></Rectangle.Fill>
+        <Rectangle.RenderTransform><RotateTransform x:Name="OrbLogoRot" Angle="0"/></Rectangle.RenderTransform>
+        <Rectangle.Effect><DropShadowEffect x:Name="OrbGlow" BlurRadius="22" ShadowDepth="0" Color="#E6E6EE" Opacity="0.35"/></Rectangle.Effect>
+      </Rectangle>
+      <Rectangle x:Name="OrbFlash" Width="54" Height="54" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
   </Grid>
 </Window>
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
-$OrbUI.OrbLogo.Source = $markBmp
-if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
+foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
+if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
+$OrbGlowP = [Windows.Media.Effects.DropShadowEffect]::OpacityProperty
+# the symbol's colour: the song's colour (or your accent when there's no art)
+function Set-OrbColour {
+    if (-not $OrbUI) { return }
+    $oc = Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc })
+    $OrbUI.OrbTint.Color = $oc; $OrbUI.OrbGlow.Color = $oc
+}
 foreach ($ot in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $ot.FontFamily = $window.FontFamily }
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
 $OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
@@ -4371,13 +4444,13 @@ function Update-OrbLyric([bool]$redo) {
 $OrbWasPlaying = $null
 function Update-Orb {
     if (-not $MiniOn) { return }
-    try { $OrbUI.OrbGlowBrush.Color = Col (Acc) } catch {}
+    try { Set-OrbColour } catch {}
     $tip = $(if ($M.Title) { $M.Title + $(if ($M.Artist) { ' - ' + $M.Artist } else { '' }) } else { 'Unmusique' })
     if ([string]$OrbUI.Orb.ToolTip -ne $tip) { $OrbUI.Orb.ToolTip = $tip }
     if ($OrbWasPlaying -ne [bool]$M.Playing) {
         $script:OrbWasPlaying = [bool]$M.Playing
-        $OrbUI.OrbGlow.BeginAnimation($OP, $null)
-        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OP 0 400; Anim $OrbUI.OrbBpm $OP 0 400 }
+        $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null)
+        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OrbGlowP 0.35 400; Anim $OrbUI.OrbBpm $OP 0 400 }
     }
     if ($MiniOn -and $M.Playing -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
 }
@@ -4396,7 +4469,7 @@ $beatTimer.Add_Tick({
         $Beat.Fast = [Math]::Max($pk, $Beat.Fast * 0.8)
         $Beat.Slow = $Beat.Slow * 0.965 + $pk * 0.035
         # the glow breathes with the loudness all the time
-        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.1 + $Beat.Fast * 0.95)
+        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.3 + $Beat.Fast * 0.75)
         $now = [DateTime]::Now
         $since = ($now - $Beat.Last).TotalMilliseconds
         if ($pk -gt 0.05 -and $pk -gt ($Beat.Slow * 1.4 + 0.02) -and $since -gt 230) {
@@ -4490,11 +4563,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.6.1'
+$AppVersion = '1.6.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The minimized logo is now a BPM visualizer: it listens to what's playing, finds the beats and hits on every one with a zoom punch, shake, a little twist, a red/cyan split, a flash and a glow, with a ring on the bigger hits
-- The glow breathes with the loudness, and the live tempo (BPM) shows under the logo
+- The full EQ and the widget are now truly one panel: the album art and colour run across both as one picture, the borders and gradients line up, and there's no seam
+- The full EQ now uses the exact same look as the widget: the same header with a back arrow, "Equalizer" and the on/off switch, the same flat glass panels, chip buttons, sliders and white EQ curve
+- The minimized logo is now just the Unmusique symbol, filled with the song's colour and glowing in it (still hitting on every beat)
+- When the song changes, every album-coloured thing fades smoothly into the new colour, and the background art crossfades instead of dipping to black
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

@@ -1,3 +1,5 @@
-tags: New features
-- The minimized logo is now a BPM visualizer: it listens to what's playing, finds the beats and hits on every one with a zoom punch, shake, a little twist, a red/cyan split, a flash and a glow, with a ring on the bigger hits
-- The glow breathes with the loudness, and the live tempo (BPM) shows under the logo
+tags: Visual polish, New features
+- The full EQ and the widget are now truly one panel: the album art and colour run across both as one picture, the borders and gradients line up, and there's no seam
+- The full EQ now uses the exact same look as the widget: the same header with a back arrow, "Equalizer" and the on/off switch, the same flat glass panels, chip buttons, sliders and white EQ curve
+- The minimized logo is now just the Unmusique symbol, filled with the song's colour and glowing in it (still hitting on every beat)
+- When the song changes, every album-coloured thing fades smoothly into the new colour, and the background art crossfades instead of dipping to black
