@@ -512,7 +512,7 @@ try {
         if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
         foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
         if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
-        foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right') { $S[$dk] = [string]$o.$dk } }
+        foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right', 'above', 'below') { $S[$dk] = [string]$o.$dk } }
         if ($null -ne $o.LyricShift) { $S.LyricShift = [Math]::Min(2.0, [Math]::Max(-2.0, [double]$o.LyricShift)) }
         if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
         if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
@@ -745,6 +745,9 @@ $xaml = @'
             </RadialGradientBrush>
           </Border.Background>
         </Border>
+
+        <!-- the full EQ slides out of here, as part of this same panel -->
+        <Grid x:Name="WingHost" HorizontalAlignment="Left" VerticalAlignment="Top"/>
 
         <!-- PILL -->
         <Grid x:Name="PillLayer" Width="300" Height="60" HorizontalAlignment="Left" VerticalAlignment="Top">
@@ -1167,7 +1170,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'WingHost','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1842,7 +1845,7 @@ function Build-SetMore {
     $sec = New-SetSection 'DIRECTIONS'
     Add-SetChoice $sec 'OpenDir' 'Card opens' 'Auto opens upward when the widget is near the bottom of the screen' @(@('auto', 'Auto'), @('down', 'Down'), @('up', 'Up')) ([string]$S.OpenDir)
     Add-SetChoice $sec 'EqSide' 'Full EQ opens' 'Auto opens toward the side with more room' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.EqSide)
-    Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Auto keeps them away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.LogoLyricSide)
+    Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Where the lyric sits around the minimized logo. Auto keeps it away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right'), @('above', 'Above'), @('below', 'Below')) ([string]$S.LogoLyricSide)
     $sec = New-SetSection 'PLAYBACK & LYRICS'
     Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
     Add-SetChoice $sec 'LyricSize' 'Lyric size' 'How big the lyric lines are, everywhere they show' @(@('0.85', 'Small'), @('1', 'Normal'), @('1.2', 'Large'), @('1.4', 'Huge')) ($(@('0.85', '1', '1.2', '1.4') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricSize) } | Select-Object -First 1))
@@ -2855,6 +2858,7 @@ function Resize-Lyrics {
     $UI.CardLyric.FontSize = 13 * $f; $UI.CardLyric.Height = [Math]::Ceiling(19 * $f)
     foreach ($tb in $UI.FloatA, $UI.FloatB) { $tb.FontSize = 15.5 * $f }
     if ($OrbUI) { foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { if ($tb) { $tb.FontSize = 15.5 * $f } } }
+    if ($OrbUI -and $OrbWin.IsVisible) { try { Set-OrbPos $OrbL.Pos } catch {} }
 }
 function Recolour-Lyrics {
     if ($Ly.Msg) { return }
@@ -3716,12 +3720,10 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 # Big boost slider, a large draggable EQ graph, presets with save / delete / reset / export / import, Bass lift and a power button.
 # It shares every setting with the widget's EQ, so changes in either show up in both straight away.
 $bigEqXaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unmusique EQ" Width="742" Height="504" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" WindowStartupLocation="Manual"
-        FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
-  <Window.Resources>
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Name="EqWing" Width="724" Height="468" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0">
+  <Grid.Resources>
     <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
     <Style TargetType="ToolTip">
       <Setter Property="OverridesDefaultStyle" Value="True"/>
@@ -3856,41 +3858,7 @@ $bigEqXaml = @'
       <Setter Property="Width" Value="34"/><Setter Property="Height" Value="30"/><Setter Property="Padding" Value="0"/>
       <Setter Property="Margin" Value="6,0,0,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
-  </Window.Resources>
-
-  <Border x:Name="BRoot" Margin="18,18,0,18" CornerRadius="20,0,0,20" BorderThickness="1,1,0,1" RenderTransformOrigin="1,0.5" Opacity="0">
-    <Border.RenderTransform><TransformGroup>
-      <ScaleTransform x:Name="BRootScale" ScaleX="0.04" ScaleY="0.92"/><SkewTransform x:Name="BRootSkew" AngleY="0"/>
-    </TransformGroup></Border.RenderTransform>
-    <Border.BorderBrush>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#55FFFFFF" Offset="0"/><GradientStop Color="#14FFFFFF" Offset="0.5"/><GradientStop Color="#30FFFFFF" Offset="1"/>
-      </LinearGradientBrush>
-    </Border.BorderBrush>
-    <Border.Background>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#F2161519" Offset="0"/><GradientStop Color="#F70B0B0E" Offset="1"/>
-      </LinearGradientBrush>
-    </Border.Background>
-    <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.55" Color="#000000"/></Border.Effect>
-    <Grid x:Name="BClip">
-      <!-- the same album-art colourway as the widget: blurred art, shade and tint -->
-      <Image x:Name="BBackdrop2" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
-      <Image x:Name="BBackdrop" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
-      <Border x:Name="BShade" Opacity="0" IsHitTestVisible="False">
-        <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#8C0B0B0E" Offset="0"/><GradientStop Color="#B80B0B0E" Offset="0.55"/><GradientStop Color="#D90B0B0E" Offset="1"/>
-          </LinearGradientBrush>
-        </Border.Background>
-      </Border>
-      <Border x:Name="BTint" IsHitTestVisible="False" Opacity="0">
-        <Border.Background>
-          <RadialGradientBrush Center="0.3,0.1" GradientOrigin="0.3,0.05" RadiusX="1.1" RadiusY="0.9">
-            <GradientStop x:Name="BTintA" Color="#55302028" Offset="0"/><GradientStop x:Name="BTintB" Color="#00302028" Offset="1"/>
-          </RadialGradientBrush>
-        </Border.Background>
-      </Border>
+  </Grid.Resources>
       <Grid Margin="22,16,22,16">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
@@ -3987,9 +3955,7 @@ $bigEqXaml = @'
           </Popup>
         </Grid>
       </Grid>
-    </Grid>
-  </Border>
-</Window>
+</Grid>
 '@
 $BigEq = $null
 $BU = @{}
@@ -4258,28 +4224,6 @@ $bigNoteTimer = New-Object Windows.Threading.DispatcherTimer
 $bigNoteTimer.Interval = [TimeSpan]::FromSeconds(3.5)
 $bigNoteTimer.Add_Tick({ $bigNoteTimer.Stop(); if ($BigEq) { Anim $BU.BStatus $OP 0 400 } })
 
-function Sync-BigLook {
-    if ($BU.BBackdrop.Source -ne $UI.Backdrop.Source) { $BU.BBackdrop.Source = $UI.Backdrop.Source }
-    if ($BU.BBackdrop2.Source -ne $UI.Backdrop2.Source) { $BU.BBackdrop2.Source = $UI.Backdrop2.Source }
-    $BU.BBackdrop.Opacity = $UI.Backdrop.Opacity; $BU.BBackdrop2.Opacity = $UI.Backdrop2.Opacity
-    $BU.BShade.Opacity = $UI.Shade.Opacity; $BU.BTint.Opacity = $UI.Tint.Opacity
-    foreach ($pr2 in @(@($BU.BBackdrop, $UI.Backdrop), @($BU.BBackdrop2, $UI.Backdrop2), @($BU.BShade, $UI.Shade), @($BU.BTint, $UI.Tint))) { $pr2[0].Visibility = $pr2[1].Visibility }
-    if ($BU.BTintA.Color -ne $UI.TintA.Color) { $BU.BTintA.Color = $UI.TintA.Color; $BU.BTintB.Color = $UI.TintB.Color }
-}
-# while joined, the art and tint are laid out as ONE picture across both panels: the full EQ shows its left
-# part and the card its right part (or the other way round), so there's no visible seam
-function Set-SharedBackdrop([string]$side) {
-    $both = $BIG_CW + $CARD_W - 7
-    foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Tint) {
-        if ($side) { $el.Width = $both; $el.HorizontalAlignment = $(if ($side -eq 'Left') { 'Right' } else { 'Left' }) }
-        else { $el.Width = [double]::NaN; $el.HorizontalAlignment = 'Stretch' }
-    }
-    if ($BigEq) {
-        foreach ($el in $BU.BBackdrop, $BU.BBackdrop2, $BU.BTint) {
-            $el.Width = $both; $el.HorizontalAlignment = $(if ($side -eq 'Left') { 'Left' } else { 'Right' })
-        }
-    }
-}
 function Update-BigColours([string]$acc) {
     $BEQ.AccSig = $acc
 }
@@ -4294,7 +4238,6 @@ function Refresh-Big([switch]$Force) {
         $vb2.GradientStops.Add((New-Object Windows.Media.GradientStop((Col $acc), 1)))
         $BU.BVolFill.Background = $vb2
     }
-    Sync-BigLook
     $sig = ($S.Gains -join ',') + '|' + $S.Preamp + '|' + $S.Enabled + '|' + $S.Bass + '|' + $S.Preset + '|' + $S.Edit + '|' + $UserPresets.Count + '|' + $S.Active
     if ($sig -eq $BEQ.Sig -and -not $Force) { return }
     $prevPick = $(if ($BEQ.Sig) { (($BEQ.Sig -split '\|')[5]) + '/' + (($BEQ.Sig -split '\|')[7]) } else { '' })
@@ -4328,23 +4271,37 @@ function Big-Fail($err) {
     $where = $(if ($err.InvocationInfo) { ' (line ' + $err.InvocationInfo.ScriptLineNumber + ')' } else { '' })
     Write-Log 'eq' ('full EQ problem: ' + $msg + $where)
     $bigTimer.Stop()
-    if ($BigEq) { $bw0 = $BigEq; $script:BigEq = $null; try { $bw0.Close() } catch {} }
-    try { Set-EqButtons $true; Set-ShellJoin ''; Set-SharedBackdrop '' } catch {}
+    if ($BigEq) { try { Finish-CloseEq } catch {} }
+    try { Set-EqButtons $true } catch {}
 }
 $bigCloser = New-Object Windows.Threading.DispatcherTimer
 $bigCloser.Interval = [TimeSpan]::FromMilliseconds(240)
-$bigCloser.Add_Tick({ $bigCloser.Stop(); if ($BigEq) { try { $BigEq.Close() } catch {} } })
+$bigCloser.Add_Tick({ $bigCloser.Stop(); if ($BigEq) { try { Finish-CloseEq } catch {} } })
 
-function Close-BigEq {
+function Close-BigEq([switch]$Instant) {
     if (-not $BigEq -or $bigCloser.IsEnabled) { return }
-    # swings back shut into the card
-    $skew1 = $(if ($BEQ.Side -eq 'Left') { 9 } else { -9 })
-    Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, $BU.BRootScale.ScaleX), @(300, 0.04, 'In'))
-    Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, $BU.BRootScale.ScaleY), @(300, 0.92, 'In'))
-    Keys $BU.BRootSkew ([Windows.Media.SkewTransform]::AngleYProperty) @(@(0, 0), @(300, $skew1, 'In'))
-    Keys $BU.BRoot $OP @(@(0, 1), @(200, 1, 'Linear'), @(300, 0, 'Soft'))
-    $bigCloser.Interval = [TimeSpan]::FromMilliseconds(310)
+    if ($Instant) { Finish-CloseEq; return }
+    $bigTimer.Stop()
+    $w0 = $UI.Shell.ActualWidth
+    Keys $UI.Shell ([Windows.FrameworkElement]::WidthProperty) @(@(0, $w0), @(420, $CARD_W, 'InOut'))
+    Keys $BigEq $OP @(@(0, $BigEq.Opacity), @(260, 0, 'Soft'))
+    $bigCloser.Interval = [TimeSpan]::FromMilliseconds(430)
     $bigCloser.Start()
+}
+function Finish-CloseEq {
+    $bigCloser.Stop(); $bigTimer.Stop()
+    $k0 = [double]$S.Scale
+    $side = $EqOpen
+    $UI.WingHost.Children.Clear()
+    $script:BigEq = $null; $BEQ.Curve = $null; $script:EqOpen = ''
+    Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W
+    Set-WingLayout ''
+    if ($side -eq 'Left') { $window.Left = $window.Left + $BIG_CW * $k0 }
+    $window.Width = $WIN_W * $k0
+    Set-EqButtons $true
+    if ($null -ne $BEQ.HomeL) { $window.Left = $BEQ.HomeL; $BEQ.HomeL = $null }
+    Queue-Save
+    $leaveTimer.Stop(); $leaveTimer.Start()
 }
 
 $BIG_CW = 724; $BIG_CH = $CARD_H
@@ -4400,107 +4357,63 @@ function Pick-BigSide {
     $roomL = $edgeL - $wa0.Left; $roomR = $wa0.Right - $edgeR
     return $(if ($roomL -ge $roomR) { 'Left' } else { 'Right' })
 }
-function Place-BigEq {
-    if (-not $BigEq) { return }
-    $k0 = [double]$S.Scale
-    # measure where the card really is on screen (exact to the pixel, whatever the size or display scaling)
-    $cardL = $window.Left + 26 * $k0; $cardT = $window.Top + 22 * $k0; $cardR = $cardL + $CARD_W * $k0; $cardH = $CARD_H * $k0
-    try {
-        $src0 = [Windows.PresentationSource]::FromVisual($window)
-        if ($src0) {
-            $fromDev = $src0.CompositionTarget.TransformFromDevice
-            $p1 = $fromDev.Transform($UI.Shell.PointToScreen((New-Object Windows.Point(0, 0))))
-            $p2 = $fromDev.Transform($UI.Shell.PointToScreen((New-Object Windows.Point($UI.Shell.ActualWidth, $UI.Shell.ActualHeight))))
-            if ($p2.X - $p1.X -gt 100 -and $p2.Y - $p1.Y -gt 100) { $cardL = $p1.X; $cardT = $p1.Y; $cardR = $p2.X; $cardH = $p2.Y - $p1.Y }
-        }
-    } catch {}
-    # same height as the card, tucked under the card's soft edge so no hairline can show, and snapped to
-    # whole screen pixels so the EQ's own edge never lands between two pixels
-    $px = 1.0; try { $px = [Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformFromDevice.M11 } catch {}
-    $snap = { param($v) [Math]::Round([double]$v / $px) * $px }
-    $BigEq.Width = & $snap ($BIG_CW * $k0 + 18)
-    $BigEq.Height = & $snap ($cardH + 36)
-    $lap = 7 * $k0
-    $leftX = $cardL - $BigEq.Width + $lap
-    $BigEq.Left = & $snap $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR - $lap })
-    $BigEq.Top = & $snap ($cardT - 18)
-}
-# the widget changed size: the EQ follows so both halves stay one panel
-function Resize-BigEq {
-    if (-not $BigEq) { return }
-    $k0 = [double]$S.Scale
-    $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
-    $UI.WinGrid.UpdateLayout()
-    Place-BigEq
-}
 function Set-EqButtons([bool]$show) {
     $vis = $(if ($show) { 'Visible' } else { 'Collapsed' })
     $UI.EqBtn.Visibility = $vis; $UI.EqExpandBtn.Visibility = $vis
 }
-$window.Add_LocationChanged({ if ($BigEq) { try { Place-BigEq } catch {} } })
-$window.Add_IsVisibleChanged({ if (-not $window.IsVisible -and $BigEq) { try { $BigEq.Close() } catch {} } })
+$window.Add_IsVisibleChanged({ if (-not $window.IsVisible -and $BigEq) { try { Close-BigEq -Instant } catch {} } })
+# The full EQ is part of the widget's own panel: the panel grows sideways and the EQ slides out from behind the card.
+# One panel, one background, one border and one set of rounded corners, so there's nothing to line up.
+$EqOpen = ''
+$WIN_W = 372
+function Set-WingLayout([string]$side) {
+    $k0 = [double]$S.Scale
+    $sm = $UI.Shell.Margin
+    if ($side -eq 'Left') {
+        # the window grows to the left (into empty, see-through space); the card stays exactly where it is
+        $UI.Shell.HorizontalAlignment = 'Right'; $UI.Shell.Margin = New-Object Windows.Thickness(0, $sm.Top, ($WIN_W - 26 - $CARD_W), $sm.Bottom)
+        foreach ($lay in $UI.CardLayer, $UI.PillLayer) { $lay.HorizontalAlignment = 'Right' }
+        $UI.WingHost.HorizontalAlignment = 'Left'
+    } else {
+        $UI.Shell.HorizontalAlignment = 'Left'; $UI.Shell.Margin = New-Object Windows.Thickness(26, $sm.Top, 0, $sm.Bottom)
+        foreach ($lay in $UI.CardLayer, $UI.PillLayer) { $lay.HorizontalAlignment = 'Left' }
+        $UI.WingHost.HorizontalAlignment = $(if ($side -eq 'Right') { 'Right' } else { 'Left' })
+    }
+}
 function Open-BigEq {
-    if ($BigEq) { [void]$BigEq.Activate(); return }
-    try {
-        $bw = [Windows.Markup.XamlReader]::Parse($bigEqXaml)
-    } catch { Write-Log 'eq' ('full EQ window failed: ' + $_.Exception.Message); return }
-    $script:BigEq = $bw
+    if ($BigEq) { return }
+    try { $wg = [Windows.Markup.XamlReader]::Parse($bigEqXaml) }
+    catch { Write-Log 'eq' ('full EQ failed: ' + $_.Exception.Message); return }
+    $script:BigEq = $wg
     $script:BU = @{}
-    foreach ($bn in 'BRoot','BRootScale','BRootSkew','BClip','BBackdrop','BBackdrop2','BShade','BTint','BTintA','BTintB','BHeader','BDot','BDotGlow','BLive','BClose','BSwitch','BKnob',
+    foreach ($bn in 'BHeader','BDot','BDotGlow','BLive','BClose','BSwitch','BKnob',
                     'BRow1','BTargets','BMixer','BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
                     'BPresetBtn','BPresetName','BPresetChevRot','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BPresetPopup','BPresetList',
-                    'BStatus') { $BU[$bn] = $bw.FindName($bn) }
-    try { $bw.Icon = $window.Icon } catch {}
-    $bw.FontFamily = $window.FontFamily
-    # it's part of the widget: no taskbar entry of its own, stays with the widget, swings out from the card's edge
-    $bw.Owner = $window
+                    'BStatus') { $BU[$bn] = $wg.FindName($bn) }
+    $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null
+    # the card opens fully on the player first
+    if (-not $S.Expanded) { Expand-Now } else { Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H; Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W }
+    if ($S.View -ne 'Player') { Show-View 'Player' -Instant }
+    Set-EqButtons $false
     $k0 = [double]$S.Scale
-    $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
     $BEQ.Side = Pick-BigSide
     $BEQ.HomeL = $null
     # if even the roomier side is too tight, slide the widget over just enough (it slides back when the EQ closes)
     $waB = Get-WidgetArea
-    $eqW = $BIG_CW * $k0 - 7 * $k0
+    $eqW = $BIG_CW * $k0
     $cardL0 = $window.Left + 26 * $k0; $cardR0 = $cardL0 + $CARD_W * $k0
     $shift = 0.0
     if ($BEQ.Side -eq 'Left' -and ($cardL0 - $eqW) -lt $waB.Left) { $shift = $waB.Left - ($cardL0 - $eqW) }
     if ($BEQ.Side -eq 'Right' -and ($cardR0 + $eqW) -gt $waB.Right) { $shift = $waB.Right - ($cardR0 + $eqW) }
     if ([Math]::Abs($shift) -gt 0.5) { $BEQ.HomeL = $window.Left; $window.Left = $window.Left + $shift }
-    if (-not $S.Expanded) { Expand-Now } else { Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H; Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W }
-    $UI.WinGrid.UpdateLayout()
-    Place-BigEq
-    $joinL = ($BEQ.Side -eq 'Left')
-    $BU.BClose.Content = [string][char]$(if ($joinL) { 0xE76C } else { 0xE76B })
-    $BU.BRoot.RenderTransformOrigin = New-Object Windows.Point($(if ($joinL) { 1 } else { 0 }), 0.5)
-    $BU.BRoot.Margin = $(if ($joinL) { New-Object Windows.Thickness(18, 18, 0, 18) } else { New-Object Windows.Thickness(0, 18, 18, 18) })
-    $BU.BRoot.CornerRadius = $(if ($joinL) { New-Object Windows.CornerRadius(20, 0, 0, 20) } else { New-Object Windows.CornerRadius(0, 20, 20, 0) })
-    $BU.BRoot.BorderThickness = $(if ($joinL) { New-Object Windows.Thickness(1, 1, 0, 1) } else { New-Object Windows.Thickness(0, 1, 1, 1) })
-    $BU.BClip.Add_SizeChanged({ param($src, $e)
-        $jl = ($BEQ.Side -eq 'Left'); $rr = 19
-        $src.Clip = New-RoundGeo $src.ActualWidth $src.ActualHeight $(if ($jl) { $rr } else { 0 }) $(if ($jl) { 0 } else { $rr }) $(if ($jl) { 0 } else { $rr }) $(if ($jl) { $rr } else { 0 }) })
-    # the card squares off its corners on the same side, so the two read as one panel
-    Set-ShellJoin $(if ($joinL) { 'Left' } else { 'Right' })
-    Set-SharedBackdrop $(if ($joinL) { 'Left' } else { 'Right' })
-    # while it's out, the widget shows the player and its own EQ buttons step aside
-    if (-not $S.Expanded) { Expand-Now }
-    if ($S.View -ne 'Player') { Show-View 'Player' }
-    Set-EqButtons $false
-    $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null
-    # drag the window by its header; buttons still work
-    $BU.BRoot.Add_MouseLeftButtonDown({ param($src, $e)
-        if ($e.Handled -or $e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase] -or $e.OriginalSource -is [Windows.Controls.TextBox]) { return }
-        $BEQ.MoveFrom = $BigEq.PointToScreen($e.GetPosition($BigEq)); $BEQ.MoveL = $window.Left; $BEQ.MoveT = $window.Top
-        $BEQ.Moving = $true; [void]$BU.BRoot.CaptureMouse(); $e.Handled = $true })
-    $BU.BRoot.Add_MouseMove({ param($src, $e)
-        if (-not $BEQ.Moving) { return }
-        $now2 = $BigEq.PointToScreen($e.GetPosition($BigEq))
-        $sc0 = 1.0; try { $sc0 = [Windows.PresentationSource]::FromVisual($BigEq).CompositionTarget.TransformFromDevice.M11 } catch {}
-        $window.Left = $BEQ.MoveL + ($now2.X - $BEQ.MoveFrom.X) * $sc0
-        $window.Top = $BEQ.MoveT + ($now2.Y - $BEQ.MoveFrom.Y) * $sc0 })
-    $BU.BRoot.Add_MouseLeftButtonUp({ param($src, $e) if ($BEQ.Moving) { $BEQ.Moving = $false; $BEQ.HomeL = $null; $BU.BRoot.ReleaseMouseCapture(); Queue-Save } })
-    $BU.BRoot.Add_LostMouseCapture({ $BEQ.Moving = $false })
-    $BU.BClose.Add_Click({ Close-BigEq })
-    $bw.Add_PreviewKeyDown({ param($src, $e) if ($e.Key -eq 'Escape' -and -not $BU.BNameBox.IsKeyboardFocused) { Close-BigEq; $e.Handled = $true } })
+    # make room in the window, keep the card still, and put the EQ in the panel behind it
+    $script:EqOpen = $BEQ.Side
+    Set-WingLayout $BEQ.Side
+    if ($BEQ.Side -eq 'Left') { $window.Left = $window.Left - $eqW }
+    $window.Width = ($WIN_W + $BIG_CW) * $k0
+    $UI.WingHost.Children.Clear(); [void]$UI.WingHost.Children.Add($wg)
+    $BU.BClose.Content = [string][char]$(if ($BEQ.Side -eq 'Left') { 0xE76C } else { 0xE76B })
+
     # graph: drag a point, double-click resets it, scroll a point for 0.5 dB steps, scroll elsewhere for boost
     $BU.BGraph.Add_MouseLeftButtonDown({ param($src, $e)
         $gp = $e.GetPosition($BU.BGraph); $gi = BNear $gp.X
@@ -4515,11 +4428,9 @@ function Open-BigEq {
     $BU.BGraph.Add_MouseLeftButtonUp({ param($src, $e) $BEQ.Drag = -1; $BU.BGraph.ReleaseMouseCapture(); $e.Handled = $true })
     $BU.BGraph.Add_MouseLeave({ if ($BEQ.Drag -lt 0) { Big-Hover -1; Big-HideTip } })
     $BU.BGraph.Add_SizeChanged({ try { Build-BigGraph } catch { Big-Fail $_ } })
-    $bw.Add_PreviewMouseWheel({ param($src, $e)
+    $wg.Add_PreviewMouseWheel({ param($src, $e)
         if ($BU.BPresetPopup.IsOpen) { return }
-        # Ctrl + scroll resizes the whole thing, same as on the widget
-        if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
-            Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true; return }
+        if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) { return }   # Ctrl + scroll = resize, handled by the widget
         $step = 0.5 * [Math]::Sign($e.Delta)
         if ($BU.BGraph.IsMouseOver -and $BEQ.Hover -ge 0) { Big-SetGain $BEQ.Hover ($S.Gains[$BEQ.Hover] + $step); Big-Tip $BEQ.Hover }
         else { $np2 = [double]$S.Preamp + $step; if ($np2 -ge 12) { $np2 = $PRE_TOP }; if ($step -lt 0 -and $S.Preamp -gt 12) { $np2 = 11.5 }
@@ -4558,7 +4469,7 @@ function Open-BigEq {
     $BU.BExport.Add_Click({
         $dlg = New-Object Microsoft.Win32.SaveFileDialog
         $dlg.Filter = 'Unmusique EQ (*.json)|*.json'; $dlg.FileName = $(if ($S.Preset -and $S.Preset -ne 'Custom') { [string]$S.Preset } else { 'My EQ' }) + '.json'
-        if ($dlg.ShowDialog($BigEq)) {
+        if ($dlg.ShowDialog($window)) {
             try {
                 @{ Name = [IO.Path]::GetFileNameWithoutExtension($dlg.FileName); Gains = $S.Gains; Bass = $S.Bass; Preamp = $S.Preamp } |
                     ConvertTo-Json -Depth 3 | Set-Content -Path $dlg.FileName -Encoding UTF8
@@ -4568,7 +4479,7 @@ function Open-BigEq {
     $BU.BImport.Add_Click({
         $dlg = New-Object Microsoft.Win32.OpenFileDialog
         $dlg.Filter = 'Unmusique or Thornveil EQ (*.json)|*.json|All files|*.*'
-        if ($dlg.ShowDialog($BigEq)) {
+        if ($dlg.ShowDialog($window)) {
             try {
                 $jo = Get-Content -Path $dlg.FileName -Raw | ConvertFrom-Json
                 $ig = @($jo.Gains | ForEach-Object { [double]$_ })
@@ -4583,38 +4494,29 @@ function Open-BigEq {
             } catch { Big-Note "That file isn't an EQ preset" }
         } })
     $BU.BSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; Refresh-Big -Force; $e.Handled = $true })
-    $bw.Add_Closed({
-        $script:BigEq = $null; $bigTimer.Stop(); $BEQ.Curve = $null
-        Set-EqButtons $true; Set-ShellJoin ''; Set-SharedBackdrop ''
-        if ($null -ne $BEQ.HomeL) { $window.Left = $BEQ.HomeL; $BEQ.HomeL = $null; Queue-Save }
-        $leaveTimer.Stop(); $leaveTimer.Start() })
 
-    # opening: the panel springs up, its rows cascade in, the curve rises from flat and the boost fills
-    $bw.Add_ContentRendered({ try {
-        $BEQ.IntroAt = [DateTime]::Now.AddMilliseconds(260)
+    # opening: the panel widens in one smooth motion and the EQ slides out from behind the card,
+    # then its rows settle in, the curve rises from flat and the points pop in
+    $wg.Add_Loaded({ try {
+        $BEQ.IntroAt = [DateTime]::Now.AddMilliseconds(220)
         Refresh-Big -Force
-        # swings out from the card like a door on a hinge: thin and tilted, opening wide with a little overshoot
-        $skew0 = $(if ($BEQ.Side -eq 'Left') { 9 } else { -9 })
-        Keys $BU.BRoot $OP @(@(0, 0), @(160, 1, 'Soft'))
-        Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.04), @(620, 1, 'Back'))
-        Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.92), @(520, 1, 'Out'))
-        Keys $BU.BRootSkew ([Windows.Media.SkewTransform]::AngleYProperty) @(@(0, $skew0), @(560, 0, 'Out'))
+        Keys $UI.Shell ([Windows.FrameworkElement]::WidthProperty) @(@(0, $CARD_W), @(560, ($CARD_W + $BIG_CW), 'Out'))
+        Keys $BigEq $OP @(@(0, 0), @(120, 0, 'Linear'), @(460, 1, 'Soft'))
         $ri = 0
         foreach ($row in $BU.BHeader, $BU.BMixer, $BU.BToolRow) {
-            $rt = New-Object Windows.Media.TranslateTransform 0, 18; $row.RenderTransform = $rt
-            Keys $row $OP @(@(0, 0), @((90 + $ri * 70), 0, 'Linear'), @((390 + $ri * 70), 1, 'Soft'))
-            Tween $rt $TY 18 0 520 (90 + $ri * 70) 'Out'
+            $rt = New-Object Windows.Media.TranslateTransform 0, 12; $row.RenderTransform = $rt
+            Keys $row $OP @(@(0, 0), @((180 + $ri * 60), 0, 'Linear'), @((460 + $ri * 60), 1, 'Soft'))
+            Tween $rt $TY 12 0 480 (180 + $ri * 60) 'Out'
             $ri++
         }
         $ni = 0
         foreach ($nsc in $BEQ.Scales) {
-            Keys $nsc ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0), @((300 + $ni * 40), 0, 'Linear'), @((640 + $ni * 40), 1, 'Back'))
-            Keys $nsc ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0), @((300 + $ni * 40), 0, 'Linear'), @((640 + $ni * 40), 1, 'Back'))
+            Keys $nsc ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0), @((320 + $ni * 35), 0, 'Linear'), @((620 + $ni * 35), 1, 'Back'))
+            Keys $nsc ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0), @((320 + $ni * 35), 0, 'Linear'), @((620 + $ni * 35), 1, 'Back'))
             $ni++
         }
         $bigTimer.Start()
     } catch { Big-Fail $_ } })
-    $bw.Show()
 }
 
 $UI.EqExpandBtn.Add_Click({ try { if ($BigEq) { Close-BigEq } else { Open-BigEq } } catch { Big-Fail $_ } })
@@ -4864,8 +4766,7 @@ function Set-WinScale([double]$k) {
     $k = [Math]::Round([Math]::Min([double]1.8, [Math]::Max([double]0.7, $k)), 2)
     $S.Scale = $k
     $WinScale.ScaleX = $k; $WinScale.ScaleY = $k
-    if ($BigEq) { $script:ResizeEqPending = $true }
-    $window.Width = 372 * $k; $window.Height = 620 * $k
+    $window.Width = ($WIN_W + $(if ($EqOpen) { $BIG_CW } else { 0 })) * $k; $window.Height = 620 * $k
     # keep it on screen
     $wa = [Windows.SystemParameters]::WorkArea
     if ($window.Left + $window.Width -gt $wa.Right + 8) { $window.Left = [Math]::Max($wa.Left, $wa.Right - $window.Width + 4) }
@@ -4873,8 +4774,6 @@ function Set-WinScale([double]$k) {
     Queue-Save
 }
 Set-WinScale $S.Scale
-$ResizeEqPending = $false
-$window.Add_SizeChanged({ if ($ResizeEqPending -and $BigEq) { $script:ResizeEqPending = $false; try { Resize-BigEq } catch {} } })
 $window.Add_PreviewMouseWheel({ param($src, $e)
     if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
         Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true } })
@@ -4890,7 +4789,7 @@ $window.Add_PreviewKeyDown({ param($src, $e)
     }
     switch ($e.Key) {
         'Space' { $UI.PlayBtn.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $e.Handled = $true }
-        'Escape' { Collapse; $e.Handled = $true }
+        'Escape' { if ($BigEq) { Close-BigEq } else { Collapse }; $e.Handled = $true }
     } })
 
 # ------------------------------------------------------------------ minimize to just the logo
@@ -4898,13 +4797,40 @@ $window.Add_PreviewKeyDown({ param($src, $e)
 # It glows in the accent colour while something is playing.
 $MiniOn = $false
 $ORB_LY = 290; $ORB_HW = 122; $ORB_HC = 66     # lyric column width, logo part width, logo centre inside it
-$OrbFlip = $false
 # the logo window: a fixed-size lyric column + the logo part scaled by the logo size
-function Orb-W([double]$ko) { return ($ORB_LY + $ORB_HW * $ko) }
-function Orb-H([double]$ko) { return [Math]::Max(112.0, 112 * $ko) }
+# where everything sits in the logo window. The logo part is 122 x 112 (scaled); the symbol itself covers about
+# 26..106 across and 16..96 down of that, so the lyric is placed a few pixels off the symbol's real edge.
+$OrbL = @{ Pos = 'left'; HostX = 0.0; HostY = 0.0; W = 412.0; H = 112.0 }
+function Compute-OrbLayout([string]$pos, [double]$ko) {
+    $hw = $ORB_HW * $ko; $hh = 112 * $ko
+    $lyH = [Math]::Ceiling(52 * [double]$S.LyricSize)          # room for two lines
+    $gap = 6
+    $Lo = @{ Pos = $pos }
+    switch ($pos) {
+        'right' { $Lo.HostX = 0; $lx = 106 * $ko + $gap; $Lo.W = $lx + $ORB_LY; $Lo.H = [Math]::Max($hh, $lyH); $Lo.HostY = ($Lo.H - $hh) / 2; $Lo.LyX = $lx; $Lo.LyY = ($Lo.H - $lyH) / 2 }
+        'above' { $Lo.W = [Math]::Max($ORB_LY, $hw); $Lo.LyX = ($Lo.W - $ORB_LY) / 2; $Lo.LyY = 0; $Lo.HostX = ($Lo.W - $hw) / 2; $Lo.HostY = $lyH + $gap - 16 * $ko; $Lo.H = $Lo.HostY + $hh }
+        'below' { $Lo.W = [Math]::Max($ORB_LY, $hw); $Lo.HostX = ($Lo.W - $hw) / 2; $Lo.HostY = 0; $Lo.LyX = ($Lo.W - $ORB_LY) / 2; $Lo.LyY = 96 * $ko + $gap; $Lo.H = $Lo.LyY + $lyH }
+        default { $Lo.Pos = 'left'; $Lo.LyX = 0; $Lo.HostX = $ORB_LY + $gap - 26 * $ko; $Lo.W = $Lo.HostX + $hw; $Lo.H = [Math]::Max($hh, $lyH); $Lo.HostY = ($Lo.H - $hh) / 2; $Lo.LyY = ($Lo.H - $lyH) / 2 }
+    }
+    $Lo.LyH = $lyH
+    return $Lo
+}
+function Apply-OrbLayout($Lo) {
+    $script:OrbL = $Lo
+    $OrbUI.OrbHost.Margin = New-Object Windows.Thickness($Lo.HostX, $Lo.HostY, 0, 0)
+    $OrbUI.OrbLyric.Margin = New-Object Windows.Thickness($Lo.LyX, $Lo.LyY, 0, 0)
+    $OrbUI.OrbLyric.Height = $Lo.LyH
+    $al = switch ($Lo.Pos) { 'left' { 'Right' } 'right' { 'Left' } default { 'Center' } }
+    $va = switch ($Lo.Pos) { 'above' { 'Bottom' } 'below' { 'Top' } default { 'Center' } }
+    foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $tb.TextAlignment = $al; $tb.VerticalAlignment = $va }
+    $OrbWin.Width = $Lo.W; $OrbWin.Height = $Lo.H
+}
+function Orb-W([double]$ko) { return $OrbL.W }
+function Orb-H([double]$ko) { return $OrbL.H }
 # where the logo's centre sits inside that window (the logo moves to the left end when the lyrics flip to the right)
-function Orb-OffX([double]$ko) { if ($OrbFlip) { return ($ORB_HC * $ko) } return ($ORB_LY + $ORB_HC * $ko) }
-function Orb-OffY([double]$ko) { return ((Orb-H $ko) / 2) }
+# the symbol's centre inside the logo window
+function Orb-OffX([double]$ko) { return ($OrbL.HostX + $ORB_HC * $ko) }
+function Orb-OffY([double]$ko) { return ($OrbL.HostY + 56 * $ko) }
 $orbXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -4943,9 +4869,9 @@ $orbXaml = @'
     </Style>
   </Window.Resources>
   <Grid x:Name="OrbRoot">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <!-- the current lyric line, beside the logo. Its size follows Settings > Lyric size only, never the logo size -->
-    <Grid x:Name="OrbLyric" Grid.Column="0" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0" ClipToBounds="False">
+    <!-- the current lyric line, next to the logo (left / right / above / below - Settings > Lyrics beside the logo).
+         Its size follows Settings > Lyric size only, never the logo size. Both are placed in code so they always hug. -->
+    <Grid x:Name="OrbLyric" Width="290" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" ClipToBounds="False">
       <Grid.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.95" Color="#000000"/></Grid.Effect>
       <TextBlock x:Name="OrbLyA" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15.5" FontWeight="Bold"
                  TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" Opacity="0">
@@ -4957,7 +4883,7 @@ $orbXaml = @'
       </TextBlock>
     </Grid>
     <!-- the logo part: this is what the logo size scales -->
-    <Grid x:Name="OrbHost" Grid.Column="1" Width="122" Height="112" VerticalAlignment="Center">
+    <Grid x:Name="OrbHost" Width="122" Height="112" HorizontalAlignment="Left" VerticalAlignment="Top">
     <Canvas x:Name="OrbFx" IsHitTestVisible="False"/>
     <!-- live tempo under the logo (Settings > BPM counter) -->
     <TextBlock x:Name="OrbBpm" Visibility="Collapsed" Text="" Width="80" TextAlignment="Center" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,0"
@@ -5082,7 +5008,7 @@ $mainFxDone.Add_Tick({ $mainFxDone.Stop(); if (-not $MiniOn) { $UI.WinGrid.Effec
 
 function Minimize-ToLogo {
     if ($MiniOn) { return }
-    if ($BigEq) { try { $BigEq.Close() } catch {} }
+    if ($BigEq) { try { Close-BigEq -Instant } catch {} }
     $script:MiniOn = $true
     $orbHider.Stop(); $mainFxDone.Stop()
     $k = [double]$S.Scale
@@ -5388,33 +5314,30 @@ $OrbWin.Add_PreviewMouseWheel({ param($src, $e)
         $e.Handled = $true } })
 # the logo has its own size, separate from the widget
 # lyrics beside the logo go on whichever side isn't against the screen edge (Settings > Logo lyrics side)
-function Set-OrbFlip([bool]$flip) {
-    if ($flip -eq $OrbFlip) { return }
+# put the lyric on a side of the logo; the symbol stays exactly where it is on screen
+function Set-OrbPos([string]$pos) {
     $ko = [double]$S.LogoScale
-    $oldCX = Orb-OffX $ko
-    $script:OrbFlip = $flip
-    # mirror the layout (logo + lyric swap ends), but keep the logo and the text themselves the right way round
-    $OrbUI.OrbRoot.FlowDirection = $(if ($flip) { 'RightToLeft' } else { 'LeftToRight' })
-    $OrbUI.OrbHost.FlowDirection = 'LeftToRight'
-    foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB, $OrbUI.OrbBpm) { $tb.FlowDirection = 'LeftToRight' }
-    foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $tb.TextAlignment = $(if ($flip) { 'Left' } else { 'Right' }) }
-    # the logo stays exactly where it is on screen
-    $OrbWin.Left = $OrbWin.Left + ($oldCX - (Orb-OffX $ko))
+    $ox = $OrbWin.Left + (Orb-OffX $ko); $oy = $OrbWin.Top + (Orb-OffY $ko)
+    Apply-OrbLayout (Compute-OrbLayout $pos $ko)
+    $OrbWin.Left = $ox - (Orb-OffX $ko); $OrbWin.Top = $oy - (Orb-OffY $ko)
 }
+# Auto: beside the logo, on whichever side isn't against the edge of the screen
 function Update-OrbSide {
-    if ($S.LogoLyricSide -eq 'left') { Set-OrbFlip $false; return }
-    if ($S.LogoLyricSide -eq 'right') { Set-OrbFlip $true; return }
+    $want = [string]$S.LogoLyricSide
+    if ($want -in 'left', 'right', 'above', 'below') { Set-OrbPos $want; return }
     $ko = [double]$S.LogoScale
     $ocx = $OrbWin.Left + (Orb-OffX $ko); $ocy = $OrbWin.Top + (Orb-OffY $ko)
     $wa0 = Get-AreaAt $ocx $ocy
     $need = $ORB_LY + 40
-    if (($ocx - $wa0.Left) -lt $need -and ($wa0.Right - $ocx) -ge $need) { Set-OrbFlip $true }
-    elseif (($wa0.Right - $ocx) -lt $need -and ($ocx - $wa0.Left) -ge $need) { Set-OrbFlip $false }
+    $pos = $OrbL.Pos; if ($pos -notin 'left', 'right') { $pos = 'left' }
+    if (($ocx - $wa0.Left) -lt $need -and ($wa0.Right - $ocx) -ge $need) { $pos = 'right' }
+    elseif (($wa0.Right - $ocx) -lt $need -and ($ocx - $wa0.Left) -ge $need) { $pos = 'left' }
+    Set-OrbPos $pos
 }
 function Size-Orb {
     $ko = [double]$S.LogoScale
     $OrbScaleT.ScaleX = $ko; $OrbScaleT.ScaleY = $ko
-    $OrbWin.Width = Orb-W $ko; $OrbWin.Height = Orb-H $ko
+    Apply-OrbLayout (Compute-OrbLayout $OrbL.Pos $ko)
 }
 function Set-LogoScale([double]$v) {
     $v = [Math]::Round([Math]::Min(2.2, [Math]::Max(0.5, $v)), 2)
@@ -5434,7 +5357,7 @@ $UI.MiniBtn.Add_Click({ Minimize-ToLogo })
 
 $window.Add_Closed({
     Release-SingleInstance
-    try { if ($BigEq) { $BigEq.Close() } } catch {}
+    try { if ($BigEq) { Close-BigEq -Instant } } catch {}
     try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
     try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
     try { Set-BrowserMuted $false } catch {}
@@ -5446,12 +5369,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.9.0'
+$AppVersion = '1.9.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- All three EQs (All audio, Spotify, Browser) are now saved and ready at once, and the right one switches on by itself: Spotify plays through your Spotify EQ, browsers through your Browser EQ, and everything else through All audio
-- The EQ picker (the button on the album art and the one in the full EQ) now only chooses which EQ you're editing; it never changes which one you're hearing
-- The status line tells you which one you're editing and, if it's a different one, which EQ is on right now
+- The full EQ is now truly part of the widget: the panel itself widens and the EQ slides out from behind the card in one smooth motion. One panel, one background, one border, rounded corners all round, and no seam
+- Closing it (the arrow, the EQ button or Esc) slides it back in just as smoothly
+- The lyric next to the minimized logo now sits right beside the symbol at every logo size, instead of drifting away when the logo is small
+- New: put that lyric to the left, right, above or below the logo (Settings > Directions > Lyrics beside the logo), or leave it on Auto
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
