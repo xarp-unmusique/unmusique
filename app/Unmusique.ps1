@@ -596,7 +596,7 @@ try {
             $tg0 = [string]$o.Target; if ($tg0 -eq 'Other') { $tg0 = 'Master' } elseif ($tg0 -eq 'Spotify') { $tg0 = 'Media' }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Mic') { $S.Edit = $tg0 }
+            if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Browser', 'Mic') { $S.Edit = $tg0 }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
@@ -4555,9 +4555,11 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 $RouteOk = $false; $RouteFail = ''
 # Master is just the overall sound (no cable). Game, Chat and Spotify each ride one of Voicemeeter's three cables
 # (Input, VAIO3 / In 3 and AUX), Mic rides VB-CABLE.
-$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Mic')
-$ChanRouted = @('Game', 'Chat', 'Media', 'Mic')
-$ChanApp = @('Game', 'Chat', 'Media')
+# Browser: browsers only ever play to Windows' default output, so while Browser is on its cable becomes the default
+# (your speakers stay where everything ends up). Anything else left on "default" plays through Browser too.
+$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Browser', 'Mic')
+$ChanRouted = @('Game', 'Chat', 'Media', 'Browser', 'Mic')
+$ChanApp = @('Game', 'Chat', 'Media', 'Browser')
 # which cables a channel may use
 function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable|VB-Audio Cable\b|\bVB-CABLE\b|Hi-?Fi Cable') { return 'vb' }; return '' }
 # a device can be passed in whole (its driver name counts too), or just a name
@@ -5306,14 +5308,21 @@ function Update-Routes {
         Push-ChanEq $cn
     }
     try { Update-SpareMutes } catch {}
-    Ensure-AuxDefault
     Ensure-RealDefault
 }
 # Windows' default output must be your real speakers / headphones, never one of the channel cables: if it's a cable,
 # every app that plays to "default" lands on that channel and can't be moved off it (Voicemeeter's setup can do this)
+function Browser-Default { return ($S.Channels -and [string]$S.RouteBrowser -and -not ($S.ChanOff -and $S.ChanOff['Browser'])) }
 function Ensure-RealDefault {
     if (-not $RouteOk) { return }
     $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
+    if (Browser-Default) {
+        # remember your real speakers first, so everything still ends up there
+        if (-not $S.OutId) { $ph1 = Get-Physical -Fresh; if ($ph1) { $S.OutId = $ph1; Queue-Save } }
+        if ($def -ne [string]$S.RouteBrowser) { if ([UmRoute]::SetDefaultOutput([string]$S.RouteBrowser)) { $script:BrowserDefSet = $true; $PhysCache.At = [DateTime]::MinValue } }
+        else { $script:BrowserDefSet = $true }
+        return
+    }
     if (-not $def) { return }
     $isCab = $false; foreach ($c in @(Get-Outputs)) { if ($c.Id -eq $def -and $c.Cable) { $isCab = $true } }
     if (-not $isCab) { return }
@@ -5322,7 +5331,11 @@ function Ensure-RealDefault {
         Write-Log 'channels' ('Windows'' default output was a cable (' + [UmRoute]::NameOfId($def) + '); put it back to ' + [UmRoute]::NameOfId($ph))
         $PhysCache.At = [DateTime]::MinValue
     }
+    $script:BrowserDefSet = $false
 }
+$BrowserDefSet = $false
+# where "Speakers" is for an app: with Browser holding the default, your real speakers by name; otherwise just the default
+function Speaker-Target { if (Browser-Default) { return [string](Get-Physical) } return '' }
 # "Other apps go to Aux": the Aux cable becomes Windows' default output while Unmusique runs (put back when it closes)
 $AuxSet = $false
 $SpareQuiet = @{}
@@ -5335,6 +5348,7 @@ function Ensure-AuxDefault {
     } else { Restore-Default }
 }
 function Restore-Default {
+    if ($RouteOk -and $BrowserDefSet) { $ph2 = Get-Physical -Fresh; if ($ph2) { try { [void][UmRoute]::SetDefaultOutput($ph2) } catch {} }; $script:BrowserDefSet = $false }
     if (-not $RouteOk) { return }
     $aux = [string]$S.RouteAux; $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
     if ($aux -and $def -eq $aux) { $ph = Get-Physical -Fresh; if ($ph) { [void][UmRoute]::SetDefaultOutput($ph) } }
@@ -5380,7 +5394,7 @@ $ChanApps = @{
 }
 function Guess-Channel([string]$proc) {
     $pl = $proc.ToLowerInvariant()
-    foreach ($cn in 'Chat', 'Media') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
+    foreach ($cn in 'Chat', 'Media', 'Browser') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
     try {
         $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
         if ($path -match '(?i)steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
@@ -5411,7 +5425,7 @@ function Release-StrayApps {
     foreach ($ln in @([UmRoute]::SessionsActive())) {
         $pp = ([string]$ln).Split('|', 2); if ($pp.Count -ne 2) { continue }
         if ($cab[$pp[1]] -and -not $live[$pp[1]] -and $pp[0] -ne 'Unmusique') {
-            try { [void][UmRoute]::SetAppOutput($pp[0], ''); $S.AppMap.Remove($pp[0].ToLowerInvariant()); $script:AutoSorted.Remove($pp[0].ToLowerInvariant()); Queue-Save } catch {}
+            try { [void][UmRoute]::SetAppOutput($pp[0], (Speaker-Target)); $S.AppMap.Remove($pp[0].ToLowerInvariant()); $script:AutoSorted.Remove($pp[0].ToLowerInvariant()); Queue-Save } catch {}
         }
     }
 }
@@ -5421,7 +5435,7 @@ function Chan-OfDevice([string]$dev) {
 }
 function Assign-App([string]$proc, [string]$cn) {
     if (-not (Load-Router)) { return $false }
-    $dev = $(if ($cn) { [string]$S[('Route' + $cn)] } else { '' })
+    $dev = $(if ($cn) { [string]$S[('Route' + $cn)] } else { Speaker-Target })
     if ($cn -and -not $dev) { Set-Note ('Pick a cable for ' + $cn + ' first'); return $false }
     $n = [UmRoute]::SetAppOutput($proc, $dev)
     if ($n -lt 0) { Set-Note 'Windows didn''t let Unmusique move that app. Use App volume settings instead.'; try { Start-Process 'ms-settings:apps-volume' } catch {}; return $false }
@@ -5553,7 +5567,7 @@ function Check-RenamePending {
     if (@($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { return }
     $S.RenamePending = $false; Queue-Save
     $n0 = Finish-CableSetup
-    $CableJob.Result = 'Your cables are ready and Game, Chat, Spotify and Mic are on.'
+    $CableJob.Result = 'Your cables are ready and Game, Chat, Spotify, Browser and Mic are on.'
     Refresh-PerApp
     # finish naming them in Windows (the admin prompt you'd expect from the install you started)
     Auto-NameCables
@@ -5594,7 +5608,7 @@ $chanTimer.Start()
 # ---- more cables: how many there are, how many channels need, and every way to get more
 $CableSources = @(
     @('VB-CABLE', 'Free. Carries your Mic.', 'https://vb-audio.com/Cable/', '^CABLE (Input|Output)|VB-Audio Virtual Cable'),
-    @('Voicemeeter Banana', 'Free. Its three cables carry Game, Chat and Spotify.', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
+    @('Voicemeeter Banana', 'Free. Its cables carry Game, Chat, Spotify and Browser.', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
 # ---- "Download all cables": fetches every free cable from VB-Audio's own site and installs them in one go
 # (one admin prompt). A+B and C+D are pay-what-you-want, so those only open VB-Audio's shop.
 $CablePaidUrls = @()
@@ -5679,7 +5693,7 @@ function Start-CableInstall {
         # nothing to download: just get the channels set up with what's there
         $S.NameSkip = ''; $n0 = Finish-CableSetup; Auto-NameCables
         $left = @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] } | ForEach-Object { $ChanInfo[$_].Label })
-        $CableJob.Result = $(if (-not $left.Count) { 'All set: Game, Chat, Spotify and Mic are on.' } else { 'Set up ' + $n0 + ' channels. ' + ($left -join ', ') + ' still need' + $(if ($left.Count -eq 1) { 's' } else { '' }) + ' a cable that Windows has switched on: restart your PC (or enable it in Sound settings) and Unmusique finishes by itself.' })
+        $CableJob.Result = $(if (-not $left.Count) { 'All set: Game, Chat, Spotify, Browser and Mic are on.' } else { 'Set up ' + $n0 + ' channels. ' + ($left -join ', ') + ' still need' + $(if ($left.Count -eq 1) { 's' } else { '' }) + ' a cable that Windows has switched on: restart your PC (or enable it in Sound settings) and Unmusique finishes by itself.' })
         if ($left.Count) { $S.RenamePending = $true; Queue-Save; $renameTimer.Start() }
         Refresh-PerApp; return
     }
@@ -5777,15 +5791,16 @@ function Auto-AssignCables([switch]$Force) {
     $used = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $used[$rid] = $true } }
     $cabsAll = @(Get-Cables)
     $n = 0
-    foreach ($cn in 'Mic', 'Game', 'Media', 'Chat') {
+    foreach ($cn in 'Mic', 'Game', 'Media', 'Chat', 'Browser') {
         if ([string]$S[('Route' + $cn)]) { continue }
         if (-not $Force -and $S.ChanOff -and $S.ChanOff[$cn]) { continue }   # you switched it off
         $fit = @($cabsAll | Where-Object { -not $used[$_.Id] -and (Cable-Fits $cn $_) })
         # Voicemeeter's main input for Game, its AUX input for Spotify
         $pref = @()
-        if ($cn -eq 'Game') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -notmatch 'AUX|VAIO ?3|In 3' }) }
+        if ($cn -eq 'Game') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -notmatch 'AUX|VAIO ?[2-5]|In [2-5]' }) }
         elseif ($cn -eq 'Media') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'AUX' }) }
         elseif ($cn -eq 'Chat') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'VAIO ?3|In 3' }) }
+        elseif ($cn -eq 'Browser') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'VAIO ?4|In 4' }) }
         $pick = @(@($pref) + @($fit) | Select-Object -First 1)
         if (-not $pick.Count) { continue }
         $S[('Route' + $cn)] = $pick[0].Id; $used[$pick[0].Id] = $true; $n++
@@ -5863,11 +5878,11 @@ function Add-MoreCables($into, $cables, $outs) {
     $t1 = New-GreenText $(switch ($mode0) { 'busy' { 'Installing cables...' } 'download' { 'Download all' } 'restart' { $(if ($CardArm) { 'Click again to restart now' } else { 'Restart your PC to finish' }) } 'off' { 'Switch the cables on' } 'setup' { 'Set up channels' } default { 'All set' } }) $ink 13 $true
     $t2 = New-GreenText $(switch ($mode0) {
             'busy' { [string]$CableJob.Step }
-            'download' { 'Installs ' + ($cst.Missing -join ' and ') + ', then sets up Game, Chat, Spotify and Mic by itself. Free, all in one go' }
+            'download' { 'Installs ' + ($cst.Missing -join ' and ') + ', then sets up Game, Chat, Spotify, Browser and Mic by itself. Free, all in one go' }
             'restart' { $(if ($CableJob.Busy) { '' } elseif ($CardArm) { 'Save anything you''re working on first' } else { ($cst.NotOn -join ' and ') + ' installed. Windows switches ' + $(if ($cst.NotOn.Count -gt 1) { 'them' } else { 'it' }) + ' on after a restart, then Unmusique finishes by itself' }) }
             'off' { ($cst.NotOn -join ' and ') + ' is installed but switched off in Windows. Click to open Sound settings and enable it' }
             'setup' { 'Everything''s downloaded. Gives each channel its cable and turns it on' }
-            default { 'Game, Chat and Spotify run on Voicemeeter, Mic on VB-CABLE' } }) $ink2 10.5 $false
+            default { 'Game, Chat, Spotify and Browser run on Voicemeeter, Mic on VB-CABLE' } }) $ink2 10.5 $false
     [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
     $PerAppUI.CableStep = $(if ($CableJob.Busy) { $t2 } else { $null })
     $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true
@@ -6055,6 +6070,7 @@ function Build-AppEq {
                 'Game' { 'Games go here (Unmusique sorts them for you, or pick "Unmusique Game Cable" as the output in a game).' }
                 'Chat' { 'Discord and other voice chat go here by themselves. If Discord stays on another channel: Discord > Settings > Voice & Video > Output Device > Default.' }
                 'Media' { 'Spotify and music players go here.' }
+                'Browser' { 'Browsers (YouTube, Twitch...) always play to Windows'' default, so while Browser is on, its cable is the default. Anything else left on default plays here too; your speakers still get it all.' }
                 'Mic' { 'In Discord: Settings > Voice & Video > Input Device > Unmusique Mic Cable.' } })
             $ht2 = New-GreenText $hint '#7E9587' 10.5 $false; $ht2.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($ht2)
         }
@@ -6062,7 +6078,7 @@ function Build-AppEq {
     # other apps -> Aux, and automatic sorting
     $in = New-GreenCard $UI.AppEqList 'SORTING APPS'
     $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
-    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Discord to Chat, Spotify and music players to Spotify. Everything else stays on Master'))
+    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Discord to Chat, Spotify and music players to Spotify. Browsers and everything else play through Browser'))
     [void]$row.Children.Add((New-GreenSwitch ([bool]$S.AutoSort) 'autosort'))
     [void]$in.Children.Add($row)
     Add-GreenDivider $in
@@ -9054,10 +9070,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.18.3'
+$AppVersion = '1.19.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Channels now follow the cable names: a cable named "Unmusique Chat Cable" is always the Chat channel, so an app you point at that cable (like Discord) shows up and sounds in Chat. Before, the names and the channels could get out of step.
+The Browser channel is back. Browsers only ever play to Windows' default output, so while Browser is on, its cable becomes the default: YouTube, Twitch and anything else left on "default" get their own EQ and volume, and everything still ends up on your speakers.
+Turning Browser or Channels off, or closing Unmusique, puts your speakers back as the default.
+Browser uses Voicemeeter's 4th cable and sets itself up like the others.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -9406,7 +9424,7 @@ function Show-UpdatePill([string]$mode) {
     $UI.UpdMarkRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null); $UI.UpdMarkRot.Angle = 0
     if ($mode -eq 'reboot') {
         $UI.UpdPillText.Text = 'Restart your PC to finish your channels'
-        $UI.UpdPill.ToolTip = 'Your new audio cables only switch on after a restart. Unmusique sets up Game, Chat, Spotify and Mic by itself when you''re back.'
+        $UI.UpdPill.ToolTip = 'Your new audio cables only switch on after a restart. Unmusique sets up Game, Chat, Spotify, Browser and Mic by itself when you''re back.'
     } elseif ($mode -eq 'ready') {
         $UI.UpdPillText.Text = 'Restart to update to ' + $Upd.Version
         $tg = @($Upd.Tags | Where-Object { $_ })

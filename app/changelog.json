@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.19.0",
+  "date": "2026-12-17",
+  "tags": "channels",
+  "notes": [
+   "The Browser channel is back. Browsers only ever play to Windows' default output, so while Browser is on, its cable becomes the default: YouTube, Twitch and anything else left on \"default\" get their own EQ and volume, and everything still ends up on your speakers.",
+   "Turning Browser or Channels off, or closing Unmusique, puts your speakers back as the default.",
+   "Browser uses Voicemeeter's 4th cable and sets itself up like the others."
+  ]
+ },
+ {
   "version": "1.18.3",
   "date": "2026-12-17",
   "tags": "fixes, channels",

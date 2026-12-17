@@ -1,2 +1,4 @@
-tags: fixes, channels
-Channels now follow the cable names: a cable named "Unmusique Chat Cable" is always the Chat channel, so an app you point at that cable (like Discord) shows up and sounds in Chat. Before, the names and the channels could get out of step.
+tags: channels
+The Browser channel is back. Browsers only ever play to Windows' default output, so while Browser is on, its cable becomes the default: YouTube, Twitch and anything else left on "default" get their own EQ and volume, and everything still ends up on your speakers.
+Turning Browser or Channels off, or closing Unmusique, puts your speakers back as the default.
+Browser uses Voicemeeter's 4th cable and sets itself up like the others.
