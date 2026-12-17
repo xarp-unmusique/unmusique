@@ -25,7 +25,7 @@ try: data = json.load(open(path, encoding='utf-8'))
 except Exception: data = []
 num = int(os.environ.get('NUM', '0'))
 if any(d.get('id') == num for d in data): done(False, 'already added')
-data.insert(0, {'id': num, 'name': name, 'author': author, 'github': os.environ.get('LOGIN', ''), 'note': note,
+data.insert(0, {'id': num, 'name': name, 'author': author, 'username': re.sub(r'[^A-Za-z0-9_]', '', str(p.get('username') or ''))[:24], 'github': os.environ.get('LOGIN', ''), 'note': note,
                 'gains': gains, 'preamp': preamp, 'bass': bool(p.get('bass')), 'made': (os.environ.get('CREATED') or '')[:10]})
 data = data[:500]
 json.dump(data, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

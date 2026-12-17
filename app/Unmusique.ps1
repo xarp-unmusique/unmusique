@@ -34,6 +34,7 @@ function Write-Log([string]$area, [string]$text) {
     } catch {}
 }
 $StatePath = Join-Path $DataDir 'state.json'
+$StateBak = Join-Path $DataDir 'state.backup.json'
 $PresetPath = Join-Path $DataDir 'presets.json'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
@@ -524,101 +525,217 @@ $BuiltIn = [ordered]@{
 }
 $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
 
-$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
+$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteAux = ''; RouteMic = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
 $UserPresets = [ordered]@{}
 
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
+# Your settings live in %APPDATA%\Unmusique, apart from the app, so updates never touch them. Each setting is read on
+# its own: if one can't be read (say a newer version stored it differently), only that one falls back to its default.
+$LoadErrs = @(); $StateLoaded = $false
 try {
     $j = Read-Text $StatePath
-    if ($j) {
-        $o = $j | ConvertFrom-Json
-        if ($null -ne $o.Preamp) { $S.Preamp = [double]$o.Preamp }
-        elseif ($o.Volume) { $S.Preamp = 20 * [Math]::Log10([Math]::Max(100.0, [double]$o.Volume) / 100.0) }   # older versions stored a %
-        $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, $S.Preamp))
-        if ($o.Gains -and @($o.Gains).Count -eq 10) { $S.Gains = [double[]]@($o.Gains) }
-        $S.Bass = [bool]$o.Bass
-        if ($null -ne $o.Enabled) { $S.Enabled = [bool]$o.Enabled }
-        if ($o.Preset) { $S.Preset = [string]$o.Preset }
-        $acc = if ($o.Accent) { [string]$o.Accent } elseif ($o.Look -and $o.Look.Accent) { [string]$o.Look.Accent } else { '' }
-        if ($acc -match '^#[0-9A-Fa-f]{6}$') { $S.Accent = $acc }
-        if ($null -ne $o.Lyrics) { $S.Lyrics = [bool]$o.Lyrics }
-        if ($null -ne $o.Left) { $S.Left = [double]$o.Left; $S.Top = [double]$o.Top }
-        $tg0 = [string]$o.Target; if ($tg0 -eq 'Other') { $tg0 = 'Master' } elseif ($tg0 -in 'Spotify', 'Browser') { $tg0 = 'Media' }
-        if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Aux', 'Mic') { $S.Edit = $tg0 }
-        if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
-        if ($o.Mini) { $S.Mini = $true }
-        if ($o.Font) { $S.Font = [string]$o.Font }
-        if ($null -ne $o.BeatFx) { $S.BeatFx = [bool]$o.BeatFx }
-        if ($null -ne $o.ShowBpm) { $S.ShowBpm = [bool]$o.ShowBpm }
-        if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
-        foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
-        if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
-        foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right', 'above', 'below') { $S[$dk] = [string]$o.$dk } }
-        if ($null -ne $o.LyricShift) { $S.LyricShift = [Math]::Min(2.0, [Math]::Max(-2.0, [double]$o.LyricShift)) }
-        if ([string]$o.LogoStyle -in 'solid', 'glass', 'neon', 'clear') { $S.LogoStyle = [string]$o.LogoStyle }
-        if ([string]$o.LogoColor -match '^(album|accent|#[0-9A-Fa-f]{6})$') { $S.LogoColor = [string]$o.LogoColor }
-        if ($null -ne $o.LogoGrad) { $S.LogoGrad = [bool]$o.LogoGrad }
-        if ($o.LogoOpacity) { $S.LogoOpacity = [Math]::Min(1.0, [Math]::Max(0.2, [double]$o.LogoOpacity)) }
-        if ([string]$o.LogoGlow -in 'off', 'soft', 'strong') { $S.LogoGlow = [string]$o.LogoGlow }
-        if ($null -ne $o.LogoShadow) { $S.LogoShadow = [bool]$o.LogoShadow }
-        if ([string]$o.PulseMode -in 'tempo', 'music') { $S.PulseMode = [string]$o.PulseMode }
-        if ([string]$o.LogoDesign -in 'unmusique', 'amor', 'vanille', 'ciao') { $S.LogoDesign = [string]$o.LogoDesign }
-        if ([string]$o.LogoColor -eq 'design') { $S.LogoColor = 'design' }
-        if ($o.LogoColorBy) { foreach ($lc0 in $o.LogoColorBy.PSObject.Properties) { if ([string]$lc0.Value -match '^(album|accent|design|#[0-9A-Fa-f]{6})$') { $S.LogoColorBy[[string]$lc0.Name] = [string]$lc0.Value } } }
-        if ($o.CommAuthor) { $S.CommAuthor = [string]$o.CommAuthor }
-        if ($o.AppEqSeen) { $S.AppEqSeen = $true }
+    $o = $null
+    $mainBad = $false
+    if ($j) { try { $o = $j | ConvertFrom-Json } catch { $mainBad = $true; $LoadErrs += 'state.json could not be read' } }
+    if (-not $o) {
+        # a broken or missing state.json: use the backup from the last good save
+        $jb = Read-Text $StateBak
+        if ($jb) { try { $o = $jb | ConvertFrom-Json; Write-Log 'settings' 'restored settings from the backup' } catch {} }
+    }
+    if ($mainBad) { try { Copy-Item -LiteralPath $StatePath -Destination ($StatePath + '.unreadable-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force } catch {} }
+    if ($o) {
+        try {
+            if ($null -ne $o.Preamp) { $S.Preamp = [double]$o.Preamp }
+            elseif ($o.Volume) { $S.Preamp = 20 * [Math]::Log10([Math]::Max(100.0, [double]$o.Volume) / 100.0) }   # older versions stored a %
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, $S.Preamp))
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.Gains -and @($o.Gains).Count -eq 10) { $S.Gains = [double[]]@($o.Gains) }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            $S.Bass = [bool]$o.Bass
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.Enabled) { $S.Enabled = [bool]$o.Enabled }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.Preset) { $S.Preset = [string]$o.Preset }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            $acc = if ($o.Accent) { [string]$o.Accent } elseif ($o.Look -and $o.Look.Accent) { [string]$o.Look.Accent } else { '' }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($acc -match '^#[0-9A-Fa-f]{6}$') { $S.Accent = $acc }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.Lyrics) { $S.Lyrics = [bool]$o.Lyrics }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.Left) { $S.Left = [double]$o.Left; $S.Top = [double]$o.Top }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            $tg0 = [string]$o.Target; if ($tg0 -eq 'Other') { $tg0 = 'Master' } elseif ($tg0 -eq 'Spotify') { $tg0 = 'Media' }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic') { $S.Edit = $tg0 }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.Mini) { $S.Mini = $true }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.Font) { $S.Font = [string]$o.Font }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.BeatFx) { $S.BeatFx = [bool]$o.BeatFx }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.ShowBpm) { $S.ShowBpm = [bool]$o.ShowBpm }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right', 'above', 'below') { $S[$dk] = [string]$o.$dk } }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.LyricShift) { $S.LyricShift = [Math]::Min(2.0, [Math]::Max(-2.0, [double]$o.LyricShift)) }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.LogoStyle -in 'solid', 'glass', 'neon', 'clear') { $S.LogoStyle = [string]$o.LogoStyle }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.LogoColor -match '^(album|accent|#[0-9A-Fa-f]{6})$') { $S.LogoColor = [string]$o.LogoColor }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.LogoGrad) { $S.LogoGrad = [bool]$o.LogoGrad }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.LogoOpacity) { $S.LogoOpacity = [Math]::Min(1.0, [Math]::Max(0.2, [double]$o.LogoOpacity)) }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.LogoGlow -in 'off', 'soft', 'strong') { $S.LogoGlow = [string]$o.LogoGlow }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.LogoShadow) { $S.LogoShadow = [bool]$o.LogoShadow }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.PulseMode -in 'tempo', 'music') { $S.PulseMode = [string]$o.PulseMode }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.LogoDesign -in 'unmusique', 'amor', 'vanille', 'ciao') { $S.LogoDesign = [string]$o.LogoDesign }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.LogoColor -eq 'design') { $S.LogoColor = 'design' }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.LogoColorBy) { foreach ($lc0 in $o.LogoColorBy.PSObject.Properties) { if ([string]$lc0.Value -match '^(album|accent|design|#[0-9A-Fa-f]{6})$') { $S.LogoColorBy[[string]$lc0.Name] = [string]$lc0.Value } } }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.CommAuthor) { $S.CommAuthor = [string]$o.CommAuthor }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.AppEqSeen) { $S.AppEqSeen = $true }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         # channels (older versions: per-app EQ / Game & Chat outputs carry over)
-        $S.Channels = [bool]($o.Channels -or $o.PerApp -or $o.ChatMix)
-        foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteAux', 'RouteMic', 'MicIn', 'OutId') { if ($o.$rk) { $S[$rk] = [string]$o.$rk } }
-        if (-not $S.RouteMedia) { $S.RouteMedia = $(if ($o.RouteSpotify) { [string]$o.RouteSpotify } else { [string]$o.RouteBrowser }) }
-        if ($null -ne $o.AuxDefault) { $S.AuxDefault = [bool]$o.AuxDefault }
-        if ($null -ne $o.AutoSort) { $S.AutoSort = [bool]$o.AutoSort }
-        if ($o.AppMap) { foreach ($ap in $o.AppMap.PSObject.Properties) { $S.AppMap[[string]$ap.Name] = [string]$ap.Value } }
-        if ([string]$o.BtnStyle -in 'soft', 'dark', 'light', 'outline', 'accent') { $S.BtnStyle = [string]$o.BtnStyle }
-        if ([string]$o.BtnStrength -in 'subtle', 'normal', 'strong') { $S.BtnStrength = [string]$o.BtnStrength }
-        if ($null -ne $o.BtnShadow) { $S.BtnShadow = [bool]$o.BtnShadow }
-        if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
-        if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
-        if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
-        if ($o.Profiles) {
-            # each channel's own EQ, boost, preset, volume, mute and on/off; older versions had All audio / Spotify / Browser
-            $S.Profiles = @{}
-            $from = @{ Master = @('Master', 'Other'); Game = @('Game'); Chat = @('Chat'); Media = @('Media', 'Spotify', 'Browser'); Aux = @('Aux'); Mic = @('Mic') }
-            foreach ($pn in $from.Keys) {
-                foreach ($src in $from[$pn]) {
-                    $po = $o.Profiles.$src
-                    if ($po -and @($po.Gains).Count -eq 10) {
-                        $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
-                                              Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$po.Preamp))
-                                              Vol = $(if ($null -ne $po.Vol) { [Math]::Max(0.0, [Math]::Min(1.0, [double]$po.Vol)) } else { 1.0 })
-                                              Mute = [bool]$po.Mute; On = $(if ($null -ne $po.On) { [bool]$po.On } elseif ($pn -eq 'Master') { [bool]$S.Enabled } else { $true }) }
-                        break
+        try {
+            $S.Channels = [bool]($o.Channels -or $o.PerApp -or $o.ChatMix)
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { if ($o.$rk) { $S[$rk] = [string]$o.$rk } }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if (-not $S.RouteMedia -and $o.RouteSpotify) { $S.RouteMedia = [string]$o.RouteSpotify }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.AuxDefault) { $S.AuxDefault = [bool]$o.AuxDefault }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.AutoSort) { $S.AutoSort = [bool]$o.AutoSort }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.AppMap) { foreach ($ap in $o.AppMap.PSObject.Properties) { $S.AppMap[[string]$ap.Name] = [string]$ap.Value } }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.BtnStyle -in 'soft', 'dark', 'light', 'outline', 'accent') { $S.BtnStyle = [string]$o.BtnStyle }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ([string]$o.BtnStrength -in 'subtle', 'normal', 'strong') { $S.BtnStrength = [string]$o.BtnStrength }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($null -ne $o.BtnShadow) { $S.BtnShadow = [bool]$o.BtnShadow }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
+            if ($null -ne $o.WelcomeMsg) { $S.WelcomeMsg = [string]$o.WelcomeMsg }
+            if ($null -ne $o.WelcomeSub) { $S.WelcomeSub = [string]$o.WelcomeSub }
+            if ([string]$o.WelcomeLayout -in 'card', 'center', 'minimal') { $S.WelcomeLayout = [string]$o.WelcomeLayout }
+            if ([string]$o.WelcomeBg -in 'accent', 'profile', 'dark', 'glass') { $S.WelcomeBg = [string]$o.WelcomeBg }
+            if ($o.WelcomeSecs) { $S.WelcomeSecs = [Math]::Min(8.0, [Math]::Max(1.0, [double]$o.WelcomeSecs)) }
+            if ($o.Prof) { foreach ($pk in 'Display', 'User', 'Bio', 'Artist', 'Link', 'Color', 'Avatar', 'AvatarUrl') { if ($null -ne $o.Prof.$pk) { $S.Prof[$pk] = [string]$o.Prof.$pk } } }
+            if ($o.LyricOpacity) { $S.LyricOpacity = [Math]::Min(1.0, [Math]::Max(0.1, [double]$o.LyricOpacity)) }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+        try {
+            if ($o.Profiles) {
+                # each channel's own EQ, boost, preset, volume, mute and on/off; older versions had All audio / Spotify / Browser
+                $S.Profiles = @{}
+                $from = @{ Master = @('Master', 'Other'); Game = @('Game'); Chat = @('Chat'); Media = @('Media', 'Spotify'); Browser = @('Browser'); Aux = @('Aux'); Mic = @('Mic') }
+                foreach ($pn in $from.Keys) {
+                    foreach ($src in $from[$pn]) {
+                        $po = $o.Profiles.$src
+                        if ($po -and @($po.Gains).Count -eq 10) {
+                            $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
+                                                  Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$po.Preamp))
+                                                  Vol = $(if ($null -ne $po.Vol) { [Math]::Max(0.0, [Math]::Min(1.0, [double]$po.Vol)) } else { 1.0 })
+                                                  Mute = [bool]$po.Mute; On = $(if ($null -ne $po.On) { [bool]$po.On } elseif ($pn -eq 'Master') { [bool]$S.Enabled } else { $true }) }
+                            break
+                        }
                     }
                 }
             }
-        }
+        } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
     }
-} catch {}
+    $StateLoaded = $true
+} catch { $LoadErrs += $_.Exception.Message }
+if ($LoadErrs.Count) { try { Write-Log 'settings' ('some settings used defaults: ' + ($LoadErrs -join ' | ')) } catch {} }
 # first run (or an older version): every app starts with the current EQ
 function New-ChanProfile { return @{ Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Preset = 'Flat'; Preamp = 0.0; Vol = 1.0; Mute = $false; On = $true } }
 if (-not $S.Profiles) { $S.Profiles = @{} }
 if (-not $S.Profiles['Master']) { $S.Profiles['Master'] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp; Vol = 1.0; Mute = $false; On = [bool]$S.Enabled } }
-foreach ($pn in 'Game', 'Chat', 'Media', 'Aux', 'Mic') { if (-not $S.Profiles[$pn]) { $S.Profiles[$pn] = New-ChanProfile } }
+foreach ($pn in 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic') { if (-not $S.Profiles[$pn]) { $S.Profiles[$pn] = New-ChanProfile } }
 # the editor starts on the channel you picked last time
 $S.Gains = [double[]]$S.Profiles[$S.Edit].Gains.Clone(); $S.Bass = $S.Profiles[$S.Edit].Bass
 $S.Preset = $S.Profiles[$S.Edit].Preset; $S.Preamp = $S.Profiles[$S.Edit].Preamp; $S.Enabled = [bool]$S.Profiles[$S.Edit].On
 try {
     $j = Read-Text $PresetPath
-    if ($j) { foreach ($p in @($j | ConvertFrom-Json)) {
+    $pj = $null; if ($j) { try { $pj = @($j | ConvertFrom-Json) } catch {} }
+    if ($null -eq $pj) { $jb = Read-Text ($PresetPath + '.backup'); if ($jb) { try { $pj = @($jb | ConvertFrom-Json) } catch {} } }
+    if ($pj) { foreach ($p in $pj) {
         if ($p.Name -and @($p.Gains).Count -eq 10) { $UserPresets[[string]$p.Name] = @{ Gains = [double[]]@($p.Gains); Bass = [bool]$p.Bass } }
     } }
 } catch {}
@@ -658,15 +775,24 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteAux', 'RouteMic', 'MicIn', 'OutId') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
-        $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
-    } catch {}
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.Schema = 3
+        Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
+    } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
+}
+# write a settings file safely: to a temp file first, then swap it in, keeping the previous good copy as a backup.
+# A crash or power cut mid-save can't leave a half-written (and so "reset") file behind.
+function Write-SafeJson([string]$path, [string]$bak, [string]$json) {
+    if (-not $StateLoaded -or [string]::IsNullOrWhiteSpace($json)) { return }
+    $tmp = $path + '.tmp'
+    [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding($false)))
+    if (Test-Path -LiteralPath $path) { [IO.File]::Replace($tmp, $path, $bak) } else { [IO.File]::Move($tmp, $path) }
 }
 
 function Save-Presets {
     $arr = @()
     foreach ($k in $UserPresets.Keys) { $arr += @{ Name = $k; Gains = $UserPresets[$k].Gains; Bass = $UserPresets[$k].Bass } }
-    ConvertTo-Json -InputObject $arr -Depth 4 | Set-Content -Path $PresetPath -Encoding UTF8
+    try { Write-SafeJson $PresetPath ($PresetPath + '.backup') (ConvertTo-Json -InputObject $arr -Depth 4) } catch {}
 }
 
 # ------------------------------------------------------------------ UI
@@ -1256,10 +1382,22 @@ $xaml = @'
             <Grid.RenderTransform><TranslateTransform x:Name="SetX" X="40"/></Grid.RenderTransform>
             <Grid Margin="14,12,8,10">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid Grid.Row="0" Margin="0,0,6,0">
-                <Button x:Name="SetBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
-                <TextBlock Text="Settings" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="44,0,0,0"/>
-              </Grid>
+              <StackPanel Grid.Row="0" Margin="0,0,6,0">
+                <Grid>
+                  <Button x:Name="SetBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
+                  <TextBlock Text="Settings" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="44,0,0,0"/>
+                </Grid>
+                <!-- search: finds settings by name and by what they do -->
+                <Border x:Name="SetSearchBox" CornerRadius="15" Height="32" Margin="0,10,0,0" Background="#14FFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1">
+                  <Grid>
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="#8D8A98" VerticalAlignment="Center" Margin="12,1,0,0" IsHitTestVisible="False"/>
+                    <TextBox x:Name="SetSearch" Background="Transparent" BorderThickness="0" Foreground="#ECECF2" CaretBrush="#FFFFFF" FontSize="12.5"
+                             VerticalContentAlignment="Center" Margin="32,0,30,0" Padding="0"/>
+                    <TextBlock x:Name="SetSearchHint" Text="Search settings" Foreground="#77747F" FontSize="12.5" VerticalAlignment="Center" Margin="33,0,0,1" IsHitTestVisible="False"/>
+                    <Button x:Name="SetSearchClear" Style="{StaticResource Round}" Width="22" Height="22" FontSize="8" Content="&#xE711;" HorizontalAlignment="Right" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="Clear the search"/>
+                  </Grid>
+                </Border>
+              </StackPanel>
               <!-- the whole page scrolls, so nothing has to be squeezed -->
               <ScrollViewer x:Name="SetScroll" Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ScrollViewer.Resources>
@@ -1276,9 +1414,11 @@ $xaml = @'
                     </Setter.Value></Setter>
                   </Style>
                 </ScrollViewer.Resources>
-                <StackPanel Margin="0,0,8,6">
-                  <Border CornerRadius="14" Background="#10FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Padding="14,4">
-                    <StackPanel>
+                <StackPanel x:Name="SetPage" Margin="0,0,8,6">
+                  <TextBlock x:Name="SetNoMatch" Text="No settings match that. Try another word." Foreground="#8D8A98" FontSize="12" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
+                  <TextBlock x:Name="SetTopHead" Text="LYRICS &amp; COLOURS" Foreground="#77747F" FontSize="10.5" FontWeight="SemiBold" Margin="4,2,0,8"/>
+                  <Border x:Name="SetTopCardBox" CornerRadius="14" Background="#10FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Padding="14,4">
+                    <StackPanel x:Name="SetTopCard">
                   <Grid Height="44">
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="Lyrics" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
@@ -1302,7 +1442,7 @@ $xaml = @'
                   </Grid>
                     </StackPanel>
                   </Border>
-                  <Grid Margin="4,18,0,8">
+                  <Grid x:Name="SetFontHead" Margin="4,18,0,8">
                     <TextBlock Text="FONT" Foreground="#77747F" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     <TextBlock x:Name="SetPreview" Text="Aa" Foreground="#F4F4F8" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="190"/>
                   </Grid>
@@ -1381,7 +1521,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','EqChanRow','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','SmartBadge','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'WingHost','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','AppEqPillY','AppEqPillMark','AppEqPillGlow','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'WingHost','SetSearch','SetSearchHint','SetSearchClear','SetSearchBox','SetPage','SetNoMatch','SetTopHead','SetTopCardBox','SetTopCard','SetFontHead','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','AppEqPillY','AppEqPillMark','AppEqPillGlow','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -2068,9 +2208,9 @@ function Add-LogoColours($panel) {
 function New-SetSection([string]$title) {
     $hd = New-Object Windows.Controls.TextBlock
     $hd.Text = $title; $hd.Foreground = Brush '#77747F'; $hd.FontSize = 10.5; $hd.FontWeight = [Windows.FontWeights]::SemiBold
-    $hd.Margin = New-Object Windows.Thickness(4, 20, 0, 8)
+    $hd.Margin = New-Object Windows.Thickness(4, 20, 0, 8); $hd.Tag = 'sechead'
     [void]$UI.SetMore.Children.Add($hd)
-    $card = New-Object Windows.Controls.Border
+    $card = New-Object Windows.Controls.Border; $card.Tag = 'seccard'
     $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.Background = Brush '#10FFFFFF'; $card.BorderBrush = Brush '#12FFFFFF'
     $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 4, 14, 4)
     $inner = New-Object Windows.Controls.StackPanel; $card.Child = $inner
@@ -2127,6 +2267,10 @@ function Set-SetChoice([string]$key, [string]$val) {
         'Size' { Set-WinScale ([double]::Parse($val, $inv)) }
         'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
         'LyricSize' { $S.LyricSize = [double]::Parse($val, $inv); Resize-Lyrics; Queue-Save }
+        'WelcomeLayout' { $S.WelcomeLayout = $val; Queue-Save }
+        'WelcomeBg' { $S.WelcomeBg = $val; Queue-Save }
+        'WelcomeSecs' { $S.WelcomeSecs = [double]::Parse($val, $inv); Queue-Save }
+        'LyricOpacity' { $S.LyricOpacity = [double]::Parse($val, $inv); $Ly.Shown = ''; Recolour-Lyrics; try { Update-FloatLyric -Force } catch {}; Queue-Save }
         'LyricShift' { $S.LyricShift = [double]::Parse($val, $inv); $Ly.Current = -2; Queue-Save }
         'LogoSize' { Set-LogoScale ([double]::Parse($val, $inv)) }
         'LogoStyle' { $S.LogoStyle = $val; Refresh-Logo }
@@ -2241,11 +2385,88 @@ function Update-BtnPreview {
         $b.Effect = $(if ($lk.Shadow) { New-BtnShadow } else { $null })
     }
 }
+# ---- Settings search: by name, description, options, and by what people tend to call things
+$SetSynonyms = @{
+    'transparen' = 'opacity'; 'see-through' = 'opacity'; 'fade' = 'opacity'; 'color' = 'colour'; 'theme' = 'accent colour'
+    'volume' = 'channels'; 'eq' = 'channels'; 'equalizer' = 'channels'; 'discord' = 'channels'; 'mic' = 'channels'; 'microphone' = 'channels'; 'game' = 'channels'; 'audio' = 'channels'
+    'startup' = 'start with windows'; 'boot' = 'start with windows'; 'autostart' = 'start with windows'; 'minimi' = 'minimized logo'; 'icon' = 'minimized logo'
+    'bpm' = 'pulse'; 'beat' = 'pulse'; 'karaoke' = 'lyrics'; 'words' = 'lyrics'; 'text size' = 'size'; 'bigger' = 'size'; 'smaller' = 'size'; 'scale' = 'size'
+    'avatar' = 'profile'; 'picture' = 'profile'; 'username' = 'profile'; 'name' = 'profile'; 'intro' = 'welcome'; 'animation' = 'welcome'; 'greeting' = 'welcome'
+    'backup' = 'settings folder'; 'reset' = 'reset settings'; 'ads' = 'skip ads'; 'youtube' = 'video'; 'font' = 'font'; 'update' = 'updates'
+}
+function Get-UiText($el) {
+    if ($null -eq $el) { return '' }
+    $sb = New-Object Text.StringBuilder
+    if ($el -is [Windows.Controls.TextBlock]) { [void]$sb.Append(' ' + $el.Text) }
+    if ($el -is [Windows.Controls.ContentControl] -and $el.Content -is [string]) { [void]$sb.Append(' ' + $el.Content) }
+    if ($el -is [Windows.FrameworkElement] -and $el.ToolTip -is [string]) { [void]$sb.Append(' ' + $el.ToolTip) }
+    if ($el -is [Windows.Controls.Panel]) { foreach ($ch in $el.Children) { [void]$sb.Append(' ' + (Get-UiText $ch)) } }
+    elseif ($el -is [Windows.Controls.Border]) { [void]$sb.Append(' ' + (Get-UiText $el.Child)) }
+    elseif ($el -is [Windows.Controls.ContentControl] -and $el.Content -is [Windows.UIElement]) { [void]$sb.Append(' ' + (Get-UiText $el.Content)) }
+    return $sb.ToString()
+}
+function Test-SetMatch([string]$hay, [string[]]$words) {
+    $h = $hay.ToLowerInvariant()
+    foreach ($w in $words) {
+        if ($h.Contains($w)) { continue }
+        $alt = ''; foreach ($k in $SetSynonyms.Keys) { if ($w.StartsWith($k) -or $k.StartsWith($w)) { $alt = $SetSynonyms[$k]; break } }
+        if ($alt -and $h.Contains($alt)) { continue }
+        return $false
+    }
+    return $true
+}
+function Is-Divider($el) { return ($el -is [Windows.Controls.Border] -and $el.Height -eq 1 -and -not $el.Child) }
+function Filter-Settings([string]$q) {
+    $q = $q.Trim().ToLowerInvariant()
+    $UI.SetSearchHint.Visibility = $(if ($q) { 'Collapsed' } else { 'Visible' })
+    $UI.SetSearchClear.Visibility = $(if ($q) { 'Visible' } else { 'Collapsed' })
+    $words = @($q -split '\s+' | Where-Object { $_ })
+    $any = $false
+    # the built-in lyrics & colours card and the fonts
+    $topHit = $false
+    foreach ($row in $UI.SetTopCard.Children) {
+        if (Is-Divider $row) { $row.Visibility = $(if ($q) { 'Collapsed' } else { 'Visible' }); continue }
+        $hit = (-not $q) -or (Test-SetMatch ('lyrics colours ' + (Get-UiText $row)) $words)
+        $row.Visibility = $(if ($hit) { 'Visible' } else { 'Collapsed' }); if ($hit) { $topHit = $true }
+    }
+    foreach ($el in $UI.SetTopHead, $UI.SetTopCardBox) { $el.Visibility = $(if ($topHit) { 'Visible' } else { 'Collapsed' }) }
+    $fontHit = (-not $q) -or (Test-SetMatch ('font text typeface ' + (Get-UiText $UI.FontChips)) $words)
+    foreach ($el in $UI.SetFontHead, $UI.FontChips, $UI.AddFontBtn, $UI.SetNote) { $el.Visibility = $(if ($fontHit) { 'Visible' } else { 'Collapsed' }) }
+    if ($topHit -or $fontHit) { $any = $true }
+    # the sections built in code: a header, then its card of rows
+    $kids = @($UI.SetMore.Children); $head = $null
+    for ($i = 0; $i -lt $kids.Count; $i++) {
+        $el = $kids[$i]
+        if ($el.Tag -eq 'sechead') { $head = $el; continue }
+        if ($el.Tag -ne 'seccard') { $el.Visibility = $(if ($q) { 'Collapsed' } else { 'Visible' }); continue }
+        $title = $(if ($head) { Get-UiText $head } else { '' })
+        $whole = $q -and (Test-SetMatch $title $words)
+        $inner = $el.Child; $secHit = $false
+        foreach ($row in @($inner.Children)) {
+            if (Is-Divider $row) { $row.Visibility = $(if ($q) { 'Collapsed' } else { 'Visible' }); continue }
+            $hit = (-not $q) -or $whole -or (Test-SetMatch ($title + ' ' + (Get-UiText $row)) $words)
+            $row.Visibility = $(if ($hit) { 'Visible' } else { 'Collapsed' }); if ($hit) { $secHit = $true }
+        }
+        $el.Visibility = $(if ($secHit) { 'Visible' } else { 'Collapsed' }); if ($head) { $head.Visibility = $el.Visibility }
+        if ($secHit) { $any = $true }
+        $head = $null
+    }
+    $UI.SetNoMatch.Visibility = $(if ($q -and -not $any) { 'Visible' } else { 'Collapsed' })
+}
+$setSearchT = New-Object Windows.Threading.DispatcherTimer
+$setSearchT.Interval = [TimeSpan]::FromMilliseconds(140)
+$setSearchT.Add_Tick({ $setSearchT.Stop(); try { Filter-Settings ([string]$UI.SetSearch.Text); $UI.SetScroll.ScrollToTop() } catch {} })
+$UI.SetSearch.Add_TextChanged({ $UI.SetSearchHint.Visibility = $(if ($UI.SetSearch.Text) { 'Collapsed' } else { 'Visible' }); $setSearchT.Stop(); $setSearchT.Start() })
+$UI.SetSearch.Add_GotKeyboardFocus({ $UI.SetSearchBox.BorderBrush = Brush (Acc 'AA') })
+$UI.SetSearch.Add_LostKeyboardFocus({ $UI.SetSearchBox.BorderBrush = Brush '#16FFFFFF' })
+$UI.SetSearch.Add_PreviewKeyDown({ param($src, $e) if ($e.Key -eq 'Escape' -and $UI.SetSearch.Text) { $UI.SetSearch.Text = ''; $e.Handled = $true } })
+$UI.SetSearchClear.Add_Click({ $UI.SetSearch.Text = ''; [void]$UI.SetSearch.Focus() })
 $SetResetArm = [DateTime]::MinValue
 function Do-SetAction([string]$act) {
     switch ($act) {
         'check'  { Start-UpdateCheck; Set-Note 'Checking for updates... an update prompt appears if there is one' }
         'folder' { try { Start-Process explorer.exe $DataDir } catch {} }
+        'welcomepreview' { try { Show-Welcome -Preview } catch { Write-Log 'welcome' $_.Exception.Message } }
         'reset'  {
             if (([DateTime]::Now - $SetResetArm).TotalSeconds -gt 4) { $script:SetResetArm = [DateTime]::Now; Set-Note 'Press Reset again to put every setting on this page back to default'; return }
             $script:SetResetArm = [DateTime]::MinValue
@@ -2262,42 +2483,39 @@ function Do-SetAction([string]$act) {
 function Build-SetMore {
     $UI.SetMore.Children.Clear()
     $LogoPrev.Clear()
+    # sections, in the order people look for them. Everything here is found by the search box at the top too.
+    try { Add-WelcomeSettings } catch { Write-Log 'settings' ('welcome: ' + $_.Exception.Message) }
+    try { Add-ProfileEntry } catch { Write-Log 'settings' ('profile: ' + $_.Exception.Message) }
     $sec = New-SetSection 'LOOK'
     $sizes = @(@('0.85', 'Small'), @('1', 'Normal'), @('1.15', 'Large'), @('1.3', 'Extra large'))
     $near = ($sizes | Sort-Object { [Math]::Abs([double]::Parse($_[0], $inv) - [double]$S.Scale) } | Select-Object -First 1)[0]
     Add-SetChoice $sec 'Size' 'Widget size' 'Ctrl + scroll on the widget fine-tunes it' $sizes $near
     Add-SetToggle $sec 'Viz' 'Visualizer' 'Bars that move with the music on the art and the pill'
     Add-SetToggle $sec 'ArtBg' 'Album art background' 'The blurred cover and its colour behind everything'
-    Add-SetToggle $sec 'Intro' 'Opening animation' 'Play the logo animation when Unmusique starts'
     $sec = New-SetSection 'BUTTONS'
     Add-BtnPreview $sec
     Add-SetChoice $sec 'BtnStyle' 'Style' 'If buttons are hard to see on some covers, Dark, Light or Outline make them stand out' @(@('soft', 'Soft'), @('dark', 'Dark'), @('light', 'Light'), @('outline', 'Outline'), @('accent', 'Album colour')) ([string]$S.BtnStyle)
     Add-SetChoice $sec 'BtnStrength' 'Strength' 'How solid the button backgrounds are' @(@('subtle', 'Subtle'), @('normal', 'Normal'), @('strong', 'Strong')) ([string]$S.BtnStrength)
     Add-SetToggle $sec 'BtnShadow' 'Shadow' 'A soft shadow under each button, so they lift off bright covers'
-    $sec = New-SetSection 'BEHAVIOUR'
-    Add-SetToggle $sec 'HoverOpen' 'Open on hover' 'Off: click the pill to open the card instead'
-    Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
-    Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
-    Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
-    Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
-    try { Add-PerAppEntry } catch { Write-Log 'eq' ('per-app settings: ' + $_.Exception.Message) }
-    $sec = New-SetSection 'DIRECTIONS'
-    Add-SetChoice $sec 'OpenDir' 'Card opens' 'Auto opens upward when the widget is near the bottom of the screen' @(@('auto', 'Auto'), @('down', 'Down'), @('up', 'Up')) ([string]$S.OpenDir)
-    Add-SetChoice $sec 'EqSide' 'Full EQ opens' 'Auto opens toward the side with more room' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.EqSide)
-    Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Where the lyric sits around the minimized logo. Auto keeps it away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right'), @('above', 'Above'), @('below', 'Below')) ([string]$S.LogoLyricSide)
-    $sec = New-SetSection 'PLAYBACK & LYRICS'
-    Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
+    $sec = New-SetSection 'LYRICS'
     Add-SetChoice $sec 'LyricSize' 'Lyric size' 'How big the lyric lines are, everywhere they show' @(@('0.85', 'Small'), @('1', 'Normal'), @('1.2', 'Large'), @('1.4', 'Huge')) ($(@('0.85', '1', '1.2', '1.4') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricSize) } | Select-Object -First 1))
+    Add-SetChoice $sec 'LyricOpacity' 'Lyric opacity' 'How see-through the lyric lines are, everywhere they show' @(@('1', '100%'), @('0.85', '85%'), @('0.7', '70%'), @('0.5', '50%'), @('0.35', '35%')) ($(@('1', '0.85', '0.7', '0.5', '0.35') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricOpacity) } | Select-Object -First 1))
     Add-SetChoice $sec 'LyricShift' 'Lyric timing' 'If a song''s lines come in late or early, nudge them' @(@('-1', '1s later'), @('-0.5', '0.5s later'), @('0', 'On time'), @('0.5', '0.5s earlier'), @('1', '1s earlier')) ($(@('-1', '-0.5', '0', '0.5', '1') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricShift) } | Select-Object -First 1))
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
+    Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Where the lyric sits around the minimized logo. Auto keeps it away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right'), @('above', 'Above'), @('below', 'Below')) ([string]$S.LogoLyricSide)
+    $sec = New-SetSection 'PLAYBACK & VIDEO'
+    Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
+    Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
+    Add-SetToggle $sec 'SkipAds' 'Skip ads automatically' 'Press Skip on YouTube ads as soon as it''s allowed'
+    try { Add-PerAppEntry } catch { Write-Log 'eq' ('per-app settings: ' + $_.Exception.Message) }
     $sec = New-SetSection 'MINIMIZED LOGO'
     Add-LogoPreview $sec
     Add-SetChoice $sec 'LogoDesign' 'Style' 'Which logo: the Unmusique symbol, Mi amor''s heartbeat, the Fete de la vanille sticker, or Ciao''s snake that turns while music plays' @(@('unmusique', 'Unmusique'), @('amor', 'Mi amor'), @('vanille', $Designs['vanille'].Label), @('ciao', 'Ciao')) ([string]$S.LogoDesign)
     Add-SetChoice $sec 'LogoStyle' 'Finish' 'Solid, see-through glass, glowing neon, or just a hint of it' @(@('solid', 'Solid'), @('glass', 'Glass'), @('neon', 'Neon'), @('clear', 'Transparent')) ([string]$S.LogoStyle)
     Add-LogoColours $sec
     Add-SetToggle $sec 'LogoGrad' 'Two-tone' 'Blend your colour into a second, neighbouring shade'
-    Add-SetChoice $sec 'LogoOpacity' 'Opacity' 'How solid the logo looks over your desktop' @(@('1', '100%'), @('0.85', '85%'), @('0.7', '70%'), @('0.5', '50%')) ($(@('1', '0.85', '0.7', '0.5') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LogoOpacity) } | Select-Object -First 1))
+    Add-SetChoice $sec 'LogoOpacity' 'Logo opacity' 'How solid the logo itself looks over your desktop (lyrics have their own, under Lyrics)' @(@('1', '100%'), @('0.85', '85%'), @('0.7', '70%'), @('0.5', '50%')) ($(@('1', '0.85', '0.7', '0.5') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LogoOpacity) } | Select-Object -First 1))
     Add-SetChoice $sec 'LogoGlow' 'Glow' 'The light around the logo (it breathes with the music)' @(@('off', 'Off'), @('soft', 'Soft'), @('strong', 'Strong')) ([string]$S.LogoGlow)
     Add-SetToggle $sec 'LogoShadow' 'Shadow' 'A soft shadow so it stands out on light backgrounds'
     Add-SetChoice $sec 'LogoSize' 'Logo size' 'Its own size, separate from the widget (Ctrl + scroll on the logo fine-tunes it)' @(@('0.75', 'Small'), @('1', 'Normal'), @('1.35', 'Large'), @('1.7', 'Huge')) ($(@('0.75', '1', '1.35', '1.7') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LogoScale) } | Select-Object -First 1))
@@ -2305,12 +2523,18 @@ function Build-SetMore {
     Add-SetChoice $sec 'PulseMode' 'Pulse with' 'Tempo: a steady beat at the song''s BPM.  Music: swells and settles with the sound itself' @(@('tempo', 'Tempo (BPM)'), @('music', 'Music (the sound)')) ([string]$S.PulseMode)
     Add-SetToggle $sec 'BeatFx' 'Strong beat effects' 'Punch, twist, colour split and flash on each beat'
     Add-SetToggle $sec 'ShowBpm' 'BPM counter' 'Show the song''s tempo under the logo'
-    $sec = New-SetSection 'VIDEO'
-    Add-SetToggle $sec 'SkipAds' 'Skip ads automatically' 'Press Skip on YouTube ads as soon as it''s allowed'
-    $sec = New-SetSection 'UPDATES'
+    $sec = New-SetSection 'WINDOW'
+    Add-SetToggle $sec 'HoverOpen' 'Open on hover' 'Off: click the pill to open the card instead'
+    Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
+    Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
+    Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
+    Add-SetChoice $sec 'OpenDir' 'Card opens' 'Auto opens upward when the widget is near the bottom of the screen' @(@('auto', 'Auto'), @('down', 'Down'), @('up', 'Up')) ([string]$S.OpenDir)
+    Add-SetChoice $sec 'EqSide' 'Full EQ opens' 'Auto opens toward the side with more room' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.EqSide)
+    $sec = New-SetSection 'UPDATES & YOUR DATA'
     Add-SetToggle $sec 'AutoUpdate' 'Check for updates' 'Look for a new version at start and every few hours'
     Add-SetButtons $sec @(@('check', 'Check now'), @('folder', 'Open settings folder'), @('reset', 'Reset settings'))
     [void]$UI.SetMore.Children.Add((New-Credit))
+    try { Filter-Settings ([string]$UI.SetSearch.Text) } catch {}
 }
 
 # ------------------------------------------------------------------ now playing (Windows media controls)
@@ -3408,12 +3632,13 @@ function Check-Lyrics {
 
 # the lyric colour from Settings: white, the album cover's colour (follows each song, gliding with it), or a fixed colour
 function Lyric-Colour {
-    if ($S.LyricColor -eq 'album') {
-        if ($M.AlbumHex) { return (Get-Vivid (Col $M.AlbumHex)).ToString() }
-        return '#F4F4F8'
-    }
-    if ($S.LyricColor -match '^#[0-9A-Fa-f]{6}$') { return $S.LyricColor }
-    return '#F4F4F8'
+    $lc0 = '#F4F4F8'
+    if ($S.LyricColor -eq 'album') { if ($M.AlbumHex) { $lc0 = (Get-Vivid (Col $M.AlbumHex)).ToString() } }
+    elseif ($S.LyricColor -match '^#[0-9A-Fa-f]{6}$') { $lc0 = $S.LyricColor }
+    # Lyric opacity (Settings > Lyrics) is the colour's own see-through-ness, so fades and animations stay as they are
+    $cc0 = Col $lc0
+    $al = [int][Math]::Round(255 * [Math]::Max(0.1, [Math]::Min(1.0, [double]$S.LyricOpacity)))
+    return ('#{0:X2}{1:X2}{2:X2}{3:X2}' -f $al, $cc0.R, $cc0.G, $cc0.B)
 }
 function Resize-Lyrics {
     $f = [double]$S.LyricSize
@@ -4210,7 +4435,7 @@ function Profile-Of([string]$app) {
     return 'Master'
 }
 function Profile-Label([string]$p) { if ($ChanInfo -and $ChanInfo[$p]) { return $ChanInfo[$p].Label } return $p }
-$ProfileIcons = @{ Master = [string][char]0xE995; Game = [string][char]0xE7FC; Chat = [string][char]0xE8BD; Media = [string][char]0xE8D6; Aux = [string][char]0xE71D; Mic = [string][char]0xE720 }
+$ProfileIcons = @{ Master = [string][char]0xE995; Game = [string][char]0xE7FC; Chat = [string][char]0xE8BD; Media = [string][char]0xE8D6; Browser = [string][char]0xE774; Aux = [string][char]0xE71D; Mic = [string][char]0xE720 }
 
 # corner button on the album art: which EQ you're editing (all three stay saved; the one that's ON follows the music)
 function Update-Seg {
@@ -4225,7 +4450,7 @@ function Update-Seg {
 function Update-AppEqPill {
     # only on the EQ page, and only until per-app EQ is up and running
     $live = $false
-    if ($S.Channels) { foreach ($pn in 'Game', 'Chat', 'Media', 'Aux', 'Mic') { try { if ((Get-RouteState $pn) -eq 'live') { $live = $true } } catch {} } }
+    if ($S.Channels) { foreach ($pn in $ChanRouted) { try { if ((Get-RouteState $pn) -eq 'live') { $live = $true } } catch {} } }
     $want = ($S.View -eq 'Eq' -and -not $live)
     $UI.AppEqPillText.Text = $(if (-not $S.Channels) { 'Recommended download  ' + [char]0x00B7 + '  Channels' } else { 'Finish setting up your channels' })
     $UI.AppEqPill.ToolTip = 'Give Game, Chat, Media, Aux and Mic their own EQ and volume, all at once. Click to see how it works.'
@@ -4250,7 +4475,8 @@ function Update-EqStatus {
 }
 # "Editing the Spotify EQ", plus which one you're hearing if it's a different one
 function Edit-Status {
-    $t = 'Editing ' + (Profile-Label $S.Edit) + $(if ($S.Edit -eq 'Master') { ' (everything, last)' } else { '' })
+    $apps1 = @($ChanAppsNow[[string]$S.Edit])
+    $t = 'Editing ' + $(if ($apps1.Count -eq 1) { Get-AppName $apps1[0] } elseif ($apps1.Count -gt 1) { (Profile-Label $S.Edit) + ' (' + (($apps1 | Select-Object -First 3 | ForEach-Object { Get-AppName $_ }) -join ', ') + $(if ($apps1.Count -gt 3) { '...' } else { '' }) + ')' } else { Profile-Label $S.Edit }) + $(if ($S.Edit -eq 'Master') { ' (everything, last)' } else { '' })
     if ($S.Edit -ne 'Master') {
         $rs = 'off'; try { $rs = Get-RouteState $S.Edit } catch {}
         $t += $(switch ($rs) { 'live' { '  ·  playing' } 'waiting' { '  ·  quiet right now' } 'off' { '  ·  channels are off' } 'none' { '  ·  no cable yet' } default { '  ·  ' + $rs } })
@@ -4309,17 +4535,19 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 # Mic goes the other way: your real microphone -> Mic EQ -> a cable whose recording end Discord uses as its mic.
 # The audio engine (UmRoute) is compiled only when channels are switched on, so a problem there can't stop Unmusique.
 $RouteOk = $false; $RouteFail = ''
-$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Aux', 'Mic')
-$ChanRouted = @('Game', 'Chat', 'Media', 'Aux', 'Mic')
+$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic')
+$ChanRouted = @('Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic')
+$ChanApp = @('Game', 'Chat', 'Media', 'Browser', 'Aux')
 $ChanInfo = @{
     Master = @{ Label = 'Master'; Icon = [string][char]0xE995; Tip = 'Everything you hear, shaped last (on your speakers)' }
     Game   = @{ Label = 'Game';   Icon = [string][char]0xE7FC; Tip = 'Your games' }
     Chat   = @{ Label = 'Chat';   Icon = [string][char]0xE8BD; Tip = 'Discord and other voice chat' }
-    Media  = @{ Label = 'Media';  Icon = [string][char]0xE8D6; Tip = 'Spotify, YouTube and browsers' }
+    Media  = @{ Label = 'Spotify'; Icon = [string][char]0xE8D6; Tip = 'Media: Spotify and music players' }
+    Browser = @{ Label = 'Browser'; Icon = [string][char]0xE774; Tip = 'Media: YouTube and everything in your browser' }
     Aux    = @{ Label = 'Aux';    Icon = [string][char]0xE71D; Tip = 'Every other app' }
     Mic    = @{ Label = 'Mic';    Icon = [string][char]0xE720; Tip = 'Your microphone, before Discord hears it' }
 }
-$RouteIds = @{ Game = ''; Chat = ''; Media = ''; Aux = ''; Mic = '' }
+$RouteIds = @{ Game = ''; Chat = ''; Media = ''; Browser = ''; Aux = ''; Mic = '' }
 $PerAppGreen = @{ Hot = '#3DDC84'; Soft = '#9BF0BE'; Bg = '#143DDC84'; Bd = '#383DDC84'; Text = '#CFF7DE' }
 $routeCs = @'
 using System;
@@ -4918,10 +5146,15 @@ function Update-Routes {
     }
     if (-not (Load-Router)) { return }
     $phys = Get-Physical
+    $outsNow = @(Get-Outputs)
     foreach ($cn in $ChanRouted) {
         $cab = [string]$S[('Route' + $cn)]
         if ($cn -eq 'Mic') { $src = $(if ($cab) { Get-MicIn } else { '' }); $dst = $cab; $loop = $false }
-        else { $src = $cab; $dst = $phys; $loop = $true }
+        else {
+            $src = $cab; $dst = $phys; $loop = $true
+            $own = [string]$S[('Out' + $cn)]
+            if ($own) { foreach ($o3 in $outsNow) { if ($o3.Id -eq $own -and -not $o3.Cable) { $dst = $own } } }
+        }
         if (-not $cab -or -not $src -or -not $dst) { if ($RouteIds[$cn]) { [UmRoute]::Stop($cn); $RouteIds[$cn] = '' }; continue }
         $key = $src + '>' + $dst
         if ($RouteIds[$cn] -ne $key -or -not [UmRoute]::IsOn($cn)) { [UmRoute]::Start($cn, $src, $dst, $loop); $RouteIds[$cn] = $key }
@@ -4978,12 +5211,13 @@ $chanApply.Add_Tick({ $chanApply.Stop(); try { Apply-Eq } catch {} })
 
 # ---- which app goes where
 $ChanApps = @{
-    Media = @('spotify', 'chrome', 'msedge', 'firefox', 'opera', 'brave', 'vivaldi', 'arc', 'librewolf', 'waterfox', 'zen', 'thorium', 'yandex', 'itunes', 'applemusic', 'amazon music', 'deezer', 'tidal', 'vlc', 'foobar2000', 'musicbee', 'aimp', 'winamp', 'cider', 'microsoft.media.player', 'qobuz', 'plexamp', 'soundcloud', 'youtube music')
+    Browser = @('chrome', 'msedge', 'firefox', 'opera', 'brave', 'vivaldi', 'arc', 'librewolf', 'waterfox', 'zen', 'thorium', 'yandex', 'floorp', 'chromium')
+    Media = @('spotify', 'itunes', 'applemusic', 'amazon music', 'deezer', 'tidal', 'vlc', 'foobar2000', 'musicbee', 'aimp', 'winamp', 'cider', 'microsoft.media.player', 'qobuz', 'plexamp', 'soundcloud', 'youtube music')
     Chat  = @('discord', 'discordptb', 'discordcanary', 'teamspeak3', 'ts3client_win64', 'teamspeak', 'zoom', 'slack', 'teams', 'ms-teams', 'skype', 'mumble', 'element', 'guilded', 'whatsapp', 'telegram', 'signal', 'vesktop', 'webcord')
 }
 function Guess-Channel([string]$proc) {
     $pl = $proc.ToLowerInvariant()
-    foreach ($cn in 'Chat', 'Media') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
+    foreach ($cn in 'Chat', 'Media', 'Browser') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
     try {
         $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
         if ($path -match '(?i)steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
@@ -4992,7 +5226,7 @@ function Guess-Channel([string]$proc) {
     return ''
 }
 function Chan-OfDevice([string]$dev) {
-    foreach ($cn in 'Game', 'Chat', 'Media', 'Aux') { if ($dev -and $dev -eq [string]$S[('Route' + $cn)]) { return $cn } }
+    foreach ($cn in $ChanApp) { if ($dev -and $dev -eq [string]$S[('Route' + $cn)]) { return $cn } }
     return ''
 }
 function Assign-App([string]$proc, [string]$cn) {
@@ -5107,14 +5341,14 @@ function New-GreenSwitch([bool]$on, [string]$tag) {
 }
 function New-GreenCard($into, [string]$title) {
     if ($title) {
-        $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 16, 0, 8)
+        $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 16, 0, 8); $hd.Tag = 'sechead'
         $gm = New-GreenMark 13; $gm.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$hd.Children.Add($gm)
         $ht = New-GreenText $title $PerAppGreen.Hot 10.5 $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
         [void]$into.Children.Add($hd)
     }
     $card = New-Object Windows.Controls.Border
     $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 10, 14, 12)
-    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
+    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'; $card.Tag = 'seccard'
     $in = New-Object Windows.Controls.StackPanel; $card.Child = $in
     [void]$into.Children.Add($card)
     return $in
@@ -5211,6 +5445,14 @@ function Build-AppEq {
             [void]$cw.Children.Add((New-GreenChip $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
         }
         [void]$in.Children.Add($cw)
+        if ($cn -ne 'Mic' -and $cur) {
+            [void]$in.Children.Add((New-GreenText 'Plays on:' '#8FA597' 10.5 $false))
+            $pw = New-Object Windows.Controls.WrapPanel; $pw.Margin = New-Object Windows.Thickness(0, 5, 0, 0)
+            $myOut = [string]$S[('Out' + $cn)]
+            [void]$pw.Children.Add((New-GreenChip 'Main speakers' ('chout|' + $cn + '|') (-not $myOut)))
+            foreach ($o2 in $outs) { if (-not $o2.Cable -and $o2.Id -ne $ph) { [void]$pw.Children.Add((New-GreenChip (Short-Name $o2.Name) ('chout|' + $cn + '|' + $o2.Id) ($o2.Id -eq $myOut))) } }
+            [void]$in.Children.Add($pw)
+        }
         if ($cn -eq 'Mic' -and $cur) {
             [void]$in.Children.Add((New-GreenText 'Your microphone:' '#8FA597' 10.5 $false))
             $mw = New-Object Windows.Controls.WrapPanel; $mw.Margin = New-Object Windows.Thickness(0, 5, 0, 0)
@@ -5222,7 +5464,8 @@ function Build-AppEq {
             $hint = $(switch ($cn) {
                 'Game' { 'Pick "Unmusique Game" as the output in your games (or let Unmusique sort apps below).' }
                 'Chat' { 'In Discord: Settings > Voice & Video > Output Device > Unmusique Chat.' }
-                'Media' { 'Spotify, browsers and music players go here.' }
+                'Media' { 'Spotify and music players go here.' }
+                'Browser' { 'Chrome, Edge, Firefox and other browsers (YouTube, SoundCloud...) go here.' }
                 'Aux' { 'Everything else. Turn on "Other apps go to Aux" below to send every unsorted app here.' }
                 'Mic' { 'In Discord: Settings > Voice & Video > Input Device > Unmusique Mic (the cable''s recording end).' } })
             $ht2 = New-GreenText $hint '#7E9587' 10.5 $false; $ht2.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($ht2)
@@ -5252,7 +5495,7 @@ function Build-AppEq {
         $ar = New-Object Windows.Controls.StackPanel; $ar.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
         [void]$ar.Children.Add((New-GreenText $it.Proc '#DCEFE3' 12 $true))
         $aw = New-Object Windows.Controls.WrapPanel; $aw.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
-        foreach ($cn in 'Game', 'Chat', 'Media', 'Aux') { if ($S[('Route' + $cn)]) { [void]$aw.Children.Add((New-GreenChip $cn ('app|' + $it.Proc + '|' + $cn) ($it.Chan -eq $cn))) } }
+        foreach ($cn in $ChanApp) { if ($S[('Route' + $cn)]) { [void]$aw.Children.Add((New-GreenChip $ChanInfo[$cn].Label ('app|' + $it.Proc + '|' + $cn) ($it.Chan -eq $cn))) } }
         [void]$aw.Children.Add((New-GreenChip 'Speakers' ('app|' + $it.Proc + '|') (-not $it.Chan)))
         [void]$ar.Children.Add($aw); [void]$in.Children.Add($ar)
     }
@@ -5287,6 +5530,7 @@ function Do-PerApp([string]$act) {
         'refresh' { $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Refresh-PerApp }
         'cable' { $S[('Route' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'out' { $S.OutId = $pp[1]; $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
+        'chout' { $S[('Out' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'mic' { $S.MicIn = $pp[1]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'rename' { Rename-Channel $pp[1] }
         'autosort' { $S.AutoSort = -not $S.AutoSort; Queue-Save; Refresh-PerApp }
@@ -5364,12 +5608,11 @@ function Build-EqTargets {
     foreach ($tn in $ChanList) {
         $tb = New-Object Windows.Controls.Button; $tb.Style = $window.FindResource('Chip'); $tb.Tag = $tn
         $tb.Margin = New-Object Windows.Thickness(1, 0, 1, 0); $tb.HorizontalContentAlignment = 'Center'; $tb.Height = 30; $tb.Padding = New-Object Windows.Thickness(0)
-        $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ChanInfo[$tn].Icon; $ic.FontFamily = $window.FindResource('Icons'); $ic.FontSize = 13; $ic.HorizontalAlignment = 'Center'; $ic.VerticalAlignment = 'Center'
-        $tb.Content = $ic
+        $tb.Content = New-ChanIcon $tn 17 $window
         $pr = $S.Profiles[$tn]
         if ($S.Edit -eq $tn) { $tb.Background = $window.FindResource('Chrome'); $tb.Foreground = Brush '#0C0B10' }
         else { $tb.Background = Brush '#00FFFFFF'; $tb.Foreground = Brush $(if ($pr.Mute) { '#FF6B6B' } elseif (-not $pr.On) { '#6E6B78' } else { '#C9C6D4' }) }
-        $tb.ToolTip = $ChanInfo[$tn].Label + '  ' + [char]0x00B7 + '  ' + $ChanInfo[$tn].Tip
+        $tb.ToolTip = $ChanInfo[$tn].Label + '  ' + [char]0x00B7 + '  ' + $(if (@($ChanAppsNow[$tn]).Count) { 'Playing: ' + ((@($ChanAppsNow[$tn]) | ForEach-Object { Get-AppName $_ }) -join ', ') } else { $ChanInfo[$tn].Tip })
         $tb.ToolTip = $tb.ToolTip + "`nRight-click to reset this channel"
         $tb.Add_Click({ param($src, $e) Set-Target ([string]$src.Tag) })
         $tb.Add_MouseRightButtonUp({ param($src, $e)
@@ -5384,11 +5627,15 @@ function Build-EqTargets {
     foreach ($cb in @($ChanBars)) { if ($cb.Bar.Parent -eq $UI.EqChanRow) { $ChanBars.Remove($cb) } }
     $ChanPct.Clear()
     $cn = [string]$S.Edit
-    $nm = New-Object Windows.Controls.TextBlock; $nm.Text = $ChanInfo[$cn].Label; $nm.Foreground = Brush '#F4F4F8'; $nm.FontSize = 12.5; $nm.FontWeight = [Windows.FontWeights]::Bold; $nm.VerticalAlignment = 'Center'; $nm.Width = 52
-    [void]$UI.EqChanRow.Children.Add($nm)
-    $mb = New-MuteBtn $cn 26; $mb.HorizontalAlignment = 'Left'; $mb.Margin = New-Object Windows.Thickness(52, 0, 0, 0); [void]$UI.EqChanRow.Children.Add($mb)
-    $vb = New-ChanVolBar $cn 5; $vb.Margin = New-Object Windows.Thickness(84, 0, 52, 0); [void]$UI.EqChanRow.Children.Add($vb)
-    $pc = New-Object Windows.Controls.TextBlock; $pc.Tag = $cn; $pc.Foreground = Brush '#D9D7E2'; $pc.FontSize = 12; $pc.FontWeight = [Windows.FontWeights]::SemiBold; $pc.HorizontalAlignment = 'Right'; $pc.VerticalAlignment = 'Center'; $pc.Width = 48; $pc.TextAlignment = 'Right'
+    $UI.EqChanRow.ColumnDefinitions.Clear()
+    foreach ($cw0 in 'Auto', 'Auto', '*', 'Auto') { $cdf = New-Object Windows.Controls.ColumnDefinition; $cdf.Width = $(if ($cw0 -eq '*') { New-Object Windows.GridLength(1, 'Star') } else { [Windows.GridLength]::Auto }); $UI.EqChanRow.ColumnDefinitions.Add($cdf) }
+    $nm = New-Object Windows.Controls.TextBlock; $nm.Text = $ChanInfo[$cn].Label; $nm.Foreground = Brush '#F4F4F8'; $nm.FontSize = 12.5; $nm.FontWeight = [Windows.FontWeights]::Bold
+    $nm.VerticalAlignment = 'Center'; $nm.MinWidth = 48; $nm.MaxWidth = 84; $nm.TextTrimming = 'CharacterEllipsis'; $nm.Margin = New-Object Windows.Thickness(0, 0, 4, 0)
+    [Windows.Controls.Grid]::SetColumn($nm, 0); [void]$UI.EqChanRow.Children.Add($nm)
+    $mb = New-MuteBtn $cn 26; [Windows.Controls.Grid]::SetColumn($mb, 1); $mb.Margin = New-Object Windows.Thickness(0, 0, 8, 0); [void]$UI.EqChanRow.Children.Add($mb)
+    $vb = New-ChanVolBar $cn 5; [Windows.Controls.Grid]::SetColumn($vb, 2); [void]$UI.EqChanRow.Children.Add($vb)
+    $pc = New-Object Windows.Controls.TextBlock; $pc.Tag = $cn; $pc.Foreground = Brush '#D9D7E2'; $pc.FontSize = 12; $pc.FontWeight = [Windows.FontWeights]::SemiBold; $pc.VerticalAlignment = 'Center'; $pc.Width = 46; $pc.TextAlignment = 'Right'
+    [Windows.Controls.Grid]::SetColumn($pc, 3)
     [void]$ChanPct.Add($pc); [void]$UI.EqChanRow.Children.Add($pc)
     $UI.EqChanRow.ToolTip = $ChanInfo[$cn].Label + ' volume (scroll to fine-tune). Master is the overall output.'
     Draw-ChanBars
@@ -5408,8 +5655,8 @@ function Build-BigTargets {
         if ($sel) { $gl = New-Object Windows.Media.Effects.DropShadowEffect; $gl.ShadowDepth = 0; $gl.BlurRadius = 14; $gl.Color = Col $acc; $gl.Opacity = 0.45; $row.Effect = $gl }
         $sp = New-Object Windows.Controls.StackPanel; $row.Child = $sp
         $top = New-Object Windows.Controls.Grid
-        $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ChanInfo[$tn].Icon; $ic.FontFamily = $BigEq.FindResource('Icons'); $ic.FontSize = 12.5; $ic.VerticalAlignment = 'Center'
-        $ic.Foreground = Brush $(if ($sel) { $acc } elseif ($pr.Mute) { '#FF6B6B' } else { '#C9C6D4' })
+        $ic = New-ChanIcon $tn 15 $BigEq; $ic.HorizontalAlignment = 'Left'; $ic.VerticalAlignment = 'Center'
+        if ($ic -is [Windows.Controls.TextBlock]) { $ic.Foreground = Brush $(if ($sel) { $acc } elseif ($pr.Mute) { '#FF6B6B' } else { '#C9C6D4' }) }
         $nm = New-Object Windows.Controls.TextBlock; $nm.Text = $ChanInfo[$tn].Label; $nm.FontSize = 12.5; $nm.FontWeight = [Windows.FontWeights]::Bold; $nm.VerticalAlignment = 'Center'; $nm.Margin = New-Object Windows.Thickness(22, 0, 0, 0)
         $nm.Foreground = Brush $(if ($sel) { '#FFFFFF' } else { '#D9D7E2' })
         # a dot: green = sound coming through, grey = set up but quiet / EQ off, amber = not set up
@@ -5421,6 +5668,13 @@ function Build-BigTargets {
         $mb = New-MuteBtn $tn 22; $mb.HorizontalAlignment = 'Right'
         [void]$top.Children.Add($ic); [void]$top.Children.Add($nm); [void]$top.Children.Add($dot); [void]$top.Children.Add($mb)
         [void]$sp.Children.Add($top)
+        $apps0 = @($ChanAppsNow[$tn])
+        if ($apps0.Count) {
+            $an = New-Object Windows.Controls.TextBlock; $an.FontSize = 10.5; $an.Foreground = Brush '#9A97A6'; $an.TextTrimming = 'CharacterEllipsis'; $an.Margin = New-Object Windows.Thickness(22, 0, 4, 0)
+            $an.Text = (Get-AppName $apps0[0]) + $(if ($apps0.Count -gt 1) { ' +' + ($apps0.Count - 1) } else { '' })
+            $an.ToolTip = ($apps0 | ForEach-Object { Get-AppName $_ }) -join ', '
+            [void]$sp.Children.Add($an)
+        }
         $vb = New-ChanVolBar $tn 4; $vb.Margin = New-Object Windows.Thickness(0, 1, 3, 0)
         $ChanBars[$ChanBars.Count - 1].Big = $true
         [void]$sp.Children.Add($vb)
@@ -5434,6 +5688,86 @@ function Build-BigTargets {
     [void]$BU.BChanList.Children.Add($su)
     Draw-ChanBars
 }
+# which apps are in each channel right now (from the cables they play into)
+$ChanAppsNow = @{}
+function Update-ChanApps {
+    $now = @{}
+    if ($S.Channels -and $RouteOk) {
+        foreach ($it in @(Get-ChanSessions)) {
+            $cn = $it.Chan; if (-not $cn -and $S.AuxDefault -and $S.RouteAux) { $cn = 'Aux' }
+            if (-not $cn) { continue }
+            if (-not $now[$cn]) { $now[$cn] = @() }; $now[$cn] += $it.Proc
+        }
+    }
+    $sig0 = (($ChanAppsNow.Keys | Sort-Object | ForEach-Object { $_ + '=' + ($ChanAppsNow[$_] -join ',') }) -join ';')
+    $sig1 = (($now.Keys | Sort-Object | ForEach-Object { $_ + '=' + ($now[$_] -join ',') }) -join ';')
+    $script:ChanAppsNow = $now
+    return ($sig0 -ne $sig1)
+}
+# an app's own icon (from its .exe) and its proper name, remembered per app
+$AppIconCache = @{}; $AppNameCache = @{}
+function Get-AppIcon([string]$proc) {
+    $key = $proc.ToLowerInvariant()
+    if ($AppIconCache.ContainsKey($key)) { return $AppIconCache[$key] }
+    $bmp = $null
+    try {
+        Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+        $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
+        if ($path) {
+            $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+            if ($ico) {
+                $bmp = [Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($ico.Handle, [Windows.Int32Rect]::Empty, [Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+                $bmp.Freeze(); $ico.Dispose()
+            }
+        }
+    } catch {}
+    $AppIconCache[$key] = $bmp
+    return $bmp
+}
+function Get-AppName([string]$proc) {
+    $key = $proc.ToLowerInvariant()
+    if ($AppNameCache.ContainsKey($key)) { return $AppNameCache[$key] }
+    $nm0 = $proc
+    try {
+        $pr2 = Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
+        if ($pr2) {
+            $vi = [Diagnostics.FileVersionInfo]::GetVersionInfo($pr2.Path)
+            $dsc = $(if ($vi.ProductName -and $vi.ProductName.Length -le 24) { $vi.ProductName } elseif ($vi.FileDescription -and $vi.FileDescription.Length -le 24) { $vi.FileDescription } else { '' })
+            if ($dsc -and $dsc -notmatch '(?i)microsoft.*windows|operating system') { $nm0 = $dsc.Trim() }
+        }
+    } catch {}
+    $AppNameCache[$key] = $nm0
+    return $nm0
+}
+# a channel's picture: the app that's playing in it, or the channel's own symbol when nothing is
+function New-ChanIcon([string]$cn, [double]$sz, $res) {
+    $apps2 = @($ChanAppsNow[$cn])
+    $img0 = $null; if ($apps2.Count) { $img0 = Get-AppIcon $apps2[0] }
+    if (-not $img0) {
+        $gl = New-Object Windows.Controls.TextBlock; $gl.Text = $ChanInfo[$cn].Icon; $gl.FontFamily = $res.FindResource('Icons'); $gl.FontSize = [Math]::Round($sz * 0.78); $gl.HorizontalAlignment = 'Center'; $gl.VerticalAlignment = 'Center'
+        return $gl
+    }
+    $hg = New-Object Windows.Controls.Grid; $hg.Width = $sz + 6; $hg.Height = $sz + 2
+    $im = New-Object Windows.Controls.Image; $im.Source = $img0; $im.Width = $sz; $im.Height = $sz; $im.HorizontalAlignment = 'Center'; $im.VerticalAlignment = 'Center'
+    [Windows.Media.RenderOptions]::SetBitmapScalingMode($im, 'HighQuality')
+    [void]$hg.Children.Add($im)
+    if ($apps2.Count -gt 1) {
+        # more than one app: a small count, so it never looks like only that one app is in there
+        $bd = New-Object Windows.Controls.Border; $bd.CornerRadius = New-Object Windows.CornerRadius(5); $bd.Background = Brush '#E6141217'; $bd.Padding = New-Object Windows.Thickness(2, 0, 2, 0)
+        $bd.HorizontalAlignment = 'Right'; $bd.VerticalAlignment = 'Bottom'; $bd.Margin = New-Object Windows.Thickness(0, 0, -3, -3)
+        $bt = New-Object Windows.Controls.TextBlock; $bt.Text = '+' + ($apps2.Count - 1); $bt.FontSize = 8; $bt.FontWeight = [Windows.FontWeights]::Bold; $bt.Foreground = Brush '#FFFFFF'
+        $bd.Child = $bt; [void]$hg.Children.Add($bd)
+    }
+    return $hg
+}
+$chanAppsTimer = New-Object Windows.Threading.DispatcherTimer
+$chanAppsTimer.Interval = [TimeSpan]::FromSeconds(2.5)
+$chanAppsTimer.Add_Tick({ try {
+    if (-not $S.Expanded -or -not $S.Channels) { if ($ChanAppsNow.Count) { $script:ChanAppsNow = @{}; Refresh-Channels }; return }
+    $busy = $false; foreach ($cb in @($ChanBars)) { if ($cb.Bar.IsMouseCaptured) { $busy = $true } }
+    if (-not $busy -and (Update-ChanApps)) { Refresh-Channels }
+} catch {} })
+$chanAppsTimer.Start()
 # reset just this channel (EQ, preset, boost, volume, mute)
 function Reset-Channel([string]$cn) {
     $S.Profiles[$cn] = New-ChanProfile
@@ -5444,12 +5778,219 @@ function Reset-Channel([string]$cn) {
     Apply-Eq; Queue-Save; Refresh-Channels
 }
 
+# ------------------------------------------------------------------ your profile (used by Community and the welcome screen)
+# Kept on this PC in your settings. "Publish profile" shares it with the Community, where your presets show your
+# picture and name and people can open your page. Your public picture is your GitHub one (or a picture link you give),
+# because the Community is stored on GitHub.
+$ProfColours = @('#8F6BFF', '#4DA3FF', '#2EE6D6', '#5BE37D', '#FFE14D', '#FF9F43', '#FF3B6B', '#E36BFF', '#F4F4F8')
+function Get-Prof { if (-not $S.Prof) { $S.Prof = @{} }; return $S.Prof }
+function Prof-Name { $pf = Get-Prof; if ($pf.Display) { return [string]$pf.Display }; if ($pf.User) { return [string]$pf.User }; return [Environment]::UserName }
+function Prof-Colour { $pf = Get-Prof; if ([string]$pf.Color -match '^#[0-9A-Fa-f]{6}$') { return [string]$pf.Color }; return '#8F6BFF' }
+$AvatarCache = @{}
+# a picture from this PC (loaded without locking the file) or from the web (downloads in the background)
+function Get-AvatarImage([string]$src) {
+    if (-not $src) { return $null }
+    if ($AvatarCache.ContainsKey($src)) { return $AvatarCache[$src] }
+    $bi = $null
+    try {
+        $bi = New-Object Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit()
+        if ($src -match '^https://') { $bi.UriSource = New-Object Uri $src; $bi.CreateOptions = 'IgnoreColorProfile' }
+        elseif (Test-Path -LiteralPath $src) { $bi.UriSource = New-Object Uri $src; $bi.CacheOption = 'OnLoad'; $bi.CreateOptions = 'IgnoreImageCache' }
+        else { return $null }
+        $bi.DecodePixelWidth = 160
+        $bi.EndInit()
+        if (-not $bi.IsDownloading) { $bi.Freeze() }
+    } catch { $bi = $null }
+    $AvatarCache[$src] = $bi
+    return $bi
+}
+# a round picture; while it loads (or with no picture) it shows the first letter on the person's colour
+function New-Avatar([string]$src, [double]$sz, [string]$name, [string]$col) {
+    $avg = New-Object Windows.Controls.Grid; $avg.Width = $sz; $avg.Height = $sz
+    $bg = New-Object Windows.Shapes.Ellipse; $bg.Fill = New-Grad @(0, 0) @(1, 1) @(@((Col $col), 0), @((Mix-Col (Col $col) 0.45 20 18 30), 1))
+    $lt = New-Object Windows.Controls.TextBlock; $lt.Text = $(if ($name) { $name.Substring(0, 1).ToUpperInvariant() } else { '?' })
+    $lt.FontSize = [Math]::Round($sz * 0.44); $lt.FontWeight = [Windows.FontWeights]::Bold; $lt.Foreground = Brush '#FFFFFF'; $lt.HorizontalAlignment = 'Center'; $lt.VerticalAlignment = 'Center'
+    [void]$avg.Children.Add($bg); [void]$avg.Children.Add($lt)
+    $img = Get-AvatarImage $src
+    if ($img) {
+        $pic = New-Object Windows.Shapes.Ellipse
+        $ib = New-Object Windows.Media.ImageBrush $img; $ib.Stretch = 'UniformToFill'; $pic.Fill = $ib
+        if ($img.IsDownloading) { $pic.Opacity = 0; $img.Add_DownloadCompleted({ try { $pic.Opacity = 1 } catch {} }.GetNewClosure()) }
+        [void]$avg.Children.Add($pic)
+    }
+    $ring = New-Object Windows.Shapes.Ellipse; $ring.Stroke = Brush '#40FFFFFF'; $ring.StrokeThickness = 1; [void]$avg.Children.Add($ring)
+    return $avg
+}
+function Get-MyAvatar { $pf = Get-Prof; if ($pf.Avatar -and (Test-Path -LiteralPath ([string]$pf.Avatar))) { return [string]$pf.Avatar }; return '' }
+# a published person: their picture link, else their GitHub picture
+function Get-PubAvatar($pr) { if ($pr -and [string]$pr.Avatar -match '^https://') { return [string]$pr.Avatar }; if ($pr -and $pr.Github) { return 'https://avatars.githubusercontent.com/' + [Uri]::EscapeDataString([string]$pr.Github) + '?s=96' }; return '' }
+function Pick-Avatar {
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Title = 'Pick a profile picture'; $dlg.Filter = 'Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp'
+    if (-not $dlg.ShowDialog()) { return }
+    try {
+        $ext = [IO.Path]::GetExtension($dlg.FileName).ToLowerInvariant()
+        $dst = Join-Path $DataDir ('avatar-' + [DateTime]::Now.ToString('yyyyMMddHHmmss') + $ext)
+        Copy-Item -LiteralPath $dlg.FileName -Destination $dst -Force
+        $old = [string](Get-Prof).Avatar
+        (Get-Prof).Avatar = $dst
+        if ($old -and $old -ne $dst -and $old.StartsWith($DataDir)) { Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue }
+        Queue-Save
+    } catch { Set-Note 'That picture couldn''t be used' }
+}
+# Settings: who you are, at a glance
+function Add-ProfileEntry {
+    $sec = New-SetSection 'PROFILE'
+    $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 8, 0, 8); $row.Cursor = [Windows.Input.Cursors]::Hand; $row.Background = Brush '#01000000'
+    $av = New-Avatar (Get-MyAvatar) 44 (Prof-Name) (Prof-Colour); $av.HorizontalAlignment = 'Left'; [void]$row.Children.Add($av)
+    $ptx = New-Object Windows.Controls.StackPanel; $ptx.Margin = New-Object Windows.Thickness(56, 0, 24, 0); $ptx.VerticalAlignment = 'Center'
+    $n1 = New-Object Windows.Controls.TextBlock; $n1.Text = Prof-Name; $n1.Foreground = Brush '#F4F4F8'; $n1.FontSize = 14; $n1.FontWeight = [Windows.FontWeights]::Bold; $n1.TextTrimming = 'CharacterEllipsis'
+    $n2 = New-Object Windows.Controls.TextBlock; $n2.Foreground = Brush '#8D8A98'; $n2.FontSize = 11; $n2.TextTrimming = 'CharacterEllipsis'
+    $pf = Get-Prof; $n2.Text = $(if ($pf.User) { '@' + $pf.User + '  ' + [char]0x00B7 + '  ' } else { '' }) + 'Picture, name, bio and your presets'
+    [void]$ptx.Children.Add($n1); [void]$ptx.Children.Add($n2); [void]$row.Children.Add($ptx)
+    $ar = New-Object Windows.Controls.TextBlock; $ar.Text = [string][char]0xE76C; $ar.FontFamily = $window.FindResource('Icons'); $ar.FontSize = 11; $ar.Foreground = Brush '#8D8A98'; $ar.HorizontalAlignment = 'Right'; $ar.VerticalAlignment = 'Center'
+    [void]$row.Children.Add($ar)
+    $row.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; $Comm.Mode = 'me'; $Comm.Direct = $true; Go-Community })
+    [void]$sec.Children.Add($row)
+}
+
+# ------------------------------------------------------------------ welcome screen (replaces the opening animation)
+# A short, personal hello when Unmusique starts: your picture, a message you write, the time, in a look you choose.
+# Click it to skip. Settings > Welcome screen.
+function Expand-WelcomeText([string]$t) {
+    $hr = [DateTime]::Now.Hour
+    $greet = $(if ($hr -lt 5) { 'Good night' } elseif ($hr -lt 12) { 'Good morning' } elseif ($hr -lt 18) { 'Good afternoon' } else { 'Good evening' })
+    $pf = Get-Prof
+    return ($t -replace '\{name\}', (Prof-Name) -replace '\{user\}', $(if ($pf.User) { '@' + $pf.User } else { Prof-Name }) -replace '\{greeting\}', $greet -replace '\{day\}', [DateTime]::Now.ToString('dddd'))
+}
+$WelcomeWin = $null
+function Show-Welcome([switch]$Preview) {
+    try { if ($WelcomeWin) { $WelcomeWin.Close() } } catch {}
+    $lay = [string]$S.WelcomeLayout; $bgk = [string]$S.WelcomeBg
+    $acc = $(switch ($bgk) { 'profile' { Prof-Colour } 'dark' { '#2A2833' } default { Acc } })
+    $big = ($lay -eq 'center')
+    $ww = New-Object Windows.Window
+    $ww.WindowStyle = 'None'; $ww.AllowsTransparency = $true; $ww.Background = [Windows.Media.Brushes]::Transparent; $ww.Topmost = $true; $ww.ShowInTaskbar = $false
+    $ww.ResizeMode = 'NoResize'; $ww.SizeToContent = 'WidthAndHeight'; $ww.ShowActivated = $false
+    $ww.FontFamily = $window.FontFamily
+    $root = New-Object Windows.Controls.Border; $root.Margin = New-Object Windows.Thickness(30)
+    $root.CornerRadius = New-Object Windows.CornerRadius($(if ($lay -eq 'minimal') { 30 } else { 24 }))
+    $root.Padding = $(if ($lay -eq 'minimal') { New-Object Windows.Thickness(10, 10, 22, 10) } elseif ($big) { New-Object Windows.Thickness(44, 36, 44, 34) } else { New-Object Windows.Thickness(24, 20, 28, 20) })
+    $ac = Col $acc
+    $root.Background = $(switch ($bgk) {
+        'glass' { New-Grad @(0, 0) @(1, 1) @(@(([Windows.Media.Color]::FromArgb(205, 24, 22, 30)), 0), @(([Windows.Media.Color]::FromArgb(185, 14, 13, 18)), 1)) }
+        'dark' { New-Grad @(0, 0) @(1, 1) @(@((Col '#F21A1820'), 0), @((Col '#F20E0D12'), 1)) }
+        default { New-Grad @(0, 0) @(1, 1) @(@((With-Alpha (Mix-Col $ac 0.55 22 20 28) 245), 0), @((With-Alpha (Mix-Col $ac 0.2 10 9 14) 245), 1)) } })
+    $root.BorderBrush = New-Object Windows.Media.SolidColorBrush (With-Alpha (Mix-Col $ac 0.5 255 255 255) 90); $root.BorderThickness = New-Object Windows.Thickness(1)
+    $sh = New-Object Windows.Media.Effects.DropShadowEffect; $sh.BlurRadius = 30; $sh.ShadowDepth = 6; $sh.Opacity = 0.55; $sh.Color = [Windows.Media.Colors]::Black; $root.Effect = $sh
+    $wst = New-Object Windows.Media.ScaleTransform 0.9, 0.9; $wtt = New-Object Windows.Media.TranslateTransform 0, 18
+    $wtg = New-Object Windows.Media.TransformGroup; $wtg.Children.Add($wst); $wtg.Children.Add($wtt); $root.RenderTransform = $wtg; $root.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+    $root.Opacity = 0
+    $pan = New-Object Windows.Controls.StackPanel; $pan.Orientation = $(if ($big) { 'Vertical' } else { 'Horizontal' })
+    $avSz = $(if ($big) { 96 } elseif ($lay -eq 'minimal') { 40 } else { 64 })
+    $avBox = $null
+    if ($S.WelcomeAvatar) {
+        $avBox = New-Object Windows.Controls.Grid
+        $halo = New-Object Windows.Shapes.Ellipse; $halo.Width = $avSz + 12; $halo.Height = $avSz + 12; $halo.Fill = New-Object Windows.Media.SolidColorBrush (With-Alpha $ac 70)
+        $hfx = New-Object Windows.Media.Effects.BlurEffect; $hfx.Radius = 14; $halo.Effect = $hfx
+        $av = New-Avatar (Get-MyAvatar) $avSz (Prof-Name) $(if ($bgk -eq 'profile') { '#FFFFFF' } else { Prof-Colour })
+        [void]$avBox.Children.Add($halo); [void]$avBox.Children.Add($av)
+        $avBox.HorizontalAlignment = 'Center'; $avBox.VerticalAlignment = 'Center'
+        $avBox.Margin = $(if ($big) { New-Object Windows.Thickness(0, 0, 0, 16) } else { New-Object Windows.Thickness(0, 0, $(if ($lay -eq 'minimal') { 12 } else { 18 }), 0) })
+        $ast = New-Object Windows.Media.ScaleTransform 0.4, 0.4; $avBox.RenderTransform = $ast; $avBox.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5); $avBox.Opacity = 0
+        [void]$pan.Children.Add($avBox)
+    }
+    $txt = New-Object Windows.Controls.StackPanel; $txt.VerticalAlignment = 'Center'; $txt.HorizontalAlignment = $(if ($big) { 'Center' } else { 'Left' })
+    $lines = @()
+    $t1 = New-Object Windows.Controls.TextBlock; $t1.Text = Expand-WelcomeText ([string]$S.WelcomeMsg); $t1.Foreground = Brush '#FFFFFF'
+    $t1.FontSize = $(if ($big) { 30 } elseif ($lay -eq 'minimal') { 15 } else { 21 }); $t1.FontWeight = [Windows.FontWeights]::Bold; $t1.TextAlignment = $(if ($big) { 'Center' } else { 'Left' })
+    $lines += $t1
+    if ($S.WelcomeSub -and $lay -ne 'minimal') {
+        $t2 = New-Object Windows.Controls.TextBlock; $t2.Text = Expand-WelcomeText ([string]$S.WelcomeSub); $t2.Foreground = New-Object Windows.Media.SolidColorBrush (With-Alpha (Mix-Col $ac 0.25 255 255 255) 235)
+        $t2.FontSize = $(if ($big) { 15 } else { 13 }); $t2.Margin = New-Object Windows.Thickness(0, 4, 0, 0); $t2.TextAlignment = $t1.TextAlignment; $t2.TextWrapping = 'Wrap'; $t2.MaxWidth = 380
+        $lines += $t2
+    }
+    if ($S.WelcomeClock -and $lay -ne 'minimal') {
+        $t3 = New-Object Windows.Controls.TextBlock; $t3.Text = [DateTime]::Now.ToString('h:mm tt') + '  ' + [char]0x00B7 + '  ' + [DateTime]::Now.ToString('dddd, MMMM d')
+        $t3.Foreground = Brush '#B0FFFFFF'; $t3.FontSize = 12; $t3.FontWeight = [Windows.FontWeights]::SemiBold; $t3.Margin = New-Object Windows.Thickness(0, 10, 0, 0); $t3.TextAlignment = $t1.TextAlignment
+        $lines += $t3
+    }
+    foreach ($ln in $lines) { $ln.Opacity = 0; $ln.RenderTransform = New-Object Windows.Media.TranslateTransform 0, 10; [void]$txt.Children.Add($ln) }
+    [void]$pan.Children.Add($txt)
+    $root.Child = $pan; $ww.Content = $root
+    # on the widget's display: centred, or just above the widget
+    $ww.Opacity = 1
+    $ww.Add_MouseLeftButtonDown({ try { $welcomeOut.Interval = [TimeSpan]::FromMilliseconds(10); $welcomeOut.Stop(); $welcomeOut.Start() } catch {} })
+    $script:WelcomeWin = $ww
+    $ww.Show()
+    $ww.UpdateLayout()
+    $wa = Get-WidgetArea
+    if ($big) { $ww.Left = $wa.Left + ($wa.Width - $ww.ActualWidth) / 2; $ww.Top = $wa.Top + ($wa.Height - $ww.ActualHeight) / 2 - 30 }
+    else {
+        $ww.Left = [Math]::Max($wa.Left, [Math]::Min($window.Left + 10, $wa.Right - $ww.ActualWidth))
+        $ww.Top = $(if ($window.Top - $ww.ActualHeight + 30 -gt $wa.Top) { $window.Top - $ww.ActualHeight + 30 } else { $window.Top + 90 })
+    }
+    # in: the card blooms up, the picture pops, the lines rise one after another
+    Keys $root $OP @(@(0, 0), @(380, 1, 'Soft'))
+    Keys $wst ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.9), @(520, 1, 'Back')); Keys $wst ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.9), @(520, 1, 'Back'))
+    Keys $wtt $TY @(@(0, 18), @(520, 0, 'Out'))
+    if ($avBox) {
+        Keys $avBox $OP @(@(0, 0), @(140, 0, 'Linear'), @(420, 1, 'Soft'))
+        Keys $ast ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.4), @(140, 0.4, 'Linear'), @(640, 1, 'Back')); Keys $ast ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.4), @(140, 0.4, 'Linear'), @(640, 1, 'Back'))
+    }
+    $li = 0
+    foreach ($ln in $lines) {
+        $d0 = 220 + 110 * $li
+        Keys $ln $OP @(@(0, 0), @($d0, 0, 'Linear'), @(($d0 + 380), 1, 'Soft')); Keys $ln.RenderTransform $TY @(@(0, 10), @($d0, 10, 'Linear'), @(($d0 + 460), 0, 'Out'))
+        $li++
+    }
+    $welcomeOut.Interval = [TimeSpan]::FromSeconds([Math]::Max(1.0, [double]$S.WelcomeSecs))
+    $welcomeOut.Tag = $(if ($Preview) { 'preview' } else { '' })
+    $welcomeOut.Start()
+}
+$welcomeOut = New-Object Windows.Threading.DispatcherTimer
+$welcomeOut.Add_Tick({ $welcomeOut.Stop(); try {
+    $ww = $WelcomeWin; if (-not $ww) { return }
+    $root = $ww.Content
+    Keys $root $OP @(@(0, $root.Opacity), @(360, 0, 'Soft'))
+    Keys $root.RenderTransform.Children[1] $TY @(@(0, 0), @(360, -14, 'In'))
+    $welcomeClose.Start()
+} catch {} })
+$welcomeClose = New-Object Windows.Threading.DispatcherTimer
+$welcomeClose.Interval = [TimeSpan]::FromMilliseconds(380)
+$welcomeClose.Add_Tick({ $welcomeClose.Stop(); try { if ($WelcomeWin) { $WelcomeWin.Close(); $script:WelcomeWin = $null } } catch {} })
+# Settings > Welcome screen
+function New-SetTextRow($panel, [string]$title, [string]$desc, [string]$key, [int]$max) {
+    Add-SetDivider $panel
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 9, 0, 9)
+    $lb = New-SetLabel $title $desc; $lb.Margin = New-Object Windows.Thickness(0); [void]$sp.Children.Add($lb)
+    $bd = New-Object Windows.Controls.Border; $bd.CornerRadius = New-Object Windows.CornerRadius(10); $bd.Background = Brush '#14FFFFFF'; $bd.BorderBrush = Brush '#16FFFFFF'; $bd.BorderThickness = New-Object Windows.Thickness(1); $bd.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+    $tb = New-Object Windows.Controls.TextBox; $tb.Text = [string]$S[$key]; $tb.MaxLength = $max; $tb.Background = [Windows.Media.Brushes]::Transparent; $tb.BorderThickness = New-Object Windows.Thickness(0)
+    $tb.Foreground = Brush '#ECECF2'; $tb.CaretBrush = Brush '#FFFFFF'; $tb.FontSize = 12.5; $tb.Padding = New-Object Windows.Thickness(9, 6, 9, 6); $tb.Tag = $key
+    $tb.Add_TextChanged({ param($src, $e) $S[[string]$src.Tag] = $src.Text; Queue-Save })
+    $bd.Child = $tb; [void]$sp.Children.Add($bd)
+    [void]$panel.Children.Add($sp)
+}
+function Add-WelcomeSettings {
+    $sec = New-SetSection 'WELCOME SCREEN'
+    Add-SetToggle $sec 'Intro' 'Welcome screen' 'A personal hello when Unmusique starts (click it to skip)'
+    New-SetTextRow $sec 'Message' 'Use {greeting}, {name}, {user} or {day}' 'WelcomeMsg' 60
+    New-SetTextRow $sec 'Second line' 'Anything you like, or leave it empty' 'WelcomeSub' 90
+    Add-SetChoice $sec 'WelcomeLayout' 'Layout' 'A card above the widget, big in the middle of the screen, or a small pill' @(@('card', 'Card'), @('center', 'Centre'), @('minimal', 'Pill')) ([string]$S.WelcomeLayout)
+    Add-SetChoice $sec 'WelcomeBg' 'Background' 'Your accent colour, your profile colour, dark, or see-through glass' @(@('accent', 'Accent'), @('profile', 'Profile colour'), @('dark', 'Dark'), @('glass', 'Glass')) ([string]$S.WelcomeBg)
+    Add-SetToggle $sec 'WelcomeAvatar' 'Show my picture' 'Your profile picture next to the message'
+    Add-SetToggle $sec 'WelcomeClock' 'Show the time and date' 'Under the message'
+    Add-SetChoice $sec 'WelcomeSecs' 'How long' 'How long it stays before it fades' @(@('1.8', 'Short'), @('2.8', 'Normal'), @('4.5', 'Long')) ($(@('1.8', '2.8', '4.5') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.WelcomeSecs) } | Select-Object -First 1))
+    Add-SetButtons $sec @(@('welcomepreview', 'Preview'))
+}
+
 # ------------------------------------------------------------------ community presets
 # Presets other listeners published. They live in community/presets.json in the Unmusique repo; "Publish" opens a
 # ready-made GitHub post, and the repo adds it to the list by itself within a minute or two.
 $CommGold = '#FFC65C'; $CommHot = '#FF7A59'
-$Comm = @{ Items = @(); Loaded = $false; Busy = $false; Error = ''; Query = ''; Sort = 'new'; PubOpen = $false; From = 'Eq'; At = [DateTime]::MinValue }
-$CommSync = [hashtable]::Synchronized(@{ Done = $false; Json = ''; Error = '' })
+$Comm = @{ Items = @(); Profiles = @{}; Mode = 'list'; Who = ''; Direct = $false; Loaded = $false; Busy = $false; Error = ''; Query = ''; Sort = 'new'; PubOpen = $false; From = 'Eq'; At = [DateTime]::MinValue }
+$CommSync = [hashtable]::Synchronized(@{ Done = $false; Json = ''; Prof = ''; Error = '' })
 function New-CommBrush { return (New-Grad @(0, 0) @(1, 1) @(@((Col $CommGold), 0), @((Col $CommHot), 1))) }
 # the eye-catching gold button used everywhere community presets are offered
 function Set-CommLook($btn) {
@@ -5468,14 +6009,18 @@ function Go-Community {
 }
 $UI.AppEqBackBtn.Add_Click({ Show-View $(if ($AppEqFrom -and $AppEqFrom -ne 'AppEq') { $AppEqFrom } else { 'Eq' }) })
 $AppEqFrom = 'Eq'
-$UI.CommBackBtn.Add_Click({ Show-View $(if ($Comm.From -and $Comm.From -ne 'Community') { $Comm.From } else { 'Eq' }) })
+$UI.CommBackBtn.Add_Click({
+    # inside Community (a profile, or editing yours) the arrow goes back to the list first
+    if ($Comm.Mode -ne 'list' -and -not $Comm.Direct) { $Comm.Mode = 'list'; $UI.CommScroll.ScrollToTop(); Build-Community; return }
+    $Comm.Mode = 'list'; $Comm.Direct = $false
+    Show-View $(if ($Comm.From -and $Comm.From -ne 'Community') { $Comm.From } else { 'Eq' }) })
 function Open-Community {
     $UI.CommScroll.ScrollToTop()
     Build-Community
     if (-not $Comm.Busy -and (([DateTime]::Now - $Comm.At).TotalSeconds -gt 45 -or -not $Comm.Loaded)) { Fetch-Community }
 }
 function Fetch-Community {
-    $Comm.Busy = $true; $Comm.Error = ''; $CommSync.Done = $false; $CommSync.Json = ''; $CommSync.Error = ''
+    $Comm.Busy = $true; $Comm.Error = ''; $CommSync.Done = $false; $CommSync.Json = ''; $CommSync.Prof = ''; $CommSync.Error = ''
     $cps = [powershell]::Create()
     [void]$cps.AddScript({
         param($sync)
@@ -5492,6 +6037,7 @@ function Fetch-Community {
             } catch {}
             $wc.Headers.Remove('Accept')
             $sync.Json = $wc.DownloadString($base + '/community/presets.json?t=' + [DateTime]::UtcNow.Ticks)
+            try { $sync.Prof = $wc.DownloadString($base + '/community/profiles.json?t=' + [DateTime]::UtcNow.Ticks) } catch { $sync.Prof = '' }
         } catch { $sync.Error = $_.Exception.Message }
         $sync.Done = $true
     }).AddArgument($CommSync)
@@ -5511,10 +6057,21 @@ $commTimer.Add_Tick({
             foreach ($cp in @($CommSync.Json | ConvertFrom-Json)) {
                 $gg = @($cp.gains | ForEach-Object { [Math]::Max(-12.0, [Math]::Min(12.0, [double]$_)) })
                 if ($gg.Count -ne 10 -or -not $cp.name) { continue }
-                $list += @{ Id = [int]$cp.id; Name = [string]$cp.name; Author = [string]$cp.author; Note = [string]$cp.note; Gains = [double[]]$gg
+                $list += @{ Id = [int]$cp.id; Name = [string]$cp.name; Author = [string]$cp.author; Github = [string]$cp.github; Note = [string]$cp.note; Gains = [double[]]$gg
                             Preamp = [Math]::Max(0.0, [Math]::Min($PRE_TOP, [double]$cp.preamp)); Bass = [bool]$cp.bass; Made = [string]$cp.made }
             }
             $Comm.Items = $list; $Comm.Loaded = $true
+            # creators' public profiles, by their GitHub name
+            $pmap = @{}
+            if ($CommSync.Prof) {
+                foreach ($pp in @($CommSync.Prof | ConvertFrom-Json)) {
+                    if (-not $pp.github) { continue }
+                    $col0 = $(if ([string]$pp.color -match '^#[0-9A-Fa-f]{6}$') { [string]$pp.color } else { '#8F6BFF' })
+                    $pmap[([string]$pp.github).ToLowerInvariant()] = @{ Github = [string]$pp.github; User = [string]$pp.username; Display = [string]$pp.display; Bio = [string]$pp.bio
+                        Artist = [string]$pp.artist; Link = [string]$pp.link; Color = $col0; Avatar = [string]$pp.avatar; Joined = [string]$pp.joined }
+                }
+            }
+            $Comm.Profiles = $pmap
         } catch { $Comm.Error = 'The community list came back broken. Try again in a minute.' }
     }
     if ($S.View -eq 'Community') { Build-Community }
@@ -5555,7 +6112,10 @@ function New-Spark($gains, [double]$w, [double]$h, [string]$col) {
 }
 $CommForm = @{}
 function Build-Community {
+    if ($Comm.Mode -eq 'profile') { Build-ProfilePage; return }
+    if ($Comm.Mode -eq 'me') { Build-MyProfile; return }
     $L0 = $UI.CommList; $L0.Children.Clear()
+    [void]$L0.Children.Add((New-MeStrip))
     $n = @($Comm.Items).Count
     $UI.CommSub.Text = $(if ($Comm.Busy -and -not $Comm.Loaded) { 'Loading...' } elseif ($Comm.Loaded) { [string]$n + ' preset' + $(if ($n -ne 1) { 's' } else { '' }) + ' shared by Unmusique listeners' } else { 'Shared by Unmusique listeners' })
     # --- the publish card, always at the top so sharing is one click away
@@ -5569,7 +6129,7 @@ function Build-Community {
     if ($Comm.PubOpen) {
         $fr = New-Object Windows.Controls.StackPanel; $fr.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
         $CommForm.Name = New-CommBox 'Preset name' $(if ($S.Preset -and $S.Preset -ne 'Custom') { [string]$S.Preset } else { '' }) 32
-        $CommForm.Author = New-CommBox 'Your name (shown on it)' ([string]$S.CommAuthor) 24
+        $CommForm.Author = New-CommBox 'Your name (shown on it)' $(if ($S.CommAuthor) { [string]$S.CommAuthor } else { Prof-Name }) 24
         $CommForm.Note = New-CommBox 'A short note, e.g. "for rap on earbuds" (optional)' '' 120
         foreach ($fb in $CommForm.Name, $CommForm.Author, $CommForm.Note) { [void]$fr.Children.Add($fb.Host) }
         $sp0 = New-Spark $S.Gains 200 34 $CommGold; $sp0.HorizontalAlignment = 'Left'; $sp0.Margin = New-Object Windows.Thickness(2, 0, 0, 8); [void]$fr.Children.Add($sp0)
@@ -5624,8 +6184,7 @@ function Build-CommItems {
         $top = New-Object Windows.Controls.Grid
         $nt = New-Object Windows.Controls.StackPanel; $nt.Margin = New-Object Windows.Thickness(0, 0, 100, 0)
         $nm = New-CommText $it.Name '#F4F4F8' 13 ([Windows.FontWeights]::Bold); $nm.TextWrapping = 'NoWrap'; $nm.TextTrimming = 'CharacterEllipsis'; [void]$nt.Children.Add($nm)
-        $by = 'by ' + $(if ($it.Author) { $it.Author } else { 'someone' }) + $(if ($it.Made) { '  ·  ' + $it.Made } else { '' })
-        [void]$nt.Children.Add((New-CommText $by '#C9A86A' 10.5 ([Windows.FontWeights]::SemiBold)))
+        [void]$nt.Children.Add((New-CreatorRow $it))
         [void]$top.Children.Add($nt)
         $spk = New-Spark $it.Gains 92 32 $CommGold; $spk.HorizontalAlignment = 'Right'; $spk.VerticalAlignment = 'Center'; [void]$top.Children.Add($spk)
         [void]$cs.Children.Add($top)
@@ -5642,6 +6201,122 @@ function Build-CommItems {
         $ri++
     }
 }
+# ---- creators and profiles in Community
+function Get-CreatorOf($it) { if ($it.Github) { return $Comm.Profiles[([string]$it.Github).ToLowerInvariant()] }; return $null }
+function Creator-Name($it, $pr) { if ($pr -and $pr.Display) { return [string]$pr.Display }; if ($it.Author) { return [string]$it.Author }; if ($it.Github) { return [string]$it.Github }; return 'someone' }
+# "by" line with the creator's picture; click it to open their profile
+function New-CreatorRow($it) {
+    $pr = Get-CreatorOf $it
+    $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
+    $nm = Creator-Name $it $pr
+    $av = New-Avatar (Get-PubAvatar $(if ($pr) { $pr } else { @{ Github = $it.Github } })) 18 $nm $(if ($pr) { $pr.Color } else { '#6E6B78' })
+    $av.Margin = New-Object Windows.Thickness(0, 0, 6, 0); [void]$row.Children.Add($av)
+    $t1 = New-CommText $nm '#E8C98A' 11 ([Windows.FontWeights]::SemiBold); $t1.TextWrapping = 'NoWrap'; $t1.VerticalAlignment = 'Center'; [void]$row.Children.Add($t1)
+    if ($it.Made) { $t2 = New-CommText ('  ' + [char]0x00B7 + '  ' + $it.Made) '#77747F' 10.5 $null; $t2.TextWrapping = 'NoWrap'; $t2.VerticalAlignment = 'Center'; [void]$row.Children.Add($t2) }
+    if ($it.Github) {
+        $row.Cursor = [Windows.Input.Cursors]::Hand; $row.Background = Brush '#01000000'; $row.Tag = [string]$it.Github
+        $row.ToolTip = 'See ' + $nm + '''s profile and presets'
+        $row.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Do-Comm ('prof|' + [string]$src.Tag) })
+    }
+    return $row
+}
+# a strip at the top of Community: you, with a way into your profile
+function New-MeStrip {
+    $bd = New-Object Windows.Controls.Border; $bd.CornerRadius = New-Object Windows.CornerRadius(14); $bd.Padding = New-Object Windows.Thickness(10, 8, 12, 8); $bd.Margin = New-Object Windows.Thickness(0, 0, 0, 10)
+    $bd.Background = Brush '#10FFFFFF'; $bd.BorderBrush = Brush '#14FFFFFF'; $bd.BorderThickness = New-Object Windows.Thickness(1); $bd.Cursor = [Windows.Input.Cursors]::Hand
+    $gr = New-Object Windows.Controls.Grid
+    $av = New-Avatar (Get-MyAvatar) 34 (Prof-Name) (Prof-Colour); $av.HorizontalAlignment = 'Left'; [void]$gr.Children.Add($av)
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(44, 0, 70, 0); $sp.VerticalAlignment = 'Center'
+    $n1 = New-CommText (Prof-Name) '#F4F4F8' 13 ([Windows.FontWeights]::Bold); $n1.TextWrapping = 'NoWrap'; $n1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($n1)
+    $pf = Get-Prof
+    [void]$sp.Children.Add((New-CommText $(if ($pf.User) { '@' + $pf.User } else { 'Set up your profile' }) '#8D8A98' 10.5 $null))
+    [void]$gr.Children.Add($sp)
+    $eb = New-CommBtn 'Profile' 'me' $false; $eb.HorizontalAlignment = 'Right'; $eb.VerticalAlignment = 'Center'; $eb.Margin = New-Object Windows.Thickness(0); [void]$gr.Children.Add($eb)
+    $bd.Child = $gr
+    $bd.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Do-Comm 'me' })
+    return $bd
+}
+# someone's page: banner in their colour, picture, names, bio, and every preset they published
+function Build-ProfilePage {
+    $L0 = $UI.CommList; $L0.Children.Clear()
+    $login = [string]$Comm.Who
+    $pr = $Comm.Profiles[$login.ToLowerInvariant()]
+    $mine = @($Comm.Items | Where-Object { ([string]$_.Github).ToLowerInvariant() -eq $login.ToLowerInvariant() })
+    $nm = $(if ($pr -and $pr.Display) { $pr.Display } elseif ($mine.Count -and $mine[0].Author) { [string]$mine[0].Author } else { $login })
+    $col = $(if ($pr) { $pr.Color } else { '#6E6B78' })
+    $UI.CommSub.Text = $(if ($pr -and $pr.User) { '@' + $pr.User } else { 'Creator' })
+    $card = New-Object Windows.Controls.Border; $card.CornerRadius = New-Object Windows.CornerRadius(16); $card.ClipToBounds = $true; $card.Margin = New-Object Windows.Thickness(0, 0, 0, 10)
+    $card.Background = Brush '#12FFFFFF'; $card.BorderBrush = Brush '#16FFFFFF'; $card.BorderThickness = New-Object Windows.Thickness(1)
+    $gp = New-Object Windows.Controls.Grid
+    $ban = New-Object Windows.Controls.Border; $ban.Height = 58; $ban.VerticalAlignment = 'Top'; $ban.CornerRadius = New-Object Windows.CornerRadius(15, 15, 0, 0)
+    $ban.Background = New-Grad @(0, 0) @(1, 1) @(@((Col $col), 0), @((Mix-Col (Col $col) 0.5 20 18 30), 1))
+    [void]$gp.Children.Add($ban)
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(14, 30, 14, 14)
+    $av = New-Avatar (Get-PubAvatar $(if ($pr) { $pr } else { @{ Github = $login } })) 64 $nm $col; $av.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($av)
+    $n1 = New-CommText $nm '#FFFFFF' 17 ([Windows.FontWeights]::Bold); $n1.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$sp.Children.Add($n1)
+    $cnt = [string]$mine.Count + ' preset' + $(if ($mine.Count -ne 1) { 's' } else { '' })
+    $hn = $(if ($pr -and $pr.User) { '@' + $pr.User + '  ' + [char]0x00B7 + '  ' + $cnt } else { $cnt })
+    [void]$sp.Children.Add((New-CommText $hn '#9A97A6' 11 $null))
+    if ($pr -and $pr.Bio) { $bi = New-CommText $pr.Bio '#D9D7E2' 12 $null; $bi.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$sp.Children.Add($bi) }
+    if ($pr -and $pr.Artist) { $ar = New-CommText ([string][char]0x266B + '  Listening to ' + $pr.Artist) '#B9B6C4' 11 $null; $ar.Margin = New-Object Windows.Thickness(0, 6, 0, 0); [void]$sp.Children.Add($ar) }
+    if ($pr -and $pr.Link -match '^https://') {
+        $lk = New-CommText ($pr.Link -replace '^https://', '') (Mix-Col (Col $col) 0.4 255 255 255).ToString() 11 ([Windows.FontWeights]::SemiBold); $lk.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
+        $lk.Cursor = [Windows.Input.Cursors]::Hand; $lk.TextDecorations = [Windows.TextDecorations]::Underline; $lk.Tag = [string]$pr.Link; $lk.TextTrimming = 'CharacterEllipsis'; $lk.TextWrapping = 'NoWrap'
+        $lk.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Open-Url ([string]$src.Tag) }); [void]$sp.Children.Add($lk)
+    }
+    if ($pr -and $pr.Joined) { $jn = New-CommText ('Joined ' + $pr.Joined) '#6E6B78' 10.5 $null; $jn.Margin = New-Object Windows.Thickness(0, 6, 0, 0); [void]$sp.Children.Add($jn) }
+    [void]$gp.Children.Add($sp); $card.Child = $gp
+    [void]$L0.Children.Add($card)
+    $hd = New-CommText ('PRESETS BY ' + $nm.ToUpperInvariant()) '#77747F' 10.5 ([Windows.FontWeights]::SemiBold); $hd.Margin = New-Object Windows.Thickness(4, 4, 0, 8); [void]$L0.Children.Add($hd)
+    $script:CommListAt = $L0.Children.Count
+    if (-not $mine.Count) { [void]$L0.Children.Add((New-CommText 'No presets published yet.' '#77747F' 11.5 $null)); return }
+    $saveQ = $Comm.Query; $Comm.Query = ''
+    $saveItems = $Comm.Items; $Comm.Items = $mine
+    try { Build-CommItems } finally { $Comm.Items = $saveItems; $Comm.Query = $saveQ }
+}
+$ProfForm = @{}
+# your profile: picture, names, bio, colour; saved here, and "Publish" shares it with the Community
+function Build-MyProfile {
+    $L0 = $UI.CommList; $L0.Children.Clear()
+    $UI.CommSub.Text = 'Your profile'
+    $pf = Get-Prof
+    $card = New-Object Windows.Controls.Border; $card.CornerRadius = New-Object Windows.CornerRadius(16); $card.Margin = New-Object Windows.Thickness(0, 0, 0, 10); $card.Padding = New-Object Windows.Thickness(14)
+    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((With-Alpha (Col (Prof-Colour)) 55), 0), @((Col '#10FFFFFF'), 1)); $card.BorderBrush = Brush '#18FFFFFF'; $card.BorderThickness = New-Object Windows.Thickness(1)
+    $sp = New-Object Windows.Controls.StackPanel; $card.Child = $sp
+    $top = New-Object Windows.Controls.Grid
+    $av = New-Avatar (Get-MyAvatar) 72 (Prof-Name) (Prof-Colour); $av.HorizontalAlignment = 'Left'; $av.Cursor = [Windows.Input.Cursors]::Hand; $av.ToolTip = 'Change your picture'
+    $av.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Do-Comm 'avatar' }); [void]$top.Children.Add($av)
+    $bs = New-Object Windows.Controls.StackPanel; $bs.Margin = New-Object Windows.Thickness(86, 0, 0, 0); $bs.VerticalAlignment = 'Center'
+    [void]$bs.Children.Add((New-CommBtn 'Change picture' 'avatar' $false))
+    if ($pf.Avatar) { $rb = New-CommBtn 'Remove' 'avatarclear' $false; $rb.Margin = New-Object Windows.Thickness(0, 6, 0, 0); $rb.HorizontalAlignment = 'Left'; [void]$bs.Children.Add($rb) }
+    [void]$top.Children.Add($bs); [void]$sp.Children.Add($top)
+    $fields = @(@('Display', 'Display name', 32), @('User', 'Username (letters, numbers, _ )', 24), @('Bio', 'Bio: a line about you', 160), @('Artist', 'Favourite artist right now', 40), @('Link', 'A link (https://...), e.g. your socials', 120))
+    $fw = New-Object Windows.Controls.StackPanel; $fw.Margin = New-Object Windows.Thickness(0, 12, 0, 0)
+    foreach ($fd in $fields) { $bx = New-CommBox $fd[1] ([string]$pf[$fd[0]]) $fd[2]; $ProfForm[$fd[0]] = $bx.Box; [void]$fw.Children.Add($bx.Host) }
+    [void]$sp.Children.Add($fw)
+    [void]$sp.Children.Add((New-CommText 'Profile colour' '#ECECF2' 12 ([Windows.FontWeights]::SemiBold)))
+    $cw = New-Object Windows.Controls.WrapPanel; $cw.Margin = New-Object Windows.Thickness(0, 6, 0, 4)
+    foreach ($hx in $ProfColours) {
+        $sw = New-Object Windows.Shapes.Ellipse; $sw.Width = 22; $sw.Height = 22; $sw.Margin = New-Object Windows.Thickness(0, 0, 7, 6); $sw.Fill = Brush $hx; $sw.Cursor = [Windows.Input.Cursors]::Hand; $sw.Tag = $hx
+        if ((Prof-Colour) -eq $hx) { $sw.Stroke = Brush '#FFFFFF'; $sw.StrokeThickness = 2.5 }
+        $sw.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Do-Comm ('pcol|' + [string]$src.Tag) })
+        [void]$cw.Children.Add($sw)
+    }
+    [void]$sp.Children.Add($cw)
+    $br = New-Object Windows.Controls.WrapPanel; $br.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
+    [void]$br.Children.Add((New-CommBtn 'Save' 'psave' $false)); [void]$br.Children.Add((New-CommBtn ([string][char]0x2726 + '  Publish profile') 'ppub' $true))
+    [void]$sp.Children.Add($br)
+    $nt = New-CommText 'Save keeps it on this PC (it''s also what your welcome screen uses). Publish shares it with the Community through a GitHub post, like presets: your public picture is your GitHub picture, and your presets show your name and colour.' '#8F8676' 10.5 $null
+    $nt.Margin = New-Object Windows.Thickness(0, 9, 0, 0); [void]$sp.Children.Add($nt)
+    [void]$L0.Children.Add($card)
+}
+function Save-ProfForm {
+    $pf = Get-Prof
+    foreach ($k in @($ProfForm.Keys)) { $pf[$k] = ([string]$ProfForm[$k].Text).Trim() }
+    $pf.User = ($pf.User -replace '[^A-Za-z0-9_]', '')
+    if ($pf.Link -and $pf.Link -notmatch '^https://') { $pf.Link = 'https://' + ($pf.Link -replace '^[a-z]+://', '') }
+    Queue-Save
+}
 $CommSearchBox = $null; $CommListAt = 0
 $commSearch = New-Object Windows.Threading.DispatcherTimer
 $commSearch.Interval = [TimeSpan]::FromMilliseconds(220)
@@ -5650,6 +6325,22 @@ function Find-Comm([string]$id) { foreach ($it in $Comm.Items) { if ([string]$it
 function Do-Comm([string]$act) {
     $pp = $act.Split('|', 2)
     switch ($pp[0]) {
+        'prof'     { $Comm.Who = $pp[1]; $Comm.Mode = 'profile'; $Comm.Direct = $false; $UI.CommScroll.ScrollToTop(); Build-Community }
+        'me'       { $Comm.Mode = 'me'; $Comm.Direct = $false; $UI.CommScroll.ScrollToTop(); Build-Community }
+        'avatar'   { if ($Comm.Mode -eq 'me') { Save-ProfForm }; Pick-Avatar; Build-Community }
+        'avatarclear' { Save-ProfForm; $old = [string](Get-Prof).Avatar; (Get-Prof).Avatar = ''; if ($old -and $old.StartsWith($DataDir)) { Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue }; Queue-Save; Build-Community }
+        'pcol'     { Save-ProfForm; (Get-Prof).Color = $pp[1]; Queue-Save; Build-Community }
+        'psave'    { Save-ProfForm; Set-Note 'Profile saved'; Build-Community }
+        'ppub' {
+            Save-ProfForm
+            $pf = Get-Prof
+            if (-not $pf.User) { $ProfForm.User.BorderBrush = Brush $CommHot; [void]$ProfForm.User.Focus(); Set-Note 'Pick a username first'; return }
+            $data = [ordered]@{ username = $pf.User; display = $pf.Display; bio = $pf.Bio; artist = $pf.Artist; link = $pf.Link; color = (Prof-Colour); avatar = [string]$pf.AvatarUrl; app = 'Unmusique ' + $AppVersion }
+            $js = $data | ConvertTo-Json -Compress -Depth 3
+            $body = "Published from Unmusique $AppVersion. Just press **Submit new issue** - your profile goes live in Community automatically (your picture is your GitHub picture).`n`n``````json`n$js`n``````"
+            Open-Url ('https://github.com/xarp-unmusique/unmusique/issues/new?title=' + [Uri]::EscapeDataString('[profile] ' + $pf.User) + '&body=' + [Uri]::EscapeDataString($body))
+            Set-Note 'Finish publishing in your browser: press Submit on GitHub'
+        }
         'pubopen'  { $Comm.PubOpen = $true; Build-Community }
         'pubclose' { $Comm.PubOpen = $false; Build-Community }
         'refresh'  { Fetch-Community }
@@ -5673,7 +6364,7 @@ function Do-Comm([string]$act) {
             $nm = ([string]$CommForm.Name.Box.Text).Trim(); $au = ([string]$CommForm.Author.Box.Text).Trim(); $nt = ([string]$CommForm.Note.Box.Text).Trim()
             if (-not $nm) { $CommForm.Name.Box.BorderBrush = Brush $CommHot; [void]$CommForm.Name.Box.Focus(); return }
             $S.CommAuthor = $au; Queue-Save
-            $data = [ordered]@{ name = $nm; author = $au; note = $nt; gains = @($S.Gains | ForEach-Object { [Math]::Round([double]$_, 1) }); preamp = [Math]::Round([double]$S.Preamp, 1); bass = [bool]$S.Bass; app = 'Unmusique ' + $AppVersion }
+            $data = [ordered]@{ name = $nm; author = $au; username = [string](Get-Prof).User; note = $nt; gains = @($S.Gains | ForEach-Object { [Math]::Round([double]$_, 1) }); preamp = [Math]::Round([double]$S.Preamp, 1); bass = [bool]$S.Bass; app = 'Unmusique ' + $AppVersion }
             $js = $data | ConvertTo-Json -Compress -Depth 3
             $body = "Published from Unmusique $AppVersion. Just press **Submit new issue** - it's added to Community presets automatically.`n`n``````json`n$js`n``````"
             $url = 'https://github.com/xarp-unmusique/unmusique/issues/new?title=' + [Uri]::EscapeDataString('[preset] ' + $nm) + '&body=' + [Uri]::EscapeDataString($body)
@@ -6768,7 +7459,8 @@ $window.Add_PreviewMouseWheel({ param($src, $e)
         Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true } })
 
 $window.Add_PreviewKeyDown({ param($src, $e)
-    if ($UI.SaveName.IsKeyboardFocused) { return }
+    # typing in any box (search, preset name, profile...) never triggers the shortcuts
+    if ([Windows.Input.Keyboard]::FocusedElement -is [Windows.Controls.Primitives.TextBoxBase]) { return }
     if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
         switch ($e.Key) {
             { $_ -in 'OemPlus', 'Add' } { Set-WinScale ($S.Scale + 0.1); $e.Handled = $true; return }
@@ -7140,6 +7832,8 @@ $mainFxDone.Add_Tick({ $mainFxDone.Stop(); if (-not $MiniOn) { $UI.WinGrid.Effec
 
 function Minimize-ToLogo {
     if ($MiniOn) { return }
+    # remember if the full EQ was out, so bringing it back returns it just as it was
+    $script:ReopenBig = [bool]$BigEq
     if ($BigEq) { try { Close-BigEq -Instant } catch {} }
     $script:MiniOn = $true
     $orbHider.Stop(); $mainFxDone.Stop()
@@ -7233,8 +7927,30 @@ function Restore-FromLogo {
     Keys $rb ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 14), @(200, 14, 'Linear'), @(560, 0, 'Out'))
     Keys $UI.WinGrid $OP @(@(0, 0), @(200, 0, 'Linear'), @(380, 1, 'Soft'))
     $mainFxDone.Interval = [TimeSpan]::FromMilliseconds(620); $mainFxDone.Start()
+    if ($ReopenBig) { $script:ReopenBig = $false; $reopenBigT.Start() }
     Queue-Save
 }
+$ReopenBig = $false
+$reopenBigT = New-Object Windows.Threading.DispatcherTimer
+$reopenBigT.Interval = [TimeSpan]::FromMilliseconds(700)
+$reopenBigT.Add_Tick({ $reopenBigT.Stop(); try { if (-not $BigEq -and -not $MiniOn) { Open-BigEq } } catch { Big-Fail $_ } })
+# Windows' own minimize (taskbar, Win+D, Win+Down) and maximize: come back with exactly the same size and spot,
+# full EQ included. A widget never goes full screen, so "maximize" just restores it.
+$PreMin = $null
+$window.Add_StateChanged({ try {
+    if ($window.WindowState -eq 'Minimized') { return }
+    if ($window.WindowState -eq 'Maximized') { $window.WindowState = 'Normal' }
+    if ($PreMin) {
+        $pm = $PreMin; $script:PreMin = $null
+        $window.Width = $pm.W; $window.Left = $pm.L; $window.Top = $pm.T
+        if ($pm.Big -and -not $BigEq) { $reopenBigT.Start() }
+    }
+} catch {} })
+$preMinWatch = New-Object Windows.Threading.DispatcherTimer
+$preMinWatch.Interval = [TimeSpan]::FromMilliseconds(400)
+$preMinWatch.Add_Tick({ try { if ($window.WindowState -eq 'Normal' -and $window.IsVisible) { $script:LastGeo = @{ L = $window.Left; T = $window.Top; W = $window.Width; Big = [bool]$BigEq } } elseif ($window.WindowState -eq 'Minimized' -and -not $PreMin -and $LastGeo) { $script:PreMin = $LastGeo } } catch {} })
+$preMinWatch.Start()
+$LastGeo = $null
 $OrbLy = @{ Text = ''; Flip = $false }
 function Update-OrbLyric([bool]$redo) {
     if (-not $OrbUI) { return }
@@ -7259,7 +7975,7 @@ function Update-Orb {
     if (-not $MiniOn) { return }
     try { Set-OrbColour } catch {}
     $tip = $(if ($M.Title) { $M.Title + $(if ($M.Artist) { ' - ' + $M.Artist } else { '' }) } else { 'Unmusique' })
-    if ([string]$OrbUI.Orb.ToolTip -ne $tip) { $OrbUI.Orb.ToolTip = $tip }
+    if ($OrbUI.Orb.ToolTip) { $OrbUI.Orb.ToolTip = $null }   # no hover box on the minimized logo
     if ($OrbWasPlaying -ne [bool]$M.Playing) {
         $script:OrbWasPlaying = [bool]$M.Playing
         $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null)
@@ -7569,10 +8285,18 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.8'
+$AppVersion = '1.13.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The minimized logo always stays fully on screen now, whatever its style or size: if it would go past the edge of the display, it moves in just enough (when you minimize, drag it, or make it bigger).
+Your settings now survive every update: each setting is read on its own (one unreadable setting can't reset the rest), saves are written safely with a backup, and a damaged settings file is restored from that backup.
+Profiles: a picture, display name, username, bio, favourite artist, link and colour. Publish it to Community, where presets show their creator's picture and name and you can open anyone's profile to see and download all their presets.
+Welcome screen instead of the opening animation: your picture and your own message ({greeting}, {name}...), with a choice of layout, background, clock and length. Settings > Welcome screen, with a Preview button.
+Settings has a search bar (it understands things like "transparency" or "startup"), and the sections are reorganized: Welcome, Profile, Look, Buttons, Lyrics, Playback & video, Channels, Minimized logo, Window, Updates.
+New Lyric opacity setting that really makes the lyrics see-through (the logo's opacity is now clearly just for the logo).
+Channels: Media is now two channels, Spotify and Browser. Each channel can play on its own output device. Channel buttons show the app that's playing in them (its real icon, with a count if there are several), and the EQ says "Editing osu!".
+Fixed the channel name overlapping its volume slider.
+Minimizing with the full EQ open, then bringing it back, reopens the full EQ. Windows' own minimize / maximize returns it with the same size and place.
+No more hover box on the minimized logo.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -8162,11 +8886,9 @@ $window.Add_ContentRendered({
         Draw-VolColour; Update-LyricsBtn; Update-ModeButtons; Set-PlayIcon; Update-Seg
         Poll-Media
         $frameTimer.Start()
-        if ($S.Intro) { Start-Intro }
-        else {
-            $UI.Splash.Visibility = 'Collapsed'; $UI.Shell.Opacity = 1; $UI.PillArtBox.Opacity = 1
-            $introTimer.Interval = [TimeSpan]::FromMilliseconds(30); $introTimer.Start()
-        }
+        $UI.Splash.Visibility = 'Collapsed'; $UI.Shell.Opacity = 1; $UI.PillArtBox.Opacity = 1
+        $introTimer.Interval = [TimeSpan]::FromMilliseconds(30); $introTimer.Start()
+        if ($S.Intro) { try { Show-Welcome } catch { Write-Log 'welcome' $_.Exception.Message } }
     } catch {
         $UI.Splash.Visibility = 'Collapsed'
         $UI.Shell.BeginAnimation($OP, $null); $UI.Shell.Opacity = 1; $UI.Shell.RenderTransform = $null
