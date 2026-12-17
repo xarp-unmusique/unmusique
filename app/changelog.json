@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.20.1",
+  "date": "2026-12-17",
+  "tags": "fixes, channels",
+  "notes": [
+   "Discord stays on Chat while you screen share: sharing opens extra sound streams elsewhere, which made it look like Discord had moved to Spotify."
+  ]
+ },
+ {
   "version": "1.20.0",
   "date": "2026-12-17",
   "tags": "speed, settings, polish",

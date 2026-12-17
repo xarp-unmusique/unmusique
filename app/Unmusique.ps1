@@ -5551,7 +5551,9 @@ function Get-ChanSessions {
         $want = $(if ($S.UserPicked -and $S.UserPicked.ContainsKey($k)) { [string]$S.UserPicked[$k] } else { Guess-Channel $it.Proc })
         $playing = @($it.All | Where-Object { $_[1] })
         $pick = $null
-        if ($want) { foreach ($a in $playing) { if ([string]$a[0] -eq $want) { $pick = $want } } }
+        # if any of its sound sits in the channel it belongs in, that's where it is (Discord keeps its voice on Chat
+        # even while screen sharing opens extra streams elsewhere)
+        if ($want) { foreach ($a in $it.All) { if ([string]$a[0] -eq $want) { $pick = $want } } }
         if ($null -eq $pick) { foreach ($a in $playing) { if ($a[0] -and -not ([string]$a[0] -eq 'Browser' -and $playing.Count -gt 1)) { $pick = [string]$a[0]; break } } }
         if ($null -eq $pick -and $playing.Count) { $pick = [string]$playing[0][0] }
         if ($null -eq $pick) { $pick = [string]$it.All[0][0] }
@@ -9265,16 +9267,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.20.0'
+$AppVersion = '1.20.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Uses far less CPU, with everything looking and sounding the same:
-- The sliders' smooth easing only runs while a slider is actually moving, instead of hooking every screen refresh all the time.
-- The video mirror only runs while a video is showing.
-- When nothing's playing, the widget checks for changes 4 times a second instead of 30 (it speeds straight back up when music starts).
-- The channel audio paths wake up less often, skip work on silence, and no longer force Windows into its high-speed timer for the whole PC.
-- Looking up which apps are playing is cheaper.
-Settings are neater, in four groups you can jump to from the top: You (profile, welcome screen), Look (look, buttons, lyrics and colours, fonts, minimized logo), Sound & playback (channels, playback & video) and Widget & app (window, updates and your data). Search still finds any single setting.
+Discord stays on Chat while you screen share: sharing opens extra sound streams elsewhere, which made it look like Discord had moved to Spotify.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
