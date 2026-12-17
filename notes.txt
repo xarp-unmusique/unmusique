@@ -1,5 +1,5 @@
-tags: Visual polish, New features
-- The full EQ and the widget are now truly one panel: the album art and colour run across both as one picture, the borders and gradients line up, and there's no seam
-- The full EQ now uses the exact same look as the widget: the same header with a back arrow, "Equalizer" and the on/off switch, the same flat glass panels, chip buttons, sliders and white EQ curve
-- The minimized logo is now just the Unmusique symbol, filled with the song's colour and glowing in it (still hitting on every beat)
-- When the song changes, every album-coloured thing fades smoothly into the new colour, and the background art crossfades instead of dipping to black
+tags: Visual polish, Quality of life
+- The minimized logo is bigger and much more vibrant: a rich, saturated version of the song's colour with a stronger glow, and a soft shadow so it stands out on light backgrounds
+- Calmer beat visualizer: the logo now just sways slightly and pulses a little, kept steady at the song's tempo
+- The BPM counter is hidden by default
+- New in Settings: "Strong beat effects" and "BPM counter" switches to bring those back if you want them

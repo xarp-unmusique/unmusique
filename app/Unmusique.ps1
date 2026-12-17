@@ -478,7 +478,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'
+    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -504,6 +504,8 @@ try {
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
         if ($o.Mini) { $S.Mini = $true }
         if ($o.Font) { $S.Font = [string]$o.Font }
+        if ($null -ne $o.BeatFx) { $S.BeatFx = [bool]$o.BeatFx }
+        if ($null -ne $o.ShowBpm) { $S.ShowBpm = [bool]$o.ShowBpm }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
@@ -558,7 +560,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -901,6 +903,26 @@ $xaml = @'
                     </StackPanel>
                     <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE790;" HorizontalAlignment="Right" ToolTip="Accent colour"/>
                   </Grid>
+                  <Border Height="1" Background="#10FFFFFF"/>
+                  <Grid Height="44">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Strong beat effects" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="Minimized logo: punch, twist, colour split, flash" Foreground="#77747F" FontSize="11"/>
+                    </StackPanel>
+                    <Border x:Name="BeatSw" Width="44" Height="24" CornerRadius="12" HorizontalAlignment="Right" Cursor="Hand">
+                      <Ellipse x:Name="BeatKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                    </Border>
+                  </Grid>
+                  <Border Height="1" Background="#10FFFFFF"/>
+                  <Grid Height="44">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="BPM counter" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="Show the song's tempo under the minimized logo" Foreground="#77747F" FontSize="11"/>
+                    </StackPanel>
+                    <Border x:Name="BpmSw" Width="44" Height="24" CornerRadius="12" HorizontalAlignment="Right" Cursor="Hand">
+                      <Ellipse x:Name="BpmKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                    </Border>
+                  </Grid>
                 </StackPanel>
               </Border>
               <!-- fonts -->
@@ -997,7 +1019,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'BeatSw','BeatKnob','BpmSw','BpmKnob','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1266,7 +1288,7 @@ function Show-View([string]$name, [switch]$Instant) {
     }
     if ($name -eq 'Eq') { Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch }
     else { $UI.SaveRow.Visibility = 'Collapsed' }
-    if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn }
+    if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn; Update-SetSwitches }
 }
 $UI.EqBtn.Add_Click({ Show-View 'Eq' })
 $UI.BackBtn.Add_Click({ Show-View 'Player' })
@@ -1373,6 +1395,22 @@ $UI.AddFontBtn.Add_Click({
 })
 try { if ($S.Font -and $S.Font -ne 'default') { Apply-Font $S.Font } } catch {}
 $UI.SetBackBtn.Add_Click({ Show-View 'Player' })
+function Set-Switch($sw, $knob, [bool]$on) {
+    if ($on) { $sw.Background = $window.FindResource('Chrome'); $knob.Fill = Brush '#0C0B10' } else { $sw.Background = Brush '#2AFFFFFF'; $knob.Fill = Brush '#D9D7E2' }
+    $knob.BeginAnimation([Windows.FrameworkElement]::MarginProperty, $null)
+    $ma = New-Object Windows.Media.Animation.ThicknessAnimation
+    $ma.To = New-Object Windows.Thickness($(if ($on) { 23 } else { 3 }), 0, 0, 0); $ma.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(200)); $ma.EasingFunction = New-Ease 'Out'
+    $knob.BeginAnimation([Windows.FrameworkElement]::MarginProperty, $ma)
+}
+function Update-SetSwitches {
+    Set-Switch $UI.BeatSw $UI.BeatKnob ([bool]$S.BeatFx)
+    Set-Switch $UI.BpmSw $UI.BpmKnob ([bool]$S.ShowBpm)
+}
+$UI.BeatSw.Add_MouseLeftButtonDown({ param($src, $e) $S.BeatFx = -not $S.BeatFx; Update-SetSwitches; Queue-Save; $e.Handled = $true })
+$UI.BpmSw.Add_MouseLeftButtonDown({ param($src, $e)
+    $S.ShowBpm = -not $S.ShowBpm; Update-SetSwitches; Queue-Save
+    if ($OrbUI) { $OrbUI.OrbBpm.Visibility = $(if ($S.ShowBpm) { 'Visible' } else { 'Collapsed' }) }
+    $e.Handled = $true })
 
 # ------------------------------------------------------------------ now playing (Windows media controls)
 $M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''
@@ -4228,43 +4266,63 @@ $orbXaml = @'
       </TextBlock>
     </Grid>
     <Canvas x:Name="OrbFx" IsHitTestVisible="False"/>
-    <!-- live tempo under the logo -->
-    <TextBlock x:Name="OrbBpm" Text="" Width="80" TextAlignment="Center" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,0"
+    <!-- live tempo under the logo (Settings > BPM counter) -->
+    <TextBlock x:Name="OrbBpm" Visibility="Collapsed" Text="" Width="80" TextAlignment="Center" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,0"
                Foreground="#E6E6EE" FontSize="9.5" FontWeight="Bold" Opacity="0" IsHitTestVisible="False">
       <TextBlock.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.9" Color="#000000"/></TextBlock.Effect>
     </TextBlock>
-    <Grid x:Name="Orb" Width="64" Height="64" HorizontalAlignment="Right" Margin="0,0,24,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand" Background="#01000000">
+    <Grid x:Name="Orb" Width="92" Height="92" HorizontalAlignment="Right" Margin="0,0,10,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand" Background="#01000000">
       <Grid.RenderTransform><TransformGroup>
         <ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/><TranslateTransform x:Name="OrbShake"/>
       </TransformGroup></Grid.RenderTransform>
       <!-- colour-split ghosts of the logo that jump out on every beat -->
-      <Rectangle x:Name="OrbRed" Width="54" Height="54" Fill="#FF2B4A" Opacity="0" IsHitTestVisible="False">
+      <Rectangle x:Name="OrbRed" Width="80" Height="80" Fill="#FF2B4A" Opacity="0" IsHitTestVisible="False">
         <Rectangle.RenderTransform><TranslateTransform x:Name="OrbRedX"/></Rectangle.RenderTransform>
       </Rectangle>
-      <Rectangle x:Name="OrbCyan" Width="54" Height="54" Fill="#2BE7FF" Opacity="0" IsHitTestVisible="False">
+      <Rectangle x:Name="OrbCyan" Width="80" Height="80" Fill="#2BE7FF" Opacity="0" IsHitTestVisible="False">
         <Rectangle.RenderTransform><TranslateTransform x:Name="OrbCyanX"/></Rectangle.RenderTransform>
       </Rectangle>
+      <!-- a soft dark shadow under the symbol so it stands out on light backgrounds too -->
+      <Rectangle x:Name="OrbShadow" Width="80" Height="80" Fill="#000000" Opacity="0.45" IsHitTestVisible="False">
+        <Rectangle.Effect><BlurEffect Radius="6"/></Rectangle.Effect>
+        <Rectangle.RenderTransform><TranslateTransform Y="1.5"/></Rectangle.RenderTransform>
+      </Rectangle>
       <!-- just the Unmusique symbol, filled with the song's colour and glowing in it -->
-      <Rectangle x:Name="OrbLogo" Width="54" Height="54" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+      <Rectangle x:Name="OrbLogo" Width="80" Height="80" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
         <Rectangle.Fill><SolidColorBrush x:Name="OrbTint" Color="#E6E6EE"/></Rectangle.Fill>
         <Rectangle.RenderTransform><RotateTransform x:Name="OrbLogoRot" Angle="0"/></Rectangle.RenderTransform>
-        <Rectangle.Effect><DropShadowEffect x:Name="OrbGlow" BlurRadius="22" ShadowDepth="0" Color="#E6E6EE" Opacity="0.35"/></Rectangle.Effect>
+        <Rectangle.Effect><DropShadowEffect x:Name="OrbGlow" BlurRadius="28" ShadowDepth="0" Color="#E6E6EE" Opacity="0.6"/></Rectangle.Effect>
       </Rectangle>
-      <Rectangle x:Name="OrbFlash" Width="54" Height="54" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
+      <Rectangle x:Name="OrbFlash" Width="80" Height="80" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
   </Grid>
 </Window>
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
-if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
+foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbShadow','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
+if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash, $OrbUI.OrbShadow) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
 $OrbGlowP = [Windows.Media.Effects.DropShadowEffect]::OpacityProperty
 # the symbol's colour: the song's colour (or your accent when there's no art)
 function Set-OrbColour {
     if (-not $OrbUI) { return }
-    $oc = Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc })
+    $oc = Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))
     $OrbUI.OrbTint.Color = $oc; $OrbUI.OrbGlow.Color = $oc
+}
+# same hue, but rich and saturated (album colours come out pastel for the widget's tint)
+function Get-Vivid($c) {
+    $cr0 = $c.R / 255.0; $cg0 = $c.G / 255.0; $cb0 = $c.B / 255.0
+    $mx = [Math]::Max($cr0, [Math]::Max($cg0, $cb0)); $mn = [Math]::Min($cr0, [Math]::Min($cg0, $cb0)); $d = $mx - $mn
+    if ($d -lt 0.02) { return [Windows.Media.Color]::FromRgb(240, 240, 246) }     # grey art stays bright white
+    if ($mx -eq $cr0) { $h = (($cg0 - $cb0) / $d) % 6 } elseif ($mx -eq $cg0) { $h = ($cb0 - $cr0) / $d + 2 } else { $h = ($cr0 - $cg0) / $d + 4 }
+    $h = $h * 60; if ($h -lt 0) { $h += 360 }
+    $sat = 0.9; $lit = 0.62
+    $cc = (1 - [Math]::Abs(2 * $lit - 1)) * $sat; $xx = $cc * (1 - [Math]::Abs((($h / 60) % 2) - 1)); $m0 = $lit - $cc / 2
+    switch ([int][Math]::Floor($h / 60) % 6) {
+        0 { $rr = $cc; $gg = $xx; $bb = 0 } 1 { $rr = $xx; $gg = $cc; $bb = 0 } 2 { $rr = 0; $gg = $cc; $bb = $xx }
+        3 { $rr = 0; $gg = $xx; $bb = $cc } 4 { $rr = $xx; $gg = 0; $bb = $cc } default { $rr = $cc; $gg = 0; $bb = $xx }
+    }
+    return [Windows.Media.Color]::FromRgb([byte](($rr + $m0) * 255), [byte](($gg + $m0) * 255), [byte](($bb + $m0) * 255))
 }
 foreach ($ot in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $ot.FontFamily = $window.FontFamily }
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
@@ -4450,14 +4508,14 @@ function Update-Orb {
     if ($OrbWasPlaying -ne [bool]$M.Playing) {
         $script:OrbWasPlaying = [bool]$M.Playing
         $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null)
-        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OrbGlowP 0.35 400; Anim $OrbUI.OrbBpm $OP 0 400 }
+        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OrbGlowP 0.6 400; Anim $OrbUI.OrbBpm $OP 0 400 }
     }
     if ($MiniOn -and $M.Playing -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
 }
 
 # ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
 # (zoom punch, shake, a little twist, red/cyan split, flash, glow and a ring), and shows the tempo underneath.
-$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
+$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
 $beatTimer = New-Object Windows.Threading.DispatcherTimer
 $beatTimer.Interval = [TimeSpan]::FromMilliseconds(30)
 $beatTimer.Add_Tick({
@@ -4469,11 +4527,10 @@ $beatTimer.Add_Tick({
         $Beat.Fast = [Math]::Max($pk, $Beat.Fast * 0.8)
         $Beat.Slow = $Beat.Slow * 0.965 + $pk * 0.035
         # the glow breathes with the loudness all the time
-        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.3 + $Beat.Fast * 0.75)
+        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.6 + $Beat.Fast * 0.3)
         $now = [DateTime]::Now
         $since = ($now - $Beat.Last).TotalMilliseconds
         if ($pk -gt 0.05 -and $pk -gt ($Beat.Slow * 1.4 + 0.02) -and $since -gt 230) {
-            $hit = [Math]::Min(1.0, ($pk - $Beat.Slow) / ($Beat.Slow + 0.06))
             if ($since -lt 1500) {
                 $Beat.Gaps.Add($since); while ($Beat.Gaps.Count -gt 10) { $Beat.Gaps.RemoveAt(0) }
                 if ($Beat.Gaps.Count -ge 4) {
@@ -4481,43 +4538,61 @@ $beatTimer.Add_Tick({
                     $raw = 60000.0 / $med
                     while ($raw -lt 70) { $raw *= 2 }; while ($raw -gt 180) { $raw /= 2 }   # fold into a normal tempo range
                     $Beat.Bpm = $(if ($Beat.Bpm -gt 0) { $Beat.Bpm * 0.7 + $raw * 0.3 } else { $raw })
-                    $OrbUI.OrbBpm.Text = ([string][Math]::Round($Beat.Bpm)) + ' BPM'
-                    if ($OrbUI.OrbBpm.Opacity -lt 0.7) { Anim $OrbUI.OrbBpm $OP 0.85 300 }
+                    if ($S.ShowBpm) {
+                        $OrbUI.OrbBpm.Visibility = 'Visible'
+                        $OrbUI.OrbBpm.Text = ([string][Math]::Round($Beat.Bpm)) + ' BPM'
+                        if ($OrbUI.OrbBpm.Opacity -lt 0.7) { Anim $OrbUI.OrbBpm $OP 0.85 300 }
+                    }
                 }
             }
+            $Beat.Amp = [Math]::Min(1.0, ($pk - $Beat.Slow) / ($Beat.Slow + 0.06))
             $Beat.Last = $now
-            Orb-Hit $hit
-        } elseif ($since -gt 3500 -and $OrbUI.OrbBpm.Opacity -gt 0.1) {
-            Anim $OrbUI.OrbBpm $OP 0 500; $Beat.Gaps.Clear(); $Beat.Bpm = 0
+            if ($Beat.Bpm -gt 0) {
+                # a real beat re-locks the metronome; only hit if the metronome didn't just do it
+                $Beat.Next = $now.AddMilliseconds(60000.0 / $Beat.Bpm)
+                if (($now - $Beat.LastHit).TotalMilliseconds -gt 160) { $Beat.LastHit = $now; Orb-Hit }
+            } else { $Beat.LastHit = $now; Orb-Hit }
+        } elseif ($since -gt 3500 -and $Beat.Bpm -gt 0) {
+            $Beat.Gaps.Clear(); $Beat.Bpm = 0; Anim $OrbUI.OrbBpm $OP 0 500
+        }
+        # between detected beats, keep the pace of the song
+        if ($Beat.Bpm -gt 0 -and $now -ge $Beat.Next -and $since -lt 3500) {
+            $Beat.Next = $Beat.Next.AddMilliseconds(60000.0 / $Beat.Bpm)
+            if ($Beat.Next -lt $now) { $Beat.Next = $now.AddMilliseconds(60000.0 / $Beat.Bpm) }
+            if (($now - $Beat.LastHit).TotalMilliseconds -gt 160) { $Beat.LastHit = $now; Orb-Hit }
         }
     } catch {}
 })
-function Orb-Hit([double]$hit) {
+function Orb-HitStrong([double]$hit) {
     $amp = 0.45 + 0.55 * $hit
     $Beat.Side = -$Beat.Side
     $sxP = [Windows.Media.ScaleTransform]::ScaleXProperty; $syP = [Windows.Media.ScaleTransform]::ScaleYProperty
-    # zoom punch
-    Keys $OrbUI.OrbScale $sxP @(@(0, (1 + 0.24 * $amp)), @(260, 1, 'Out'))
-    Keys $OrbUI.OrbScale $syP @(@(0, (1 + 0.24 * $amp)), @(260, 1, 'Out'))
-    # shake
+    Keys $OrbUI.OrbScale $sxP @(@(0, (1 + 0.2 * $amp)), @(260, 1, 'Out'))
+    Keys $OrbUI.OrbScale $syP @(@(0, (1 + 0.2 * $amp)), @(260, 1, 'Out'))
     $sh = 4 * $amp * $Beat.Side
     Keys $OrbUI.OrbShake $TX @(@(0, $sh), @(40, (-$sh * 0.7), 'Linear'), @(85, ($sh * 0.4), 'Linear'), @(150, 0, 'Out'))
     Keys $OrbUI.OrbShake $TY @(@(0, (-$sh * 0.5)), @(50, ($sh * 0.35), 'Linear'), @(150, 0, 'Out'))
-    # twist
     Keys $OrbUI.OrbLogoRot ([Windows.Media.RotateTransform]::AngleProperty) @(@(0, (9 * $amp * $Beat.Side)), @(240, 0, 'Out'))
-    # red / cyan split
-    Keys $OrbUI.OrbRedX $TX @(@(0, (-5 * $amp)), @(220, 0, 'Out'))
-    Keys $OrbUI.OrbCyanX $TX @(@(0, (5 * $amp)), @(220, 0, 'Out'))
+    Keys $OrbUI.OrbRedX $TX @(@(0, (-7 * $amp)), @(220, 0, 'Out'))
+    Keys $OrbUI.OrbCyanX $TX @(@(0, (7 * $amp)), @(220, 0, 'Out'))
     Keys $OrbUI.OrbRed $OP @(@(0, (0.85 * $amp)), @(220, 0, 'Soft'))
     Keys $OrbUI.OrbCyan $OP @(@(0, (0.85 * $amp)), @(220, 0, 'Soft'))
-    # flash
     Keys $OrbUI.OrbFlash $OP @(@(0, (0.35 * $amp)), @(180, 0, 'Soft'))
-    # a ring rolls out on the bigger hits
     if ($hit -gt 0.35) {
         $fxc = $OrbUI.OrbFx
         while ($fxc.Children.Count -gt 10) { $fxc.Children.RemoveAt(0) }
-        Fx-Ring $fxc $ORB_CX 56 64 (Acc) 0 420 0.9 1.6 (0.7 * $amp) 1.6
+        Fx-Ring $fxc $ORB_CX 56 84 (Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))).ToString() 0 420 0.9 1.5 (0.7 * $amp) 1.8
     }
+}
+function Orb-Hit {
+    if ($S.BeatFx) { Orb-HitStrong ([double]$Beat.Amp); return }
+    # just a slight nudge on the beat: a small pulse and a gentle sway
+    $Beat.Side = -$Beat.Side
+    $sxP = [Windows.Media.ScaleTransform]::ScaleXProperty; $syP = [Windows.Media.ScaleTransform]::ScaleYProperty
+    Keys $OrbUI.OrbScale $sxP @(@(0, 1.05), @(320, 1, 'Out'))
+    Keys $OrbUI.OrbScale $syP @(@(0, 1.05), @(320, 1, 'Out'))
+    $sh = 1.6 * $Beat.Side
+    Keys $OrbUI.OrbShake $TX @(@(0, $sh), @(110, (-$sh * 0.5), 'Soft'), @(260, 0, 'Soft'))
 }
 $orbPulse = New-Object Windows.Threading.DispatcherTimer
 $orbPulse.Interval = [TimeSpan]::FromMilliseconds(500)
@@ -4563,13 +4638,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.6.2'
+$AppVersion = '1.6.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The full EQ and the widget are now truly one panel: the album art and colour run across both as one picture, the borders and gradients line up, and there's no seam
-- The full EQ now uses the exact same look as the widget: the same header with a back arrow, "Equalizer" and the on/off switch, the same flat glass panels, chip buttons, sliders and white EQ curve
-- The minimized logo is now just the Unmusique symbol, filled with the song's colour and glowing in it (still hitting on every beat)
-- When the song changes, every album-coloured thing fades smoothly into the new colour, and the background art crossfades instead of dipping to black
+- The minimized logo is bigger and much more vibrant: a rich, saturated version of the song's colour with a stronger glow, and a soft shadow so it stands out on light backgrounds
+- Calmer beat visualizer: the logo now just sways slightly and pulses a little, kept steady at the song's tempo
+- The BPM counter is hidden by default
+- New in Settings: "Strong beat effects" and "BPM counter" switches to bring those back if you want them
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
