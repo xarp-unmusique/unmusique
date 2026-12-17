@@ -3687,7 +3687,7 @@ $bigEqXaml = @'
 $BigEq = $null
 $BU = @{}
 $BEQ = @{ W = 0; H = 0; PadL = 50; PadR = 22; PadT = 22; PadB = 34; Curve = $null; Fill = $null; Nodes = @(); Scales = @(); Tip = $null; TipText = $null
-          Drag = -1; Hover = -1; Sig = ''; AccSig = ''; VolDrag = $false; IntroAt = [DateTime]::MinValue; DelArm = ''; DelAt = [DateTime]::MinValue; Side = '' }
+          Drag = -1; Hover = -1; Sig = ''; AccSig = ''; VolDrag = $false; IntroAt = [DateTime]::MinValue; DelArm = ''; DelAt = [DateTime]::MinValue; Side = ''; Moving = $false; MoveFrom = $null; MoveL = 0.0; MoveT = 0.0 }
 
 function BX([double]$f) { $BEQ.PadL + 10 + [Math]::Log10($f / 32.0) / [Math]::Log10(16000 / 32.0) * ($BEQ.W - $BEQ.PadL - $BEQ.PadR - 20) }
 function BY([double]$db) { $BEQ.PadT + ($EQ_MAX - $db) / (2 * $EQ_MAX) * ($BEQ.H - $BEQ.PadT - $BEQ.PadB) }
@@ -4075,9 +4075,20 @@ function Set-ShellJoin([string]$side) {
 function Place-BigEq {
     if (-not $BigEq) { return }
     $k0 = [double]$S.Scale
-    $cardL = $window.Left + 26 * $k0; $cardR = $window.Left + (26 + $CARD_W) * $k0; $cardT = $window.Top + 22 * $k0
+    # measure where the card really is on screen (exact to the pixel, whatever the size or display scaling)
+    $cardL = $window.Left + 26 * $k0; $cardT = $window.Top + 22 * $k0; $cardR = $cardL + $CARD_W * $k0; $cardH = $CARD_H * $k0
+    try {
+        $src0 = [Windows.PresentationSource]::FromVisual($window)
+        if ($src0) {
+            $fromDev = $src0.CompositionTarget.TransformFromDevice
+            $p1 = $fromDev.Transform($UI.Shell.PointToScreen((New-Object Windows.Point(0, 0))))
+            $p2 = $fromDev.Transform($UI.Shell.PointToScreen((New-Object Windows.Point($UI.Shell.ActualWidth, $UI.Shell.ActualHeight))))
+            if ($p2.X - $p1.X -gt 100 -and $p2.Y - $p1.Y -gt 100) { $cardL = $p1.X; $cardT = $p1.Y; $cardR = $p2.X; $cardH = $p2.Y - $p1.Y }
+        }
+    } catch {}
+    # same height as the card, edge to edge, tucked a hair under it so no gap can show
+    $BigEq.Height = $cardH + 36
     $wa2 = [Windows.SystemParameters]::WorkArea
-    # flush against the card, no gap: the window's seam edge is the card's edge (its shadow stops there too)
     $lap = 2 * $k0
     $leftX = $cardL - $BigEq.Width + $lap
     if (-not $BEQ.Side) { $BEQ.Side = $(if ($leftX -ge $wa2.Left - 4) { 'Left' } else { 'Right' }) }
@@ -4109,6 +4120,8 @@ function Open-BigEq {
     $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
     $bw.Width = $BIG_CW * $k0 + 18; $bw.Height = $BIG_CH * $k0 + 36
     $BEQ.Side = ''          # decide the side fresh each time it opens, then keep it
+    if (-not $S.Expanded) { Expand-Now } else { Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H; Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W }
+    $UI.WinGrid.UpdateLayout()
     Place-BigEq
     $joinL = ($BEQ.Side -eq 'Left')
     $BU.BClose.Content = [string][char]$(if ($joinL) { 0xE76C } else { 0xE76B })
@@ -4128,9 +4141,18 @@ function Open-BigEq {
     Set-EqButtons $false
     $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null
     # drag the window by its header; buttons still work
-    $BU.BHeader.Add_MouseLeftButtonDown({ param($src, $e)
-        if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
-        try { $BigEq.DragMove() } catch {} })
+    $BU.BRoot.Add_MouseLeftButtonDown({ param($src, $e)
+        if ($e.Handled -or $e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase] -or $e.OriginalSource -is [Windows.Controls.TextBox]) { return }
+        $BEQ.MoveFrom = $BigEq.PointToScreen($e.GetPosition($BigEq)); $BEQ.MoveL = $window.Left; $BEQ.MoveT = $window.Top
+        $BEQ.Moving = $true; [void]$BU.BRoot.CaptureMouse(); $e.Handled = $true })
+    $BU.BRoot.Add_MouseMove({ param($src, $e)
+        if (-not $BEQ.Moving) { return }
+        $now2 = $BigEq.PointToScreen($e.GetPosition($BigEq))
+        $sc0 = 1.0; try { $sc0 = [Windows.PresentationSource]::FromVisual($BigEq).CompositionTarget.TransformFromDevice.M11 } catch {}
+        $window.Left = $BEQ.MoveL + ($now2.X - $BEQ.MoveFrom.X) * $sc0
+        $window.Top = $BEQ.MoveT + ($now2.Y - $BEQ.MoveFrom.Y) * $sc0 })
+    $BU.BRoot.Add_MouseLeftButtonUp({ param($src, $e) if ($BEQ.Moving) { $BEQ.Moving = $false; $BU.BRoot.ReleaseMouseCapture(); Queue-Save } })
+    $BU.BRoot.Add_LostMouseCapture({ $BEQ.Moving = $false })
     $BU.BClose.Add_Click({ Close-BigEq })
     $bw.Add_PreviewKeyDown({ param($src, $e) if ($e.Key -eq 'Escape' -and -not $BU.BNameBox.IsKeyboardFocused) { Close-BigEq; $e.Handled = $true } })
     # graph: drag a point, double-click resets it, scroll a point for 0.5 dB steps, scroll elsewhere for boost
@@ -4947,16 +4969,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.0'
+$AppVersion = '1.7.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Settings now covers just about everything, grouped into sections:
-- Look: widget size (Small to Extra large), visualizer, album art background, opening animation
-- Behaviour: open on hover (or click to open), how quickly the card folds back, always on top, music apps first, start with Windows
-- Playback & lyrics: show time left, lyrics under the pill, lyrics next to the minimized logo
-- Minimized logo: move with the music, strong beat effects, BPM counter
-- Video: skip YouTube ads automatically
-- Updates: check for updates automatically, plus Check now, Open settings folder and Reset settings (your EQ and presets are kept)
+- The EQ now lines up with the card to the pixel: it measures where the card really is on screen, so it's exact at every widget size and display scaling
+- Drag the whole thing from the EQ too: grab any empty spot on the EQ and the widget and EQ move together
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

@@ -1,8 +1,3 @@
-tags: New features
-- Settings now covers just about everything, grouped into sections:
-- Look: widget size (Small to Extra large), visualizer, album art background, opening animation
-- Behaviour: open on hover (or click to open), how quickly the card folds back, always on top, music apps first, start with Windows
-- Playback & lyrics: show time left, lyrics under the pill, lyrics next to the minimized logo
-- Minimized logo: move with the music, strong beat effects, BPM counter
-- Video: skip YouTube ads automatically
-- Updates: check for updates automatically, plus Check now, Open settings folder and Reset settings (your EQ and presets are kept)
+tags: Bug fixes
+- The EQ now lines up with the card to the pixel: it measures where the card really is on screen, so it's exact at every widget size and display scaling
+- Drag the whole thing from the EQ too: grab any empty spot on the EQ and the widget and EQ move together

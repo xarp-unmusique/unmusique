@@ -1,14 +1,14 @@
 {
-  "version": "1.7.0",
-  "notes": "New features",
+  "version": "1.7.1",
+  "notes": "Bug fixes",
   "tags": [
-    "New features"
+    "Bug fixes"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "4fd99433bbbe758e26353b117f55f976e7707c7ab380e7452ed9bf5dadfee355",
+    "Unmusique.ps1": "61f3ca0b3de891b9a3941d6666a068e887b495d8c8aac040e39e4c90e7b694e0",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
     "logo.png": "6991aadd3672a85286caccfdef82cc3526a1bc43cf4646fbf9f563dc269da489",
     "mark.png": "66fb52992959bcf7eff10a91f2dabb67a181aa4f7020f5544bdb7dcb9f6d1444"
