@@ -1,16 +1,16 @@
 {
-  "version": "1.13.1",
-  "notes": "New features",
+  "version": "1.13.2",
+  "notes": "Bug fixes",
   "tags": [
-    "New features"
+    "Bug fixes"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "299844321ef8696824ace1f72a188297f1a887bf70feb30c58fff34182393c91",
+    "Unmusique.ps1": "c387a4466171aa84e8f21b0baeadbdb3281bddb67e5d9aa619649357dcfb83db",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
-    "changelog.json": "ea142e55f058852a47c2d6396ec21597027ef562d8cb7d94866ed453a0ee2724",
+    "changelog.json": "ce6b3a66cd4cf5fae53a1af3a7a7614abc40f7776fd714204dc9e5b034202234",
     "design-amor-body.png": "1276db3f09847ea90bc13918e6e369e35a324acb31f46ce1d75197ceafe27b1d",
     "design-amor-line.png": "00a28aacb3f0eff5f69b22f3e8bfd836b13c3ae38fc47742f993bd53c762d92b",
     "design-amor-mask.png": "622d15ca23f8f8f2cdcbe15e3e89d134e82ffea9d34015161e6f2980edda8cb5",

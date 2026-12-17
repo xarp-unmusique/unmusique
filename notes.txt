@@ -1,4 +1,4 @@
-tags: New features
-More cables for channels: the Channels page has a new "More cables" guide that shows how many of the 6 channels can run, which VB-Audio cables you have, and where to get more (VB-CABLE, A+B, C+D, Hi-Fi Cable, Voicemeeter Banana).
-Free extra channels from hardware you already have: turn on "Use spare outputs as cables" and a playback device you don't listen to (like a monitor's HDMI sound) can carry a channel. Unmusique mutes it while it's in use and puts it back afterwards. If a device turns out to go silent when muted, the channel tells you so you can pick another.
-Mic still needs a real VB cable (Discord listens to its recording side); every other channel can use any of these.
+tags: Bug fixes
+Shuffle on Spotify works again: Unmusique now presses the shuffle button in Spotify's player bar (not one on a playlist page), checks that it worked, and if it didn't, falls back to normal shuffle instead of doing nothing.
+Fixed the welcome screen's Preview button showing as two buttons, "e" and "r".
+Fixed "Name it Unmusique ..." not renaming channel cables.

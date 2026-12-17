@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.13.2",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "Shuffle on Spotify works again: Unmusique now presses the shuffle button in Spotify's player bar (not one on a playlist page), checks that it worked, and if it didn't, falls back to normal shuffle instead of doing nothing.",
+   "Fixed the welcome screen's Preview button showing as two buttons, \"e\" and \"r\".",
+   "Fixed \"Name it Unmusique ...\" not renaming channel cables."
+  ]
+ },
+ {
   "version": "1.13.1",
   "date": "2026-12-17",
   "tags": "New features",

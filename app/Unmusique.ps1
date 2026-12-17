@@ -2928,60 +2928,85 @@ $UI.ShuffleBtn.Add_Click({
         $Smart.Want = $true; $Smart.Click = $true
         return
     }
-    if (-not $M.CanShuffle) { return }
-    $M.Shuffle = -not $M.Shuffle; $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
+    Toggle-PlainShuffle })
+function Toggle-PlainShuffle {
+    if (-not $M.CanShuffle) { Set-Note ($(if ($M.App) { $M.App } else { 'This app' }) + ' doesn''t let other apps change shuffle'); return }
+    $M.Shuffle = -not $M.Shuffle; $M.ShuffleMode = $(if ($M.Shuffle) { 'on' } else { 'off' }); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
     $want = $M.Shuffle
-    Media-Call { param($x) $x.TryChangeShuffleActiveAsync($want) } })
+    Media-Call { param($x) $x.TryChangeShuffleActiveAsync($want) }
+}
 # ---- Spotify Smart Shuffle. Windows' media controls only know shuffle on/off, so for Spotify Unmusique reads and
 # presses Spotify's own shuffle button through Windows accessibility (in the background, no keystrokes). Spotify's
 # button goes off -> shuffle -> Smart Shuffle -> off, so the button here does the same and shows which one is on.
-$Smart = [hashtable]::Synchronized(@{ Want = $false; Click = $false; State = ''; Seen = $false; Stop = $false })
+$Smart = [hashtable]::Synchronized(@{ Want = $false; Click = $false; State = ''; Seen = $false; Stop = $false; Failed = $false; NoUntil = [DateTime]::MinValue })
 try {
     $smartPs = [powershell]::Create()
     [void]$smartPs.AddScript({
         param($sy)
         try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { $sy.State = ''; return }
         $btn = $null; $lastFind = [DateTime]::MinValue
-        $isBtn = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+        $AE = [Windows.Automation.AutomationElement]
+        $isBtn = New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+        function Read-State([string]$nm) {
+            # Spotify names the button after what pressing it does next
+            if ($nm -match '(?i)disable') { return 'smart' } elseif ($nm -match '(?i)smart') { return 'on' } elseif ($nm -match '(?i)enable') { return 'off' } else { return '' }
+        }
         while (-not $sy.Stop) {
             try {
                 if (-not $sy.Want) { Start-Sleep -Milliseconds 700; continue }
                 $name = ''
                 if ($btn) { try { $name = [string]$btn.Current.Name } catch { $btn = $null } }
-                if ($name -notmatch 'shuffle') { $btn = $null }
-                if (-not $btn -and ([DateTime]::Now - $lastFind).TotalSeconds -gt 6) {
+                if ($name -notmatch '(?i)shuffle') { $btn = $null }
+                if (-not $btn -and ([DateTime]::Now - $lastFind).TotalSeconds -gt 5) {
                     $lastFind = [DateTime]::Now
                     $sp = Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
                     if ($sp) {
-                        $root = [Windows.Automation.AutomationElement]::FromHandle($sp.MainWindowHandle)
-                        foreach ($b in $root.FindAll([Windows.Automation.TreeScope]::Descendants, $isBtn)) {
+                        $root = $AE::FromHandle($sp.MainWindowHandle)
+                        # the player bar's own shuffle button (a playlist page has one too): prefer the one inside
+                        # "Player controls", else the lowest one on screen (the player bar is at the bottom)
+                        $pc = $null
+                        try { $pc = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition($AE::NameProperty, 'Player controls'))) } catch {}
+                        $scope = $(if ($pc) { $pc } else { $root })
+                        $best = $null; $bestY = -1e9
+                        foreach ($b in $scope.FindAll([Windows.Automation.TreeScope]::Descendants, $isBtn)) {
                             $bn = [string]$b.Current.Name
-                            if ($bn -match '(?i)shuffle' -and $bn -notmatch '(?i)play') { $btn = $b; $name = $bn; break }
+                            if ($bn -notmatch '(?i)shuffle' -or $bn -match '(?i)\bplay\b') { continue }
+                            $y = 0.0; try { $y = $b.Current.BoundingRectangle.Y } catch {}
+                            if ($y -gt $bestY) { $best = $b; $bestY = $y }
                         }
+                        if ($best) { $btn = $best; $name = [string]$best.Current.Name }
                     }
                 }
                 if ($btn) {
                     if ($sy.Click) {
                         $sy.Click = $false
-                        try { ($btn.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke() } catch {}
-                        Start-Sleep -Milliseconds 350
+                        $before = $name; $pressed = $false
+                        try { ($btn.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke(); $pressed = $true } catch {}
+                        if (-not $pressed) { try { ($btn.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)).Toggle(); $pressed = $true } catch {} }
+                        Start-Sleep -Milliseconds 450
                         try { $name = [string]$btn.Current.Name } catch {}
+                        # nothing changed: tell Unmusique to use the normal shuffle instead
+                        if (-not $pressed -or $name -eq $before) { $sy.Failed = $true }
                     }
-                    # Spotify labels the button with what pressing it will do next
-                    $sy.State = $(if ($name -match '(?i)disable') { 'smart' } elseif ($name -match '(?i)smart') { 'on' } elseif ($name -match '(?i)enable') { 'off' } else { '' })
+                    $sy.State = Read-State $name
                     $sy.Seen = ($sy.State -ne '')
-                } else { $sy.Seen = $false; $sy.State = '' }
+                } else { $sy.Seen = $false; $sy.State = ''; if ($sy.Click) { $sy.Click = $false; $sy.Failed = $true } }
             } catch { $btn = $null }
             Start-Sleep -Milliseconds 900
         }
     }).AddArgument($Smart)
     [void]$smartPs.BeginInvoke()
 } catch {}
-function Use-SmartShuffle { return ($M.App -eq 'Spotify' -and $Smart.Seen) }
+function Use-SmartShuffle { return ($M.App -eq 'Spotify' -and $Smart.Seen -and [DateTime]::Now -gt $Smart.NoUntil) }
 $smartTimer = New-Object Windows.Threading.DispatcherTimer
 $smartTimer.Interval = [TimeSpan]::FromMilliseconds(600)
 $smartTimer.Add_Tick({ try {
     $Smart.Want = ($M.App -eq 'Spotify' -and ($S.Expanded -or $Smart.Click))
+    if ($Smart.Failed) {
+        # Spotify's button couldn't be pressed: do a normal shuffle now, and use normal shuffle for a while
+        $Smart.Failed = $false; $Smart.NoUntil = [DateTime]::Now.AddMinutes(10)
+        $M.Shuffle = -not ([string]$M.ShuffleMode -in 'on', 'smart'); Toggle-PlainShuffle
+    }
     if ($Smart.Seen -and $M.App -eq 'Spotify' -and [DateTime]::Now -gt $M.ModeHold) {
         $was = [string]$M.ShuffleMode
         $M.ShuffleMode = [string]$Smart.State
@@ -5337,7 +5362,7 @@ function Find-CableInput([string]$renderId) {
 function Rename-Channel([string]$cn) {
     $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not (Load-Router)) { return }
     $nm = 'Unmusique ' + $cn
-    $jobs = @(@($id, $nm)); if ($cn -eq 'Mic') { $cin = Find-CableInput $id; if ($cin) { $jobs += ,@($cin, $nm) } }
+    $jobs = @(,@($id, $nm)); if ($cn -eq 'Mic') { $cin = Find-CableInput $id; if ($cin) { $jobs += ,@($cin, $nm) } }
     $res = @(); foreach ($jb in $jobs) { $res += [string][UmRoute]::Rename($jb[0], $jb[1]) }
     if ($res -contains 'denied') {
         # Windows only lets an administrator rename sound devices: one permission prompt does it
@@ -6099,7 +6124,7 @@ function Add-WelcomeSettings {
     Add-SetToggle $sec 'WelcomeAvatar' 'Show my picture' 'Your profile picture next to the message'
     Add-SetToggle $sec 'WelcomeClock' 'Show the time and date' 'Under the message'
     Add-SetChoice $sec 'WelcomeSecs' 'How long' 'How long it stays before it fades' @(@('1.8', 'Short'), @('2.8', 'Normal'), @('4.5', 'Long')) ($(@('1.8', '2.8', '4.5') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.WelcomeSecs) } | Select-Object -First 1))
-    Add-SetButtons $sec @(@('welcomepreview', 'Preview'))
+    Add-SetButtons $sec @(,@('welcomepreview', 'Preview'))
 }
 
 # ------------------------------------------------------------------ community presets
@@ -8403,12 +8428,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.13.1'
+$AppVersion = '1.13.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-More cables for channels: the Channels page has a new "More cables" guide that shows how many of the 6 channels can run, which VB-Audio cables you have, and where to get more (VB-CABLE, A+B, C+D, Hi-Fi Cable, Voicemeeter Banana).
-Free extra channels from hardware you already have: turn on "Use spare outputs as cables" and a playback device you don't listen to (like a monitor's HDMI sound) can carry a channel. Unmusique mutes it while it's in use and puts it back afterwards. If a device turns out to go silent when muted, the channel tells you so you can pick another.
-Mic still needs a real VB cable (Discord listens to its recording side); every other channel can use any of these.
+Shuffle on Spotify works again: Unmusique now presses the shuffle button in Spotify's player bar (not one on a playlist page), checks that it worked, and if it didn't, falls back to normal shuffle instead of doing nothing.
+Fixed the welcome screen's Preview button showing as two buttons, "e" and "r".
+Fixed "Name it Unmusique ..." not renaming channel cables.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
