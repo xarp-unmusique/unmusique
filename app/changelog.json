@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.17.0",
+  "date": "2026-12-17",
+  "tags": "channels",
+  "notes": [
+   "New Chat channel for Discord and other voice chat. It runs on Voicemeeter's third cable (Game, Chat and Spotify each have their own), with its own EQ and volume.",
+   "Discord moves to Chat by itself, even if it had ended up on Spotify. Download all and Set up channels now set up all four channels: Game, Chat, Spotify and Mic."
+  ]
+ },
+ {
   "version": "1.16.2",
   "date": "2026-12-17",
   "tags": "fixes, channels, mic",

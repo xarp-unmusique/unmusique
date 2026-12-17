@@ -539,7 +539,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -596,7 +596,7 @@ try {
             $tg0 = [string]$o.Target; if ($tg0 -eq 'Other') { $tg0 = 'Master' } elseif ($tg0 -eq 'Spotify') { $tg0 = 'Media' }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            if ($tg0 -in 'Master', 'Game', 'Media', 'Mic') { $S.Edit = $tg0 }
+            if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Mic') { $S.Edit = $tg0 }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
@@ -664,6 +664,7 @@ try {
         try {
             if ($o.AppEqSeen) { $S.AppEqSeen = $true }
             if ($o.CableAsked) { $S.CableAsked = $true }
+            if ($o.ChatFixed) { $S.ChatFixed = @{}; foreach ($pq in $o.ChatFixed.PSObject.Properties) { if ($pq.Value) { $S.ChatFixed[$pq.Name] = $true } } }
             if ($o.ChanOff) { $S.ChanOff = @{}; foreach ($pq in $o.ChanOff.PSObject.Properties) { if ($pq.Value) { $S.ChanOff[$pq.Name] = $true } } }
             if ($o.NameSkip) { $S.NameSkip = [string]$o.NameSkip }
             if ($o.LastGreet) { $S.LastGreet = [string]$o.LastGreet }
@@ -793,7 +794,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -4508,10 +4509,11 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 # Mic goes the other way: your real microphone -> Mic EQ -> a cable whose recording end Discord uses as its mic.
 # The audio engine (UmRoute) is compiled only when channels are switched on, so a problem there can't stop Unmusique.
 $RouteOk = $false; $RouteFail = ''
-# Master is just the overall sound (no cable). Game and Spotify each ride one of Voicemeeter's two cables, Mic rides VB-CABLE.
-$ChanList = @('Master', 'Game', 'Media', 'Mic')
-$ChanRouted = @('Game', 'Media', 'Mic')
-$ChanApp = @('Game', 'Media')
+# Master is just the overall sound (no cable). Game, Chat and Spotify each ride one of Voicemeeter's three cables
+# (Input, VAIO3 / In 3 and AUX), Mic rides VB-CABLE.
+$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Mic')
+$ChanRouted = @('Game', 'Chat', 'Media', 'Mic')
+$ChanApp = @('Game', 'Chat', 'Media')
 # which cables a channel may use
 function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable|VB-Audio Cable\b|\bVB-CABLE\b|Hi-?Fi Cable') { return 'vb' }; return '' }
 # a device can be passed in whole (its driver name counts too), or just a name
@@ -5281,7 +5283,7 @@ $ChanApps = @{
 }
 function Guess-Channel([string]$proc) {
     $pl = $proc.ToLowerInvariant()
-    if ($ChanApps['Media'] -contains $pl) { return 'Media' }
+    foreach ($cn in 'Chat', 'Media') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
     try {
         $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
         if ($path -match '(?i)steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
@@ -5332,8 +5334,15 @@ $AutoSorted = @{}
 function Auto-SortApps([switch]$All) {
     if (-not $S.Channels -or -not $RouteOk) { return 0 }
     $nSorted = 0
+    if (-not $S.ChatFixed) { $S.ChatFixed = @{} }
     foreach ($it in @(Get-ChanSessions)) {
         $key = $it.Proc.ToLowerInvariant()
+        # the Chat channel is back: Discord and other voice chat that ended up on another channel move to it (once each)
+        if ($it.Chan -and $it.Chan -ne 'Chat' -and -not $S.ChatFixed[$key] -and [string]$S.RouteChat -and $ChanApps['Chat'] -contains $key) {
+            $S.ChatFixed[$key] = $true; Queue-Save
+            if (Assign-App $it.Proc 'Chat') { $nSorted++ }
+            continue
+        }
         if ($it.Chan -or (-not $All -and $AutoSorted.ContainsKey($key))) { continue }
         $AutoSorted[$key] = $true
         $want = $(if ($S.AppMap.ContainsKey($key)) { [string]$S.AppMap[$key] } else { Guess-Channel $it.Proc })
@@ -5430,7 +5439,7 @@ function Check-RenamePending {
     if (@($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { return }
     $S.RenamePending = $false; Queue-Save
     $n0 = Finish-CableSetup
-    $CableJob.Result = 'Your cables are ready and Game, Spotify and Mic are on.'
+    $CableJob.Result = 'Your cables are ready and Game, Chat, Spotify and Mic are on.'
     Refresh-PerApp
     # finish naming them in Windows (the admin prompt you'd expect from the install you started)
     Auto-NameCables
@@ -5470,7 +5479,7 @@ $chanTimer.Start()
 # ---- more cables: how many there are, how many channels need, and every way to get more
 $CableSources = @(
     @('VB-CABLE', 'Free. Carries your Mic.', 'https://vb-audio.com/Cable/', '^CABLE (Input|Output)|VB-Audio Virtual Cable'),
-    @('Voicemeeter Banana', 'Free. Its two cables carry Game and Spotify.', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
+    @('Voicemeeter Banana', 'Free. Its three cables carry Game, Chat and Spotify.', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
 # ---- "Download all cables": fetches every free cable from VB-Audio's own site and installs them in one go
 # (one admin prompt). A+B and C+D are pay-what-you-want, so those only open VB-Audio's shop.
 $CablePaidUrls = @()
@@ -5555,7 +5564,7 @@ function Start-CableInstall {
         # nothing to download: just get the channels set up with what's there
         $S.NameSkip = ''; $n0 = Finish-CableSetup; Auto-NameCables
         $left = @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] } | ForEach-Object { $ChanInfo[$_].Label })
-        $CableJob.Result = $(if (-not $left.Count) { 'All set: Game, Spotify and Mic are on.' } else { 'Set up ' + $n0 + ' channels. ' + ($left -join ', ') + ' still need' + $(if ($left.Count -eq 1) { 's' } else { '' }) + ' a cable that Windows has switched on: restart your PC (or enable it in Sound settings) and Unmusique finishes by itself.' })
+        $CableJob.Result = $(if (-not $left.Count) { 'All set: Game, Chat, Spotify and Mic are on.' } else { 'Set up ' + $n0 + ' channels. ' + ($left -join ', ') + ' still need' + $(if ($left.Count -eq 1) { 's' } else { '' }) + ' a cable that Windows has switched on: restart your PC (or enable it in Sound settings) and Unmusique finishes by itself.' })
         if ($left.Count) { $S.RenamePending = $true; Queue-Save; $renameTimer.Start() }
         Refresh-PerApp; return
     }
@@ -5629,13 +5638,15 @@ function Auto-AssignCables([switch]$Force) {
     $used = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $used[$rid] = $true } }
     $cabsAll = @(Get-Cables)
     $n = 0
-    foreach ($cn in 'Mic', 'Game', 'Media') {
+    foreach ($cn in 'Mic', 'Game', 'Media', 'Chat') {
         if ([string]$S[('Route' + $cn)]) { continue }
         if (-not $Force -and $S.ChanOff -and $S.ChanOff[$cn]) { continue }   # you switched it off
         $fit = @($cabsAll | Where-Object { -not $used[$_.Id] -and (Cable-Fits $cn $_) })
         # Voicemeeter's main input for Game, its AUX input for Spotify
         $pref = @()
-        if ($cn -eq 'Game') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -notmatch 'AUX|VAIO3|In 3' }) } elseif ($cn -eq 'Media') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'AUX' }) }
+        if ($cn -eq 'Game') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -notmatch 'AUX|VAIO ?3|In 3' }) }
+        elseif ($cn -eq 'Media') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'AUX' }) }
+        elseif ($cn -eq 'Chat') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'VAIO ?3|In 3' }) }
         $pick = @(@($pref) + @($fit) | Select-Object -First 1)
         if (-not $pick.Count) { continue }
         $S[('Route' + $cn)] = $pick[0].Id; $used[$pick[0].Id] = $true; $n++
@@ -5693,16 +5704,16 @@ function Add-MoreCables($into, $cables, $outs) {
     $offN = @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] -and $S.ChanOff -and $S.ChanOff[$_] }).Count
     $in = New-GreenCard $into 'CABLES'
     $hg = New-Object Windows.Controls.Grid
-    [void]$hg.Children.Add((New-GreenText ([string]$ready + ' of 3 channels ready') '#ECECF2' 13 $true))
+    [void]$hg.Children.Add((New-GreenText ([string]$ready + ' of ' + $ChanRouted.Count + ' channels ready') '#ECECF2' 13 $true))
     $bar = New-Object Windows.Controls.Grid; $bar.Height = 6; $bar.Margin = New-Object Windows.Thickness(0, 26, 0, 0); $bar.VerticalAlignment = 'Top'
     $tr = New-Object Windows.Controls.Border; $tr.CornerRadius = New-Object Windows.CornerRadius(3); $tr.Background = Brush '#203DDC84'
     $fl = New-Object Windows.Controls.Border; $fl.CornerRadius = New-Object Windows.CornerRadius(3); $fl.Background = Brush $PerAppGreen.Hot; $fl.HorizontalAlignment = 'Left'
-    $fl.Width = 260 * [Math]::Min(1.0, $ready / 3.0)
+    $fl.Width = 260 * [Math]::Min(1.0, $ready / [double]$ChanRouted.Count)
     [void]$bar.Children.Add($tr); [void]$bar.Children.Add($fl); [void]$hg.Children.Add($bar)
     [void]$in.Children.Add($hg)
     # one button does everything
     $cst = Get-CableState
-    $mode0 = $(if ($CableJob.Busy) { 'busy' } elseif ($cst.Missing.Count) { 'download' } elseif ($cst.NotOn.Count) { $(if ($RestartAsk) { 'restart' } else { 'off' }) } elseif ($ready + $offN -lt 3) { 'setup' } else { 'done' })
+    $mode0 = $(if ($CableJob.Busy) { 'busy' } elseif ($cst.Missing.Count) { 'download' } elseif ($cst.NotOn.Count) { $(if ($RestartAsk) { 'restart' } else { 'off' }) } elseif ($ready + $offN -lt $ChanRouted.Count) { 'setup' } else { 'done' })
     $orange = ($mode0 -in 'restart', 'off')
     $dl = New-Object Windows.Controls.Border; $dl.CornerRadius = New-Object Windows.CornerRadius(12); $dl.Padding = New-Object Windows.Thickness(14, 9, 14, 9); $dl.Margin = New-Object Windows.Thickness(0, 10, 0, 4)
     $dl.Cursor = [Windows.Input.Cursors]::Hand; $dl.Tag = $mode0
@@ -5713,11 +5724,11 @@ function Add-MoreCables($into, $cables, $outs) {
     $t1 = New-GreenText $(switch ($mode0) { 'busy' { 'Installing cables...' } 'download' { 'Download all' } 'restart' { $(if ($CardArm) { 'Click again to restart now' } else { 'Restart your PC to finish' }) } 'off' { 'Switch the cables on' } 'setup' { 'Set up channels' } default { 'All set' } }) $ink 13 $true
     $t2 = New-GreenText $(switch ($mode0) {
             'busy' { [string]$CableJob.Step }
-            'download' { 'Installs ' + ($cst.Missing -join ' and ') + ', then sets up Game, Spotify and Mic by itself. Free, all in one go' }
+            'download' { 'Installs ' + ($cst.Missing -join ' and ') + ', then sets up Game, Chat, Spotify and Mic by itself. Free, all in one go' }
             'restart' { $(if ($CableJob.Busy) { '' } elseif ($CardArm) { 'Save anything you''re working on first' } else { ($cst.NotOn -join ' and ') + ' installed. Windows switches ' + $(if ($cst.NotOn.Count -gt 1) { 'them' } else { 'it' }) + ' on after a restart, then Unmusique finishes by itself' }) }
             'off' { ($cst.NotOn -join ' and ') + ' is installed but switched off in Windows. Click to open Sound settings and enable it' }
             'setup' { 'Everything''s downloaded. Gives each channel its cable and turns it on' }
-            default { 'Game and Spotify run on Voicemeeter, Mic on VB-CABLE' } }) $ink2 10.5 $false
+            default { 'Game, Chat and Spotify run on Voicemeeter, Mic on VB-CABLE' } }) $ink2 10.5 $false
     [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
     $PerAppUI.CableStep = $(if ($CableJob.Busy) { $t2 } else { $null })
     $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true
@@ -5838,7 +5849,7 @@ function Build-AppEq {
             'Windows mixes every app''s sound into one stream before an EQ ever sees it, so on its own only one EQ can shape everything. That''s Master.',
             'A virtual audio cable is a free, tiny driver that looks like an extra pair of speakers. An app sent to it is kept apart from everything else.',
             'Unmusique picks each cable up, runs that channel''s EQ, volume and mute on it, and plays it to your real speakers, where Master shapes the final mix. This is how SteelSeries Sonar works too.',
-            'Game and Spotify use the two cables that come with Voicemeeter Banana; your Mic uses VB-CABLE. Both are free from VB-Audio, and Download all cables installs them for you.',
+            'Game, Chat and Spotify use the three cables that come with Voicemeeter; your Mic uses VB-CABLE. Both are free from VB-Audio, and Download all cables installs them for you.',
             'Channels add a few hundredths of a second of delay, which you won''t notice. Unmusique has to be running for routed channels to play.')
         foreach ($ln in $body) { $tb = New-GreenText ([string][char]0x2022 + '  ' + $ln) '#B9C9BF' 11 $false; $tb.Margin = New-Object Windows.Thickness(4, 6, 0, 0); [void]$why.Children.Add($tb) }
     }
@@ -5903,6 +5914,7 @@ function Build-AppEq {
         if ($cur) {
             $hint = $(switch ($cn) {
                 'Game' { 'Games go here (Unmusique sorts them for you, or pick "Unmusique Game Cable" as the output in a game).' }
+                'Chat' { 'Discord and other voice chat go here by themselves. If Discord stays on another channel: Discord > Settings > Voice & Video > Output Device > Default.' }
                 'Media' { 'Spotify and music players go here.' }
                 'Mic' { 'In Discord: Settings > Voice & Video > Input Device > Unmusique Mic Cable.' } })
             $ht2 = New-GreenText $hint '#7E9587' 10.5 $false; $ht2.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($ht2)
@@ -5911,7 +5923,7 @@ function Build-AppEq {
     # other apps -> Aux, and automatic sorting
     $in = New-GreenCard $UI.AppEqList 'SORTING APPS'
     $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
-    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Spotify and music players to Spotify. Everything else stays on Master'))
+    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Discord to Chat, Spotify and music players to Spotify. Everything else stays on Master'))
     [void]$row.Children.Add((New-GreenSwitch ([bool]$S.AutoSort) 'autosort'))
     [void]$in.Children.Add($row)
     Add-GreenDivider $in
@@ -8882,11 +8894,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.16.2'
+$AppVersion = '1.17.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Switching a channel Off now works and stays off: Unmusique no longer turns it back on by itself, and the apps on it go straight back to your speakers. Turning Channels off sends every app back to your speakers too.
-Your microphone now lists every recording device, including Voicemeeter's outputs (like Voicemeeter Out B1).
+New Chat channel for Discord and other voice chat. It runs on Voicemeeter's third cable (Game, Chat and Spotify each have their own), with its own EQ and volume.
+Discord moves to Chat by itself, even if it had ended up on Spotify. Download all and Set up channels now set up all four channels: Game, Chat, Spotify and Mic.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -9235,7 +9247,7 @@ function Show-UpdatePill([string]$mode) {
     $UI.UpdMarkRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null); $UI.UpdMarkRot.Angle = 0
     if ($mode -eq 'reboot') {
         $UI.UpdPillText.Text = 'Restart your PC to finish your channels'
-        $UI.UpdPill.ToolTip = 'Your new audio cables only switch on after a restart. Unmusique sets up Game, Spotify and Mic by itself when you''re back.'
+        $UI.UpdPill.ToolTip = 'Your new audio cables only switch on after a restart. Unmusique sets up Game, Chat, Spotify and Mic by itself when you''re back.'
     } elseif ($mode -eq 'ready') {
         $UI.UpdPillText.Text = 'Restart to update to ' + $Upd.Version
         $tg = @($Upd.Tags | Where-Object { $_ })
