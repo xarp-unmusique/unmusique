@@ -1932,7 +1932,7 @@ function Build-LyricSwatches {
     $UI.LyricSwatches.Children.Clear()
     [void]$UI.LyricSwatches.Children.Add((New-AlbumPick ($S.LyricColor -eq 'album') { param($src, $e) $S.LyricColor = 'album'; Recolour-Lyrics; Build-LyricSwatches; Queue-Save; $e.Handled = $true }))
     $brk = New-Object Windows.Controls.Border; $brk.Width = 250; $brk.Height = 0; [void]$UI.LyricSwatches.Children.Add($brk)
-    $opts = @(@('white', 'White')) + @($AccentList | ForEach-Object { ,@($_, $_) })
+    $opts = @(,@('white', 'White')) + @($AccentList | ForEach-Object { ,@($_, $_) })
     foreach ($op2 in $opts) {
         $key = [string]$op2[0]
         $sw = New-Object Windows.Shapes.Ellipse
@@ -5306,7 +5306,7 @@ function New-ChanVolBar([string]$cn, [double]$h) {
     $mtr = New-Object Windows.Controls.Border; $mtr.Height = $h; $mtr.CornerRadius = New-Object Windows.CornerRadius($h / 2); $mtr.Background = Brush '#30FFFFFF'; $mtr.VerticalAlignment = 'Center'; $mtr.HorizontalAlignment = 'Left'; $mtr.Width = 0
     $fil = New-Object Windows.Controls.Border; $fil.Height = $h; $fil.CornerRadius = New-Object Windows.CornerRadius($h / 2); $fil.VerticalAlignment = 'Center'; $fil.HorizontalAlignment = 'Left'
     [void]$bar.Children.Add($trk); [void]$bar.Children.Add($mtr); [void]$bar.Children.Add($fil)
-    $ChanBars.Add(@{ Cn = $cn; Bar = $bar; Fill = $fil; Meter = $mtr })
+    [void]$ChanBars.Add(@{ Cn = $cn; Bar = $bar; Fill = $fil; Meter = $mtr })
     $bar.Add_SizeChanged({ param($src, $e) Draw-ChanBars })
     $bar.Add_MouseLeftButtonDown({ param($src, $e) [void]$src.CaptureMouse(); Set-ChanFromBar $src $e; $e.Handled = $true })
     $bar.Add_MouseMove({ param($src, $e) if ($src.IsMouseCaptured) { Set-ChanFromBar $src $e } })
@@ -7557,10 +7557,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.5'
+$AppVersion = '1.12.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed another "couldn't start" error ("Token is not valid" in Brush): a missing colour can no longer stop Unmusique, it just shows grey and notes where it happened in the log.
+Fixed the "Token is not valid" start-up error (the White option in Lyric colour got split into letters).
+Fixed the channel volume bars in the EQ page and the full EQ's channel sidebar not showing.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

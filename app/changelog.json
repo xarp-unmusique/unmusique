@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.12.6",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "Fixed the \"Token is not valid\" start-up error (the White option in Lyric colour got split into letters).",
+   "Fixed the channel volume bars in the EQ page and the full EQ's channel sidebar not showing."
+  ]
+ },
+ {
   "version": "1.12.5",
   "date": "2026-12-17",
   "tags": "Bug fixes",

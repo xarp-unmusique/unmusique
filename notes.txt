@@ -1,2 +1,3 @@
 tags: Bug fixes
-Fixed another "couldn't start" error ("Token is not valid" in Brush): a missing colour can no longer stop Unmusique, it just shows grey and notes where it happened in the log.
+Fixed the "Token is not valid" start-up error (the White option in Lyric colour got split into letters).
+Fixed the channel volume bars in the EQ page and the full EQ's channel sidebar not showing.
