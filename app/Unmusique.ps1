@@ -6440,7 +6440,7 @@ $Greetings = @('Hey', 'Hi there', 'Hello', 'Welcome back', 'Good to see you', 'L
     'Ready to vibe', 'Let''s get loud', 'Press play', 'Back for more', 'Ahoy', 'Hola', 'Bonjour', 'Ciao', 'Hallo', 'Konnichiwa', 'Salut', 'Oi', 'Aloha', 'Hey you')
 $WelcomeGreet = ''
 # these ask something, so the message ends with "?" ("What's up, xarp?")
-$QuestionGreets = @('What''s up', 'Ready to vibe', 'Back for more', 'Up late', 'Look who''s back')
+$QuestionGreets = @('What''s up', 'Ready to vibe', 'Back for more', 'Up late')
 function Get-Greeting {
     if ($WelcomeGreet) { return $WelcomeGreet }
     $hr = [DateTime]::Now.Hour
@@ -6456,7 +6456,6 @@ function Expand-WelcomeText([string]$t) {
     $gr1 = $(if ($t -match '\{greeting\}') { Get-Greeting } else { '' })
     $out = ($t -replace '\{name\}', (Prof-Name) -replace '\{user\}', $(if ($pf.User) { '@' + $pf.User } else { Prof-Name }) -replace '\{greeting\}', $gr1 -replace '\{day\}', [DateTime]::Now.ToString('dddd'))
     if ($gr1 -and $QuestionGreets -contains $gr1) { $out = $out.TrimEnd(); if ($out -notmatch '[.!?]$') { $out += '?' } }
-    elseif ($gr1 -eq 'Look who''s back') { }
     return $out
 }
 $WelcomeWin = $null
@@ -9029,7 +9028,7 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.18.1'
+$AppVersion = '1.18.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
 The widget now waits until the welcome screen has finished, then fades in.
