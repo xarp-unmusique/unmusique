@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.21.2",
+  "date": "2026-12-17",
+  "tags": "fixes, eq",
+  "notes": [
+   "Keep it simple: fixed the EQ (bass and all) not being heard after switching back from channels. Windows' default output is put back on your real speakers or headphones if it was left on one of Unmusique's cables, and apps still pinned to those cables go back to your speakers, so Equalizer APO shapes everything again."
+  ]
+ },
+ {
   "version": "1.21.1",
   "date": "2026-12-17",
   "tags": "eq",

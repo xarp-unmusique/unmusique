@@ -5407,6 +5407,31 @@ function Update-Routes {
 }
 # Windows' default output must be your real speakers / headphones, never one of the channel cables: if it's a cable,
 # every app that plays to "default" lands on that channel and can't be moved off it (Voicemeeter's setup can do this)
+# Keep it simple: Windows' default output has to be your real speakers / headphones, or nothing reaches Equalizer APO
+# there (Voicemeeter's own mixer skips it). A default left on one of Unmusique's cables goes back to your speakers.
+function Fix-SimpleDefault {
+    if ($S.Channels) { return }
+    $ids = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $ids[$rid] = $true } }
+    if (-not $ids.Count -and -not $S.OutId) { return }   # never used channels: nothing of ours to undo
+    if (-not (Load-Router)) { return }
+    foreach ($role in 0, 1, 2) {
+        $d0 = ''; try { $d0 = [UmRoute]::DefaultOutputIdRole($role) } catch {}
+        if (-not $d0) { continue }
+        $ours = $ids[$d0] -or ((Short-Name ([string][UmRoute]::NameOfId($d0))) -match '^Unmusique ')
+        if (-not $ours) { continue }
+        $ph = Get-Physical -Fresh
+        if ($ph -and $ph -ne $d0 -and [UmRoute]::SetDefaultOutputRole($ph, $role)) { Write-Log 'eq' ('default output was ' + [UmRoute]::NameOfId($d0) + ', back to ' + [UmRoute]::NameOfId($ph) + ' so the EQ reaches it') }
+    }
+}
+function Release-Ours {
+    $ids = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $ids[$rid] = $true } }
+    foreach ($c in @(Get-Cables)) { if ((Short-Name $c.Name) -match '^Unmusique ') { $ids[$c.Id] = $true } }
+    if (-not $ids.Count) { return }
+    foreach ($ln in @(Read-Sessions -OnlyPlaying)) {
+        $pp = ([string]$ln).Split('|', 2); if ($pp.Count -ne 2) { continue }
+        if ($ids[$pp[1]] -and $pp[0] -ne 'Unmusique') { try { [void][UmRoute]::SetAppOutput($pp[0], ''); Write-Log 'eq' ($pp[0] + ' was still on an Unmusique cable; back to your speakers') } catch {} }
+    }
+}
 function Browser-Default { return ($S.Channels -and [string]$S.RouteBrowser -and -not ($S.ChanOff -and $S.ChanOff['Browser'])) }
 function Ensure-RealDefault {
     if (-not $RouteOk) { return }
@@ -5704,7 +5729,12 @@ $ChanTick = 0
 $chanTimer = New-Object Windows.Threading.DispatcherTimer
 $chanTimer.Interval = [TimeSpan]::FromSeconds(3)
 $chanTimer.Add_Tick({ try {
-    if (-not $S.Channels) { return }
+    if (-not $S.Channels) {
+        # kept simple: an app that starts up still pinned to one of Unmusique's cables goes back to your speakers
+        $script:ChanTick++
+        if ($RouteOk -and $ChanTick % 4 -eq 0) { try { Release-Ours } catch {} }
+        return
+    }
     Update-Routes
     # a new cable showed up: give it to its empty channel (a channel you switched Off stays off)
     if (Sync-RoutesToNames) { if ($S.View -eq 'AppEq') { Refresh-PerApp } }
@@ -6337,7 +6367,7 @@ function Do-PerApp([string]$act) {
             try { Update-Routes } catch {}
             try { Release-StrayApps } catch {}
             try { Apply-Eq } catch {}
-            if (-not $S.Channels) { $S.RebootFor = ''; try { Check-RestartNeeded } catch {}; try { Restore-Default } catch {} }
+            if (-not $S.Channels) { $S.RebootFor = ''; try { Check-RestartNeeded } catch {}; try { Restore-Default } catch {}; try { Fix-SimpleDefault } catch {} }
             $S.Active = ''; try { Update-ActiveEq } catch {}
             Queue-Save; Refresh-PerApp
         }
@@ -6368,6 +6398,7 @@ function Do-PerApp([string]$act) {
 }
 if ($S.Channels) { try { Update-Routes } catch {} }
 try { Apply-Eq } catch {}   # Master pinned to your speakers
+if (-not $S.Channels) { try { Fix-SimpleDefault } catch {} }
 
 # ---- channel picker + volume / mute, shared by the EQ page and the full EQ's sidebar
 function Chan-Vol([string]$cn) { $pr = $S.Profiles[$cn]; return $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol }) }
@@ -9306,10 +9337,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.21.1'
+$AppVersion = '1.21.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Keep it simple now switches EQs by itself again, like the early versions: while Spotify (or another music player) plays you hear the Spotify EQ, a browser gets the Browser EQ, and everything else gets Master. Pick Master, Spotify or Browser to edit each one; the status says which one you're hearing. Master's volume stays your overall volume.
+Keep it simple: fixed the EQ (bass and all) not being heard after switching back from channels. Windows' default output is put back on your real speakers or headphones if it was left on one of Unmusique's cables, and apps still pinned to those cables go back to your speakers, so Equalizer APO shapes everything again.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

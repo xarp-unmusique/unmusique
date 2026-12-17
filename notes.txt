@@ -1,2 +1,2 @@
-tags: eq
-Keep it simple now switches EQs by itself again, like the early versions: while Spotify (or another music player) plays you hear the Spotify EQ, a browser gets the Browser EQ, and everything else gets Master. Pick Master, Spotify or Browser to edit each one; the status says which one you're hearing. Master's volume stays your overall volume.
+tags: fixes, eq
+Keep it simple: fixed the EQ (bass and all) not being heard after switching back from channels. Windows' default output is put back on your real speakers or headphones if it was left on one of Unmusique's cables, and apps still pinned to those cables go back to your speakers, so Equalizer APO shapes everything again.
