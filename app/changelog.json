@@ -1,5 +1,17 @@
 [
  {
+  "version": "1.18.0",
+  "date": "2026-12-17",
+  "tags": "channels, widget",
+  "notes": [
+   "Drag the little bar on the widget's edge to make it taller or shorter, so the Channels page fits without scrolling. Your size is remembered.",
+   "Channels you switch off (or all of them, with Channels off) disappear from the EQ's channel buttons and the full EQ's sidebar.",
+   "Scrolling no longer changes any volume, so scrolling down a page can't turn things down by accident.",
+   "Moving an app to another channel now sticks: Unmusique no longer moves it back, and it now goes by what's actually playing instead of leftovers. If an app picks its own output (like Discord), you get told how to fix it in that app.",
+   "Master now only affects your speakers or headphones, never your mic."
+  ]
+ },
+ {
   "version": "1.17.4",
   "date": "2026-12-17",
   "tags": "fixes, mic, channels",
