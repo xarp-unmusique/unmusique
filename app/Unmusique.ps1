@@ -2272,10 +2272,34 @@ function Add-LogoColours($panel) {
     [void]$sp.Children.Add($wp)
     [void]$panel.Children.Add($sp)
 }
+# settings groups: a big title the jump chips scroll to (hidden while searching, like the other extras)
+$SetCats = @{}
+function New-SetCategory([string]$key, [string]$title, [string]$sub) {
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(2, 30, 0, 0); $sp.Tag = 'cathead'
+    $t = New-Object Windows.Controls.TextBlock; $t.Text = $title; $t.Foreground = Brush '#F4F4F8'; $t.FontSize = 17; $t.FontWeight = [Windows.FontWeights]::Bold
+    $u = New-Object Windows.Controls.TextBlock; $u.Text = $sub; $u.Foreground = Brush '#8D8A98'; $u.FontSize = 11; $u.TextWrapping = 'Wrap'; $u.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
+    $ln = New-Object Windows.Controls.Border; $ln.Height = 2; $ln.Width = 34; $ln.HorizontalAlignment = 'Left'; $ln.CornerRadius = New-Object Windows.CornerRadius(1); $ln.Background = Brush (Acc); $ln.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+    [void]$sp.Children.Add($t); [void]$sp.Children.Add($u); [void]$sp.Children.Add($ln)
+    [void]$UI.SetMore.Children.Add($sp)
+    $SetCats[$key] = $sp
+}
+function Add-SetJumpBar {
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = New-Object Windows.Thickness(0, 14, 0, 0); $wp.Tag = 'catbar'
+    foreach ($c in @(@('you', 'You'), @('look', 'Look'), @('sound', 'Sound'), @('app', 'Widget & app'))) {
+        $b = New-Object Windows.Controls.Border; $b.CornerRadius = New-Object Windows.CornerRadius(12); $b.Padding = New-Object Windows.Thickness(12, 5, 12, 5); $b.Margin = New-Object Windows.Thickness(0, 0, 6, 6)
+        $b.Background = Brush '#14FFFFFF'; $b.BorderBrush = Brush '#22FFFFFF'; $b.BorderThickness = New-Object Windows.Thickness(1); $b.Cursor = [Windows.Input.Cursors]::Hand; $b.Tag = $c[0]
+        $t = New-Object Windows.Controls.TextBlock; $t.Text = $c[1]; $t.Foreground = Brush '#E6E4EE'; $t.FontSize = 11.5; $t.FontWeight = [Windows.FontWeights]::SemiBold; $b.Child = $t
+        $b.Add_MouseEnter({ param($src, $e) $src.Background = Brush '#26FFFFFF' })
+        $b.Add_MouseLeave({ param($src, $e) $src.Background = Brush '#14FFFFFF' })
+        $b.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; $el = $SetCats[[string]$src.Tag]; if ($el) { try { $el.BringIntoView((New-Object Windows.Rect(0, 0, 10, 400))) } catch { $el.BringIntoView() } } })
+        [void]$wp.Children.Add($b)
+    }
+    [void]$UI.SetMore.Children.Add($wp)
+}
 function New-SetSection([string]$title) {
     $hd = New-Object Windows.Controls.TextBlock
-    $hd.Text = $title; $hd.Foreground = Brush '#77747F'; $hd.FontSize = 10.5; $hd.FontWeight = [Windows.FontWeights]::SemiBold
-    $hd.Margin = New-Object Windows.Thickness(4, 20, 0, 8); $hd.Tag = 'sechead'
+    $hd.Text = $title; $hd.Foreground = Brush '#8D8A98'; $hd.FontSize = 10.5; $hd.FontWeight = [Windows.FontWeights]::SemiBold
+    $hd.Margin = New-Object Windows.Thickness(4, 16, 0, 7); $hd.Tag = 'sechead'
     [void]$UI.SetMore.Children.Add($hd)
     $card = New-Object Windows.Controls.Border; $card.Tag = 'seccard'
     $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.Background = Brush '#10FFFFFF'; $card.BorderBrush = Brush '#12FFFFFF'
@@ -2505,6 +2529,7 @@ function Filter-Settings([string]$q) {
     for ($i = 0; $i -lt $kids.Count; $i++) {
         $el = $kids[$i]
         if ($el.Tag -eq 'sechead') { $head = $el; continue }
+        if ($el.Tag -eq 'keep') { continue }   # lyrics & colours, fonts: handled above
         if ($el.Tag -ne 'seccard') { $el.Visibility = $(if ($q) { 'Collapsed' } else { 'Visible' }); continue }
         $title = $(if ($head) { Get-UiText $head } else { '' })
         $whole = $q -and (Test-SetMatch $title $words)
@@ -2569,10 +2594,17 @@ function Build-SetMore {
 }
 function Build-SetMoreNow {
     $UI.SetMore.Children.Clear()
-    $LogoPrev.Clear()
-    # sections, in the order people look for them. Everything here is found by the search box at the top too.
-    try { Add-WelcomeSettings } catch { Write-Log 'settings' ('welcome: ' + $_.Exception.Message) }
+    $LogoPrev.Clear(); $SetCats.Clear()
+    # four groups, each with its sections. The chips at the top jump to a group; the search box finds any single setting.
+    Add-SetJumpBar
+    New-SetCategory 'you' 'You' 'Your profile and the hello you get at start'
     try { Add-ProfileEntry } catch { Write-Log 'settings' ('profile: ' + $_.Exception.Message) }
+    try { Add-WelcomeSettings } catch { Write-Log 'settings' ('welcome: ' + $_.Exception.Message) }
+    New-SetCategory 'look' 'Look' 'How the widget, its buttons, lyrics and the minimized logo look'
+    foreach ($el in @($UI.SetTopHead, $UI.SetTopCardBox, $UI.SetFontHead, $UI.FontChips, $UI.AddFontBtn, $UI.SetNote)) {
+        try { $par = $el.Parent; if ($par -and $par -ne $UI.SetMore) { [void]$par.Children.Remove($el) }; if ($el.Tag -ne 'keep') { $el.Tag = 'keep' }; [void]$UI.SetMore.Children.Add($el) } catch {}
+    }
+    $UI.SetTopHead.Margin = New-Object Windows.Thickness(4, 16, 0, 7)
     $sec = New-SetSection 'LOOK'
     $sizes = @(@('0.85', 'Small'), @('1', 'Normal'), @('1.15', 'Large'), @('1.3', 'Extra large'))
     $near = ($sizes | Sort-Object { [Math]::Abs([double]::Parse($_[0], $inv) - [double]$S.Scale) } | Select-Object -First 1)[0]
@@ -2590,11 +2622,6 @@ function Build-SetMoreNow {
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
     Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Where the lyric sits around the minimized logo. Auto keeps it away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right'), @('above', 'Above'), @('below', 'Below')) ([string]$S.LogoLyricSide)
-    $sec = New-SetSection 'PLAYBACK & VIDEO'
-    Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
-    Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
-    Add-SetToggle $sec 'SkipAds' 'Skip ads automatically' 'Press Skip on YouTube ads as soon as it''s allowed'
-    try { Add-PerAppEntry } catch { Write-Log 'eq' ('per-app settings: ' + $_.Exception.Message) }
     $sec = New-SetSection 'MINIMIZED LOGO'
     Add-LogoPreview $sec
     Add-SetChoice $sec 'LogoDesign' 'Style' 'Which logo: the Unmusique symbol, Mi amor''s heartbeat, the Fete de la vanille sticker, or Ciao''s snake that turns while music plays' @(@('unmusique', 'Unmusique'), @('amor', 'Mi amor'), @('vanille', $Designs['vanille'].Label), @('ciao', 'Ciao')) ([string]$S.LogoDesign)
@@ -2609,6 +2636,13 @@ function Build-SetMoreNow {
     Add-SetChoice $sec 'PulseMode' 'Pulse with' 'Tempo: a steady beat at the song''s BPM.  Music: swells and settles with the sound itself' @(@('tempo', 'Tempo (BPM)'), @('music', 'Music (the sound)')) ([string]$S.PulseMode)
     Add-SetToggle $sec 'BeatFx' 'Strong beat effects' 'Punch, twist, colour split and flash on each beat'
     Add-SetToggle $sec 'ShowBpm' 'BPM counter' 'Show the song''s tempo under the logo'
+    New-SetCategory 'sound' 'Sound & playback' 'Channels, and what plays and how'
+    try { Add-PerAppEntry } catch { Write-Log 'eq' ('per-app settings: ' + $_.Exception.Message) }
+    $sec = New-SetSection 'PLAYBACK & VIDEO'
+    Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
+    Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
+    Add-SetToggle $sec 'SkipAds' 'Skip ads automatically' 'Press Skip on YouTube ads as soon as it''s allowed'
+    New-SetCategory 'app' 'Widget & app' 'Where it opens, how it behaves, updates and your data'
     $sec = New-SetSection 'WINDOW'
     Add-SetToggle $sec 'HoverOpen' 'Open on hover' 'Off: click the pill to open the card instead'
     Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
@@ -3021,6 +3055,9 @@ function Update-Seek {
     $pos = if ($M.SeekDrag -and $M.SeekPreview -ge 0) { [double]$M.SeekPreview } else { [double](Get-Pos) }
     $Sl.Seek.Tgt = $(if ($M.Dur -gt 0) { [Math]::Min([double]1.0, $pos / [double]$M.Dur) } else { [double]0.0 })
     $Sl.Seek.Fast = $M.SeekDrag
+    # normal playback creeps forward a hair each frame: draw it straight, no easing loop needed
+    if (-not $M.SeekDrag -and [Math]::Abs([double]$Sl.Seek.Tgt - [double]$Sl.Seek.Disp) -lt 0.02) { if ($Sl.Seek.Disp -ne $Sl.Seek.Tgt) { $Sl.Seek.Disp = [double]$Sl.Seek.Tgt; Draw-Slider $Sl.Seek } }
+    elseif ($window.IsVisible -and $S.Expanded) { Start-Smooth }
     $UI.PosText.Text = Fmt $pos
     $UI.DurText.Text = $(if ($S.TimeLeft -and $M.Dur -gt 0) { '-' + (Fmt ([double]$M.Dur - $pos)) } else { Fmt $M.Dur })
 }
@@ -3057,6 +3094,7 @@ $UI.SeekTrack.Add_MouseLeftButtonUp({ param($src, $e)
 function Draw-Volume {
     $Sl.Vol.Tgt = [double]$M.Vol
     $Sl.Vol.Fast = $M.VolDrag
+    if ($window.IsVisible -and $S.Expanded) { Start-Smooth }
     $UI.MuteIcon.Text = $(if ($M.Vol -le 0.001) { [string][char]0xE74F } else { [string][char]0xE993 })
 }
 function Refresh-Volume {
@@ -3797,10 +3835,13 @@ $VideoOn = $false; $PopOpen = $false; $PopWin = $null; $PopUI = @{}
 $vidTimer = New-Object Windows.Threading.DispatcherTimer
 $vidTimer.Interval = [TimeSpan]::FromMilliseconds(100)
 $vidPump = { if ($VideoOk -and ($VideoOn -or $PopOpen) -and [UmMirror]::Fresh) { [UmMirror]::CopyTo($VidBmp) } }
-[Windows.Media.CompositionTarget]::add_Rendering($vidPump)
+$VidPumpOn = $false
 $vidTimer.Add_Tick({
     if (-not $VideoOk) { return }
     [UmMirror]::Enabled = (($VideoOn -and $UI.CardLayer.Opacity -gt 0.05) -or $PopOpen)
+    $needPump = [bool]([UmMirror]::Enabled)
+    if ($needPump -and -not $VidPumpOn) { [Windows.Media.CompositionTarget]::add_Rendering($vidPump); $script:VidPumpOn = $true }
+    elseif (-not $needPump -and $VidPumpOn) { [Windows.Media.CompositionTarget]::remove_Rendering($vidPump); $script:VidPumpOn = $false }
     try { Update-WvPlayer } catch { $Wv.Failed = $true; Write-VideoLog ('player error: ' + $_.Exception.Message) }
     $msg = [UmMirror]::Status
     if ($UI.VideoStatus.Text -ne $msg) { $UI.VideoStatus.Text = $msg }
@@ -4428,6 +4469,7 @@ $UI.SaveName.Add_KeyDown({ param($src, $e)
 function Update-Preamp {
     $Sl.Pre.Tgt = Pre-Frac ([double]$S.Preamp)
     $Sl.Pre.Fast = $M.PreDrag
+    if ($window.IsVisible -and $S.Expanded) { Start-Smooth }
     $UI.PreText.Text = $(if ((Pre-Pct ([double]$S.Preamp)) -le 0) { 'Muted' } else { [string](Pre-Pct ([double]$S.Preamp)) + '%' })
     $UI.PreText.ToolTip = Pre-Db ([double]$S.Preamp)
 }
@@ -4888,6 +4930,7 @@ public static class UmRoute
     // every app that has sound open on any output: "process|deviceId" (one line per app and device)
     // apps with sound open: "process|device". Sessions that are playing come first; an app's idle leftovers on other
     // devices (Windows keeps them until the app closes) only count when it has nothing playing anywhere
+    static Dictionary<uint, string> PidNames = new Dictionary<uint, string>();
     public static string[] Sessions() { return ListSessions(false); }
     public static string[] SessionsActive() { return ListSessions(true); }
     static string[] ListSessions(bool activeOnly) {
@@ -4910,7 +4953,8 @@ public static class UmRoute
                     int st = 0; try { s.GetState(out st); } catch { }
                     if (st == 2) continue;   // expired
                     try {
-                        string pn = Process.GetProcessById((int)pid).ProcessName; string key = pn.ToLowerInvariant() + "|" + did;
+                        string pn; if (!PidNames.TryGetValue(pid, out pn)) { pn = Process.GetProcessById((int)pid).ProcessName; if (PidNames.Count > 400) PidNames.Clear(); PidNames[pid] = pn; }
+                        string key = pn.ToLowerInvariant() + "|" + did;
                         if (!seen.Add(key)) continue;
                         if (st == 1) { act.Add(pn + "|" + did); actProc.Add(pn.ToLowerInvariant()); } else idle.Add(pn + "|" + did);
                     } catch { }
@@ -5055,9 +5099,8 @@ public static class UmRoute
         // (a starved path plays gaps, which a friend hears as crackling)
         IntPtr mm = IntPtr.Zero; uint mmIdx = 0;
         try { mm = AvSetMmThreadCharacteristics("Pro Audio", ref mmIdx); } catch { }
-        try { timeBeginPeriod(1); } catch { }
         try { RunLoop(r); }
-        finally { try { timeEndPeriod(1); } catch { } try { if (mm != IntPtr.Zero) AvRevertMmThreadCharacteristics(mm); } catch { } }
+        finally { try { if (mm != IntPtr.Zero) AvRevertMmThreadCharacteristics(mm); } catch { } }
     }
     static void RunLoop(Route r) {
         while (!r.Stop) {
@@ -5107,7 +5150,7 @@ public static class UmRoute
         int lowWater = rate * ch * 30 / 1000, highWater = rate * ch * 250 / 1000;
         // the two devices' clocks never run at exactly the same speed: keep about 40 ms queued by quietly adding or
         // skipping a single frame now and then, instead of letting it run dry (gaps) or dropping big chunks (clicks)
-        int tgtF = rate * 40 / 1000, hiF = rate * 65 / 1000, loF = rate * 22 / 1000;
+        int tgtF = rate * 50 / 1000, hiF = rate * 85 / 1000, loF = rate * 25 / 1000;
         float[] tmp = new float[0];
         bool started = false;
         float lvl = r.Level, peak = 0f;
@@ -5131,8 +5174,11 @@ public static class UmRoute
                     else if (isFloat) Marshal.Copy(data, tmp, 0, n);
                     else { for (int i = 0; i < n; i++) tmp[i] = Marshal.ReadInt16(data, i * 2) / 32768f; }
                     cap.ReleaseBuffer(frames);
-                    // 2) EQ it, at the channel's volume
+                    // 2) EQ it, at the channel's volume (a silent packet needs no work: it stays silence)
                     float tgt = r.Level;
+                    bool silent = (flags & 2) != 0;
+                    if (silent) { lvl = tgt; }
+                    else
                     for (int f = 0; f < (int)frames; f++) {
                         lvl += (tgt - lvl) * 0.002f;
                         for (int c = 0; c < ch; c++) {
@@ -5184,7 +5230,7 @@ public static class UmRoute
                         ren.ReleaseBuffer((uint)w, 0);
                     }
                 }
-                Thread.Sleep(4);
+                Thread.Sleep(10);   // ~100 wake-ups a second is plenty with a 50 ms cushion (cheap on the CPU)
                 if (pk == 0) r.Peak *= 0.9f;
                 // following the default output and it changed (e.g. headphones plugged in): rebuild
                 IMMDevice now; if (r.OutId == "" && en.GetDefaultAudioEndpoint(eRender, 1, out now) == 0 && now != null) {
@@ -8191,23 +8237,35 @@ function Draw-Slider($d) {
     $d.Thumb.Margin = New-Object Windows.Thickness(($x - $d.Half), 0, 0, 0)
 }
 
-[Windows.Media.CompositionTarget]::add_Rendering({
+# (a handler on every screen refresh keeps WPF redrawing 60 times a second, so it's only attached while needed)
+$SmoothOn = $false
+$smoothTick = [EventHandler]{
     $now = [DateTime]::Now
     $dt = [Math]::Min(0.05, ($now - $Smooth.Last).TotalSeconds)
     $Smooth.Last = $now
-    if (-not $window.IsVisible -or -not $S.Expanded) { return }
+    $moving = $false
+    if (-not $window.IsVisible -or -not $S.Expanded) { foreach ($d in $Sl.Values) { $d.Disp = [double]$d.Tgt }; Stop-Smooth; return }
     foreach ($d in $Sl.Values) {
         $gap = [double]$d.Tgt - [double]$d.Disp
         if ([Math]::Abs($gap) -lt 0.0004) {
             if ($d.Disp -ne $d.Tgt) { $d.Disp = [double]$d.Tgt; Draw-Slider $d }
             continue
         }
+        $moving = $true
         # critically-damped style easing: quick when dragging, softer for jumps
         $rate = if ($d.Fast) { 38.0 } else { 14.0 }
         $d.Disp = [double]$d.Disp + $gap * (1.0 - [Math]::Exp(-$rate * $dt))
         Draw-Slider $d
     }
-})
+    if (-not $moving) { Stop-Smooth }
+}
+function Start-Smooth { if (-not $SmoothOn) { $script:SmoothOn = $true; $Smooth.Last = [DateTime]::Now; [Windows.Media.CompositionTarget]::add_Rendering($smoothTick) } }
+function Stop-Smooth { if ($SmoothOn) { $script:SmoothOn = $false; [Windows.Media.CompositionTarget]::remove_Rendering($smoothTick) } }
+# a light check, 8 times a second: any slider with somewhere to go starts the easing
+$smoothWatch = New-Object Windows.Threading.DispatcherTimer
+$smoothWatch.Interval = [TimeSpan]::FromMilliseconds(40)
+$smoothWatch.Add_Tick({ if ($SmoothOn -or -not $S.Expanded -or -not $window.IsVisible) { return }; foreach ($d in $Sl.Values) { if ([Math]::Abs([double]$d.Tgt - [double]$d.Disp) -ge 0.0004) { Start-Smooth; return } } })
+$smoothWatch.Start()
 
 # hovering a slider: the bar thickens a little and its knob fades in and grows
 function Hover-Slider($bg, $fill, $thumb, $scale, [double]$thin, [double]$thick, [bool]$on, [bool]$alwaysThumb) {
@@ -8230,9 +8288,14 @@ $mediaTimer = New-Object Windows.Threading.DispatcherTimer
 $mediaTimer.Interval = [TimeSpan]::FromMilliseconds(800)
 $mediaTimer.Add_Tick({ if ($window.IsVisible -or $MiniOn) { Poll-Media } })
 
+$LastActive = [DateTime]::Now
 $frameTimer = New-Object Windows.Threading.DispatcherTimer
 $frameTimer.Interval = [TimeSpan]::FromMilliseconds(33)
 $frameTimer.Add_Tick({
+    # full speed while playing and for a few seconds after (bars and lyrics settle smoothly), then calm
+    if ($M.Playing -or $M.SeekDrag) { $script:LastActive = [DateTime]::Now }
+    $want0 = $(if (([DateTime]::Now - $LastActive).TotalSeconds -lt 4) { 33 } else { 250 })
+    if ($frameTimer.Interval.TotalMilliseconds -ne $want0) { $frameTimer.Interval = [TimeSpan]::FromMilliseconds($want0) }
     if (-not $window.IsVisible) { if ($VizFast) { [UmViz]::ShowCard = $false; [UmViz]::ShowPill = $false }; if ($MiniOn) { Tick-Lyrics }; return }
     if ($VizFast) {
         [UmViz]::Playing = [bool]$M.Playing
@@ -9202,10 +9265,16 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.8'
+$AppVersion = '1.20.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-No more restart prompt for a cable you don't use: switch Mic off (or turn its cable off in Windows) and Unmusique won't ask for a restart. The cable count only counts the channels you use, so it says "4 of 4 channels ready" when everything you have on works.
+Uses far less CPU, with everything looking and sounding the same:
+- The sliders' smooth easing only runs while a slider is actually moving, instead of hooking every screen refresh all the time.
+- The video mirror only runs while a video is showing.
+- When nothing's playing, the widget checks for changes 4 times a second instead of 30 (it speeds straight back up when music starts).
+- The channel audio paths wake up less often, skip work on silence, and no longer force Windows into its high-speed timer for the whole PC.
+- Looking up which apps are playing is cheaper.
+Settings are neater, in four groups you can jump to from the top: You (profile, welcome screen), Look (look, buttons, lyrics and colours, fonts, minimized logo), Sound & playback (channels, playback & video) and Widget & app (window, updates and your data). Search still finds any single setting.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

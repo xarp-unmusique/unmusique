@@ -1,2 +1,8 @@
-tags: fixes, channels
-No more restart prompt for a cable you don't use: switch Mic off (or turn its cable off in Windows) and Unmusique won't ask for a restart. The cable count only counts the channels you use, so it says "4 of 4 channels ready" when everything you have on works.
+tags: speed, settings, polish
+Uses far less CPU, with everything looking and sounding the same:
+- The sliders' smooth easing only runs while a slider is actually moving, instead of hooking every screen refresh all the time.
+- The video mirror only runs while a video is showing.
+- When nothing's playing, the widget checks for changes 4 times a second instead of 30 (it speeds straight back up when music starts).
+- The channel audio paths wake up less often, skip work on silence, and no longer force Windows into its high-speed timer for the whole PC.
+- Looking up which apps are playing is cheaper.
+Settings are neater, in four groups you can jump to from the top: You (profile, welcome screen), Look (look, buttons, lyrics and colours, fonts, minimized logo), Sound & playback (channels, playback & video) and Widget & app (window, updates and your data). Search still finds any single setting.
