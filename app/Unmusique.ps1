@@ -5225,6 +5225,21 @@ function Update-Routes {
     }
     try { Update-SpareMutes } catch {}
     Ensure-AuxDefault
+    Ensure-RealDefault
+}
+# Windows' default output must be your real speakers / headphones, never one of the channel cables: if it's a cable,
+# every app that plays to "default" lands on that channel and can't be moved off it (Voicemeeter's setup can do this)
+function Ensure-RealDefault {
+    if (-not $RouteOk) { return }
+    $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
+    if (-not $def) { return }
+    $isCab = $false; foreach ($c in @(Get-Outputs)) { if ($c.Id -eq $def -and $c.Cable) { $isCab = $true } }
+    if (-not $isCab) { return }
+    $ph = Get-Physical -Fresh
+    if ($ph -and $ph -ne $def -and [UmRoute]::SetDefaultOutput($ph)) {
+        Write-Log 'channels' ('Windows'' default output was a cable (' + [UmRoute]::NameOfId($def) + '); put it back to ' + [UmRoute]::NameOfId($ph))
+        $PhysCache.At = [DateTime]::MinValue
+    }
 }
 # "Other apps go to Aux": the Aux cable becomes Windows' default output while Unmusique runs (put back when it closes)
 $AuxSet = $false
@@ -8894,10 +8909,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.17.1'
+$AppVersion = '1.17.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Chat gets its cable by itself when Unmusique starts, no button needed.
+Fixed every app showing up on Spotify and not moving: Windows' default output had been set to one of the channel cables (Voicemeeter's setup can do this). Unmusique now keeps your real speakers or headphones as the default while channels are on, so apps can be moved between Game, Chat, Spotify and Speakers again.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

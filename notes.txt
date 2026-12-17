@@ -1,2 +1,2 @@
-tags: channels
-Chat gets its cable by itself when Unmusique starts, no button needed.
+tags: fixes, channels
+Fixed every app showing up on Spotify and not moving: Windows' default output had been set to one of the channel cables (Voicemeeter's setup can do this). Unmusique now keeps your real speakers or headphones as the default while channels are on, so apps can be moved between Game, Chat, Spotify and Speakers again.
