@@ -1,0 +1,531 @@
+[
+ {
+  "version": "1.10.2",
+  "date": "2026-12-17",
+  "tags": "New features",
+  "notes": [
+   "New Logs page: click the version number in the bottom-left corner of the card to see every update and what changed in it."
+  ]
+ },
+ {
+  "version": "1.10.1",
+  "date": "2026-12-17",
+  "tags": "Cleaner layout",
+  "notes": [
+   "The big EQ button on the album art is gone. The top left now shows what's playing it (Spotify, iTunes, SoundCloud...).",
+   "The video button moved next to it and only shows up when something is playing in your browser: press Watch to see the video in the card.",
+   "Picking which EQ to edit (All audio / Spotify / Browser) is now a switch right inside the EQ page."
+  ]
+ },
+ {
+  "version": "1.10.0",
+  "date": "2026-12-17",
+  "tags": "New features, Bug fixes",
+  "notes": [
+   "Community presets: browse EQ presets other listeners shared, try one with a click, save it to yours, or publish your own. Look for the gold Community button in the EQ, the full EQ and its preset list.",
+   "Per-app EQ (new green section in Settings): Spotify, Browser and All audio EQs can all play at the same time with a free virtual audio cable. Explains why the download is needed and walks you through it.",
+   "The EQ no longer switches by itself; the corner button just picks which EQ you're editing.",
+   "Minimized logo: new Style setting with Mi amor, Fete de la vanille and Ciao (a snake that circles the logo while music plays). Each has its own colours, or use the album / any colour.",
+   "The card now shows what's actually playing it: iTunes, Apple Music, VLC, Deezer, SoundCloud or YouTube in your browser, and more.",
+   "Clicking xarp in the credit now opens the Discord profile.",
+   "App volume keeps working when an app plays through a virtual cable."
+  ]
+ },
+ {
+  "version": "1.9.2",
+  "date": "2026-12-17",
+  "tags": "New features, Visual polish",
+  "notes": [
+   "Make the minimized logo yours (Settings > Minimized logo), with a live preview over a light and a dark background:",
+   "Style: Solid, Glass (see-through tinted glass with a light sheen), Neon (a faint body inside a bright glow) or Transparent",
+   "Colour: the album cover's colour (changes with each song), your accent colour, or one of nine colours, plus a Two-tone option that blends into a neighbouring shade. Every style follows the colour you pick",
+   "Opacity (100% down to 50%), Glow (off, soft, strong) and Shadow",
+   "Steadier pulse: new \"Pulse with\" setting. Tempo gives exactly one evenly spaced pulse per beat at the song's BPM (real beats only nudge it into line, they never add extra pulses). Music makes the logo swell and settle smoothly with the sound itself"
+  ]
+ },
+ {
+  "version": "1.9.1",
+  "date": "2026-12-17",
+  "tags": "Visual polish, New features",
+  "notes": [
+   "The full EQ is now truly part of the widget: the panel itself widens and the EQ slides out from behind the card in one smooth motion. One panel, one background, one border, rounded corners all round, and no seam",
+   "Closing it (the arrow, the EQ button or Esc) slides it back in just as smoothly",
+   "The lyric next to the minimized logo now sits right beside the symbol at every logo size, instead of drifting away when the logo is small",
+   "New: put that lyric to the left, right, above or below the logo (Settings > Directions > Lyrics beside the logo), or leave it on Auto"
+  ]
+ },
+ {
+  "version": "1.9.0",
+  "date": "2026-12-17",
+  "tags": "New features",
+  "notes": [
+   "All three EQs (All audio, Spotify, Browser) are now saved and ready at once, and the right one switches on by itself: Spotify plays through your Spotify EQ, browsers through your Browser EQ, and everything else through All audio",
+   "The EQ picker (the button on the album art and the one in the full EQ) now only chooses which EQ you're editing; it never changes which one you're hearing",
+   "The status line tells you which one you're editing and, if it's a different one, which EQ is on right now"
+  ]
+ },
+ {
+  "version": "1.8.6",
+  "date": "2026-12-17",
+  "tags": "Quality of life",
+  "notes": [
+   "The version you're on now shows quietly in the bottom-left corner of the widget"
+  ]
+ },
+ {
+  "version": "1.8.5",
+  "date": "2026-12-17",
+  "tags": "Visual polish, Quality of life",
+  "notes": [
+   "Updates now show as a small pill at the bottom of the widget instead of a separate window",
+   "Red pill with a glowing red symbol: \"Restart to update\". Click it and the symbol spins while it installs, then Unmusique restarts with your settings kept",
+   "Blue pill after updating: \"Updated · What's new\". Click it to read the changes right inside the widget",
+   "When the card is folded, a small red or blue dot on the artwork shows something's waiting",
+   "The bottom of the widget now shows \"Unmusique, made by xarp\" (click the name for Discord); the update pill takes its place only while there's an update"
+  ]
+ },
+ {
+  "version": "1.8.4",
+  "date": "2026-12-17",
+  "tags": "New features",
+  "notes": [
+   "\"Unmusique, made by xarp\" at the bottom of Settings and Keys & tips: click the name to open xarp's Discord profile"
+  ]
+ },
+ {
+  "version": "1.8.3",
+  "date": "2026-12-17",
+  "tags": "Bug fixes, New features",
+  "notes": [
+   "Lyrics stay in time with the song: Unmusique now reads Spotify's position more carefully (Spotify sometimes reports an out-of-date timestamp, which made lines run ahead)",
+   "No more wrong lyrics: each result is checked against the song's title, artist and length, so another artist's song with the same name (or a remix of a different length) is never used",
+   "New in Settings: Lyric timing, to nudge a song's lines earlier or later if they're off"
+  ]
+ },
+ {
+  "version": "1.8.2",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "The lyric next to the minimized logo no longer grows and shrinks with the logo: the logo size only changes the logo, and the lyric follows Settings > Lyric size"
+  ]
+ },
+ {
+  "version": "1.8.1",
+  "date": "2026-12-16",
+  "tags": "Bug fixes",
+  "notes": [
+   "Rebuilt the BPM reader: instead of timing single loud peaks, it now looks at the last 8 seconds of the music and finds the beat spacing that repeats most strongly, so the tempo is accurate and steady",
+   "Fast songs no longer get read as half speed, slow songs aren't doubled, and the number doesn't jump around (a big change has to show up twice before it's believed)",
+   "The pulse on the minimized logo follows the new, steadier tempo"
+  ]
+ },
+ {
+  "version": "1.8.0",
+  "date": "2026-12-16",
+  "tags": "New features",
+  "notes": [
+   "Everything opens away from the edge of the screen: the card opens upward when the widget is near the bottom, the full EQ opens toward the side with more room, and the lyrics beside the minimized logo move to its right when the logo is near the left edge",
+   "New \"Directions\" section in Settings to set each of these to Auto or a fixed direction (Card opens: Auto / Down / Up, Full EQ opens: Auto / Left / Right, Lyrics beside the logo: Auto / Left / Right)",
+   "New \"i\" button at the bottom right of the widget: a Keys & tips page that lists every keyboard shortcut and mouse trick, grouped by where they work"
+  ]
+ },
+ {
+  "version": "1.7.6",
+  "date": "2026-12-16",
+  "tags": "Quality of life",
+  "notes": [
+   "The full EQ now swings out toward whichever side has more room, away from the nearest edge of the screen (it works out the display the widget is on, so multiple monitors are fine)",
+   "If even that side is too tight, the widget slides over just enough to make room and slides back when you close the EQ"
+  ]
+ },
+ {
+  "version": "1.7.5",
+  "date": "2026-12-16",
+  "tags": "Quality of life",
+  "notes": [
+   "The full EQ now always swings out to the left",
+   "If the widget is too close to the left edge, it slides over just enough to make room, and slides back when you close the EQ"
+  ]
+ },
+ {
+  "version": "1.7.4",
+  "date": "2026-12-16",
+  "tags": "Quality of life",
+  "notes": [
+   "The minimized logo now pulses constantly to the rhythm while music plays (when \"Move with the music\" is on), instead of only on loud hits",
+   "Detected beats keep the pulse in time with the song, it holds the tempo through quiet parts, and it reads the tempo fresh for every new song"
+  ]
+ },
+ {
+  "version": "1.7.3",
+  "date": "2026-12-16",
+  "tags": "Quality of life",
+  "notes": [
+   "The minimized logo now has its own size: resizing the widget no longer changes it",
+   "Ctrl + scroll on the logo resizes just the logo (it grows and shrinks around its centre), and there's a new \"Logo size\" choice in Settings > Minimized logo"
+  ]
+ },
+ {
+  "version": "1.7.2",
+  "date": "2026-12-16",
+  "tags": "Bug fixes, New features",
+  "notes": [
+   "Fixed the thin line at the join: the EQ now snaps to whole screen pixels and tucks a little further under the card, so the edge never shows",
+   "The EQ and the widget resize together: changing the widget size, or Ctrl + scroll on either side, now resizes both as one panel",
+   "New in Settings: Lyric size (Small, Normal, Large, Huge) for the lyrics under the pill, on the card and next to the minimized logo"
+  ]
+ },
+ {
+  "version": "1.7.1",
+  "date": "2026-12-16",
+  "tags": "Bug fixes",
+  "notes": [
+   "The EQ now lines up with the card to the pixel: it measures where the card really is on screen, so it's exact at every widget size and display scaling",
+   "Drag the whole thing from the EQ too: grab any empty spot on the EQ and the widget and EQ move together"
+  ]
+ },
+ {
+  "version": "1.7.0",
+  "date": "2026-12-16",
+  "tags": "New features",
+  "notes": [
+   "Settings now covers just about everything, grouped into sections:",
+   "Look: widget size (Small to Extra large), visualizer, album art background, opening animation",
+   "Behaviour: open on hover (or click to open), how quickly the card folds back, always on top, music apps first, start with Windows",
+   "Playback & lyrics: show time left, lyrics under the pill, lyrics next to the minimized logo",
+   "Minimized logo: move with the music, strong beat effects, BPM counter",
+   "Video: skip YouTube ads automatically",
+   "Updates: check for updates automatically, plus Check now, Open settings folder and Reset settings (your EQ and presets are kept)"
+  ]
+ },
+ {
+  "version": "1.6.5",
+  "date": "2026-12-16",
+  "tags": "Visual polish",
+  "notes": [
+   "New hover tips everywhere: dark rounded glass with a soft shadow that fades and rises in, instead of the plain white Windows box"
+  ]
+ },
+ {
+  "version": "1.6.4",
+  "date": "2026-12-16",
+  "tags": "New features, Bug fixes, Visual polish",
+  "notes": [
+   "Fixed the seam between the EQ and the widget: the EQ's rounded corners were drawn on the wrong side, leaving square outer corners and dark notches where the panels meet. Now the outer corners are rounded like the card and the join is flat and seamless",
+   "New in Settings: Lyric colour. Pick white, \"same colour as the album cover\" (the swatch shows the cover itself, and the colour glides along with each song), or any colour",
+   "It colours the lyric under the pill, on the card and next to the minimized logo",
+   "The Settings page now scrolls smoothly as one page, so nothing is squeezed"
+  ]
+ },
+ {
+  "version": "1.6.3",
+  "date": "2026-12-16",
+  "tags": "Visual polish, Quality of life",
+  "notes": [
+   "The minimized logo is bigger and much more vibrant: a rich, saturated version of the song's colour with a stronger glow, and a soft shadow so it stands out on light backgrounds",
+   "Calmer beat visualizer: the logo now just sways slightly and pulses a little, kept steady at the song's tempo",
+   "The BPM counter is hidden by default",
+   "New in Settings: \"Strong beat effects\" and \"BPM counter\" switches to bring those back if you want them"
+  ]
+ },
+ {
+  "version": "1.6.2",
+  "date": "2026-12-16",
+  "tags": "Visual polish, New features",
+  "notes": [
+   "The full EQ and the widget are now truly one panel: the album art and colour run across both as one picture, the borders and gradients line up, and there's no seam",
+   "The full EQ now uses the exact same look as the widget: the same header with a back arrow, \"Equalizer\" and the on/off switch, the same flat glass panels, chip buttons, sliders and white EQ curve",
+   "The minimized logo is now just the Unmusique symbol, filled with the song's colour and glowing in it (still hitting on every beat)",
+   "When the song changes, every album-coloured thing fades smoothly into the new colour, and the background art crossfades instead of dipping to black"
+  ]
+ },
+ {
+  "version": "1.6.1",
+  "date": "2026-12-16",
+  "tags": "New features",
+  "notes": [
+   "The minimized logo is now a BPM visualizer: it listens to what's playing, finds the beats and hits on every one with a zoom punch, shake, a little twist, a red/cyan split, a flash and a glow, with a ring on the bigger hits",
+   "The glow breathes with the loudness, and the live tempo (BPM) shows under the logo"
+  ]
+ },
+ {
+  "version": "1.6.0",
+  "date": "2026-12-16",
+  "tags": "New features, Visual polish",
+  "notes": [
+   "New Settings page: the gear on the album art opens it",
+   "Fonts: switch Unmusique to a different font, choose from good ones that come with Windows, or add your own .ttf / .otf files. Each font previews itself, and right-click removes one you added",
+   "Lyrics and Accent colour moved into Settings, so the album art only has four roomier buttons: video, EQ, settings and minimize",
+   "Cleaner preset menu in the full EQ: built-in and your own presets in separate sections, a tiny preview of each curve, and the one in use lit up with a check"
+  ]
+ },
+ {
+  "version": "1.5.4",
+  "date": "2026-12-16",
+  "tags": "Visual polish, Bug fixes",
+  "notes": [
+   "The full EQ and the widget are now one connected panel: no gap, square corners where they join, same height",
+   "The full EQ now uses the same album-art colours as the widget (blurred art, shade and tint) and changes with every song",
+   "The boost now goes all the way to 400% (+12 dB) in both the full EQ and the widget",
+   "Tidier full EQ: the EQ picker sits in the header, the on/off button is a small pill next to it, and the tips moved into a tooltip so nothing overlaps",
+   "Removed the \"osu! clarity\" preset and the Bass lift button from the full EQ toolbar"
+  ]
+ },
+ {
+  "version": "1.5.3",
+  "date": "2026-12-16",
+  "tags": "New features, Visual polish",
+  "notes": [
+   "The full EQ now swings out from the side of the widget like a hinged panel, attached to the card, instead of opening as a separate window",
+   "It opens on whichever side has room, moves with the widget when you drag it, and swings back shut when you press the expand button again, the X or Esc",
+   "While it's out, the widget's EQ buttons step aside and the card stays open on the player",
+   "Still only one Unmusique on the taskbar"
+  ]
+ },
+ {
+  "version": "1.5.2",
+  "date": "2026-12-16",
+  "tags": "Bug fixes, Quality of life",
+  "notes": [
+   "Fixed: opening the full EQ crashed Unmusique",
+   "The full EQ and the widget are now one window: the widget folds into the full EQ when you open it and springs back when you close it, so there's only ever one Unmusique on the taskbar",
+   "If something ever goes wrong inside the full EQ, only that view closes; the widget keeps running"
+  ]
+ },
+ {
+  "version": "1.5.1",
+  "date": "2026-12-16",
+  "tags": "New features",
+  "notes": [
+   "New full-size EQ: press the new expand button next to the EQ switch (or \"Open full EQ\" in the tray menu)",
+   "It brings back the original big EQ menu in the Unmusique look: a tall boost slider showing % and dB, a large graph you can drag, double-click and scroll, and a power button",
+   "Presets dropdown plus Save, Delete, Reset, Export and Import (old Thornveil exports work too) and Bass lift",
+   "Switch between the All audio, Spotify and Browser EQs right at the top; everything stays in sync with the widget"
+  ]
+ },
+ {
+  "version": "1.5.0",
+  "date": "2026-12-16",
+  "tags": "New features, Visual polish",
+  "notes": [
+   "Brand new opening animation: energy rings pull in, the logo slams together from slices under a scan line, then flashes with a shockwave, sparks and sweeping arcs before spinning off into the pill with a motion trail, and the pill unfurls out of it",
+   "Brand new update screens: the mark charges up, assembles from slices, hits with a flash and shockwaves, and keeps two arcs orbiting it; the card springs up and its contents cascade in with a light sweep. Closing it implodes everything back into the mark",
+   "Brand new minimize: the card gets pulled into the button with a blur, and the logo forms out of collapsing rings with a spin, flash and sparks",
+   "Brand new restore: the logo winds up and bursts with a shockwave as the card springs back out of it, sharpening from a blur"
+  ]
+ },
+ {
+  "version": "1.4.12",
+  "date": "2026-12-16",
+  "tags": "New features",
+  "notes": [
+   "When Unmusique is minimized to the logo with lyrics on, the current lyric line now shows right next to it, on the left",
+   "Lyrics keep following the song while minimized and fade from line to line like the pill does"
+  ]
+ },
+ {
+  "version": "1.4.11",
+  "date": "2026-12-16",
+  "tags": "fortypiece",
+  "notes": [
+   "fortypiece"
+  ]
+ },
+ {
+  "version": "1.4.10",
+  "date": "2026-12-16",
+  "tags": "Bug fixes",
+  "notes": [
+   "The play/pause button on the video player now only controls the video, it no longer starts or stops Spotify",
+   "The video player always follows your browser's video, even while the widget is showing Spotify"
+  ]
+ },
+ {
+  "version": "1.4.9",
+  "date": "2026-12-16",
+  "tags": "Bug fixes",
+  "notes": [
+   "YouTube ads in the video player can be skipped now: Unmusique presses Skip for you as soon as YouTube allows it",
+   "While an ad is showing you can also click its buttons yourself (Skip, Visit site)",
+   "The video no longer tries to jump around during an ad, so the real video picks up in the right spot afterwards"
+  ]
+ },
+ {
+  "version": "1.4.8",
+  "date": "2026-12-16",
+  "tags": "Visual polish",
+  "notes": [
+   "Smoother minimize and restore: the card now shrinks right into the minimize button as the logo pops up, and clicking the logo grows the full card back out of it in one motion",
+   "No more flash of the small pill before the card opens when you restore"
+  ]
+ },
+ {
+  "version": "1.4.7",
+  "date": "2026-12-16",
+  "tags": "Bug fixes",
+  "notes": [
+   "The minimized logo now appears exactly where you click the minimize button, instead of off to the left",
+   "Clicking the logo brings the widget back with the minimize button right under it"
+  ]
+ },
+ {
+  "version": "1.4.6",
+  "date": "2026-12-16",
+  "tags": "New features",
+  "notes": [
+   "New: minimize Unmusique down to just its logo. Use the new button at the top right of the card (or \"Minimize to logo\" in the tray menu)",
+   "The logo floats on top of everything; drag it anywhere, click it to bring the full widget back right where it is",
+   "It glows softly in your accent colour while music is playing, and hovering it shows what's playing",
+   "Unmusique remembers if you left it minimized and starts that way next time"
+  ]
+ },
+ {
+  "version": "1.4.5",
+  "date": "2026-12-16",
+  "tags": "Quality of life",
+  "notes": [
+   "Spotify and other music apps now come first: if Spotify is playing, the widget shows it even when a YouTube video or another browser tab is also playing",
+   "A browser video only takes over when it's the only thing actually playing"
+  ]
+ },
+ {
+  "version": "1.4.4",
+  "date": "2026-12-16",
+  "tags": "Quality of life",
+  "notes": [
+   "EQ presets no longer scroll sideways: they wrap onto extra rows and fill the space under the preamp, so every preset is visible at once"
+  ]
+ },
+ {
+  "version": "1.4.3",
+  "date": "2026-12-16",
+  "tags": "Quality of life, Visual polish",
+  "notes": [
+   "The update screen now just sums up what an update is about; the full list of changes shows here, after updating",
+   "Slimmer, rounded scrollbar on the update screens"
+  ]
+ },
+ {
+  "version": "1.4.2",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Only one Unmusique can be open at a time. Opening it again just brings the open one to the front"
+  ]
+ },
+ {
+  "version": "1.4.1",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Cleanup: all the scattered debug files are now one small log (unmusique.log) that stays under 256 KB",
+   "Old leftover debug files and temporary update downloads are cleared out automatically",
+   "Removed leftover unused code (no changes to how anything works)"
+  ]
+ },
+ {
+  "version": "1.4.0",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Reworked the YouTube player: picture and sound now come from Unmusique's player together, so they're always perfectly in sync. Nothing to adjust",
+   "Your browser is muted only while the video player is showing, and its sound comes right back when you close it",
+   "Play, pause, skip and seeking still control your browser, and the player follows along",
+   "The volume slider still works for the video"
+  ]
+ },
+ {
+  "version": "1.3.4",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Fixed: the video ran too far ahead of the audio. Default sync is now 0.4 s",
+   "Fine-tune any time: hold Alt and scroll over the video (0.1 s steps)"
+  ]
+ },
+ {
+  "version": "1.3.3",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Fixed: the video ran about a second behind the audio. It now plays a second ahead to match",
+   "New: hold Alt and scroll over the video to fine-tune the sync (0.1 s steps, remembered)"
+  ]
+ },
+ {
+  "version": "1.3.2",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Fixed: the video ran a little behind the audio. It now stays matched, smoothly catching up instead of jumping",
+   "Fixed: captions no longer turn on by themselves in the video player"
+  ]
+ },
+ {
+  "version": "1.3.1",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Fixed: the video player showed the whole YouTube page instead of just the video",
+   "The player now snaps to video-only on every page load"
+  ]
+ },
+ {
+  "version": "1.3.0",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Fixed: YouTube video freezing or stuttering when the browser is covered, in the background or minimized",
+   "Unmusique now plays the same video itself (muted, kept in sync with your browser), so it stays smooth",
+   "Works with Edge, Chrome and other browsers; the first time, it downloads a small Microsoft component (WebView2)",
+   "If the built-in player can't start, it falls back to the old capture method automatically"
+  ]
+ },
+ {
+  "version": "1.2.4",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Another test update: still nothing changed, just one more look at the animation"
+  ]
+ },
+ {
+  "version": "1.2.3",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Test update: nothing changed, just showing off the update animation again"
+  ]
+ },
+ {
+  "version": "1.2.2",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Test update: nothing was added or fixed, this one is just to show the update animation"
+  ]
+ },
+ {
+  "version": "1.2.1",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "New: after an update, a blue window shows what was added and fixed",
+   "Update prompt: red glowing symbol, install and restart in one click",
+   "Your settings carry over through every update"
+  ]
+ },
+ {
+  "version": "1.2.0",
+  "date": "2026-12-16",
+  "tags": "",
+  "notes": [
+   "Live YouTube video in the card, with a pop-out player you can move and resize",
+   "Up to 60 fps when the video is on screen; hide-browser button keeps it playing",
+   "Works with all major browsers",
+   "Ctrl + scroll to resize Unmusique",
+   "Updates now arrive automatically"
+  ]
+ }
+]

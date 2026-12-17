@@ -19,6 +19,15 @@ if os.path.exists(notes_p):   # copy the notes into the app so the blue "updated
     open(ps,'wb').write((b'\xef\xbb\xbf' if bom else b'')+t.replace('\n','\r\n').encode('utf-8'))
     src=t
 ver=re.search(r"\$AppVersion = '([\d.]+)'",src).group(1)
+# every version's notes, newest first, for the Logs page in the app
+import datetime
+cl_p=os.path.join(app,'changelog.json')
+try: cl=json.load(open(cl_p,encoding='utf-8'))
+except Exception: cl=[]
+lines=[l.strip().lstrip('-').lstrip('\u2022').strip() for l in raw_notes.splitlines() if l.strip()] or ['Fixes and improvements']
+cl=[e for e in cl if e.get('version')!=ver]
+cl.insert(0,{'version':ver,'date':datetime.date.today().isoformat(),'tags':', '.join(tags),'notes':lines})
+json.dump(cl,open(cl_p,'w',encoding='utf-8'),ensure_ascii=False,indent=1)
 files={f:hashlib.sha256(open(os.path.join(app,f),'rb').read()).hexdigest() for f in sorted(os.listdir(app))}
 json.dump({'version':ver,'notes':' \u00b7 '.join(tags),'tags':tags,'files':files},open(os.path.join(here,'version.json'),'w'),indent=2)
 print(ver, len(files), 'files')

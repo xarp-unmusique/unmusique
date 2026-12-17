@@ -957,9 +957,12 @@ $xaml = @'
                 </Button>
               </Grid>
             </StackPanel>
-            <!-- the version you're on, tucked in the corner -->
-            <TextBlock x:Name="VersionTag" Text="" Foreground="#4C4956" FontSize="10" FontWeight="SemiBold"
-                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="17,0,0,15"/>
+            <!-- the version you're on, tucked in the corner; click it for the logs of every change -->
+            <StackPanel x:Name="LogsBtn" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="15,0,0,13"
+                        Background="#01000000" Cursor="Hand">
+              <TextBlock x:Name="LogsIcon" Text="&#xE81C;" FontFamily="{StaticResource Icons}" FontSize="9.5" Foreground="#4C4956" VerticalAlignment="Center" Margin="0,1,5,0"/>
+              <TextBlock x:Name="VersionTag" Text="" Foreground="#4C4956" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
             <!-- info: every keybind and mouse trick -->
             <Button x:Name="InfoBtn" Style="{StaticResource Round}" Width="24" Height="24" FontSize="11" Content="&#xE946;" Background="#14FFFFFF"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,10" ToolTip="Keys &amp; tips"/>
@@ -1236,7 +1239,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'WingHost','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'WingHost','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -6591,12 +6594,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.1'
+$AppVersion = '1.10.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The big EQ button on the album art is gone. The top left now shows what's playing it (Spotify, iTunes, SoundCloud...).
-The video button moved next to it and only shows up when something is playing in your browser: press Watch to see the video in the card.
-Picking which EQ to edit (All audio / Spotify / Browser) is now a switch right inside the EQ page.
+New Logs page: click the version number in the bottom-left corner of the card to see every update and what changed in it.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -7008,10 +7009,60 @@ $UI.CreditName.Add_MouseLeave({ $UI.CreditName.Foreground = Brush '#9C99A8' })
 $UI.CreditName.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Open-Url $MakerUrl })
 $UI.CreditName.ToolTip = 'Open xarp on Discord'
 $UI.VersionTag.Text = 'v' + $AppVersion
-$UI.VersionTag.ToolTip = 'You''re on Unmusique v' + $AppVersion
+$UI.LogsBtn.ToolTip = 'You''re on Unmusique v' + $AppVersion + '. Click for the logs of every change.'
+$UI.LogsBtn.Add_MouseEnter({ $UI.VersionTag.Foreground = Brush '#C9C6D4'; $UI.LogsIcon.Foreground = Brush '#C9C6D4' })
+$UI.LogsBtn.Add_MouseLeave({ $UI.VersionTag.Foreground = Brush '#4C4956'; $UI.LogsIcon.Foreground = Brush '#4C4956' })
+$UI.LogsBtn.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; $script:NewsMode = 'logs'; Show-View 'News' })
 $UI.NewsBackBtn.Add_Click({ Show-View 'Player' })
 # what's new: this version's notes, one line each, in blue
+$NewsMode = ''
+# Logs: every version and what changed in it, newest first (from changelog.json, which ships with each update)
+function Build-Logs {
+    $UI.NewsTitle.Text = 'Logs'
+    $UI.NewsList.Children.Clear()
+    $log = @()
+    try { $log = @(Get-Content -Path (Join-Path $AppDir 'changelog.json') -Raw -Encoding UTF8 | ConvertFrom-Json) } catch {}
+    if (-not $log.Count) { $log = @([pscustomobject]@{ version = $AppVersion; date = ''; tags = ''; notes = @(([string]$AppNotes) -split "`r?`n" | Where-Object { $_.Trim() }) }) }
+    $sub = New-Object Windows.Controls.TextBlock; $sub.Text = [string]$log.Count + ' versions, newest first'; $sub.Foreground = Brush '#77747F'; $sub.FontSize = 11
+    $sub.Margin = New-Object Windows.Thickness(4, 0, 0, 10); [void]$UI.NewsList.Children.Add($sub)
+    $vi = 0
+    foreach ($en in $log) {
+        $cur = ([string]$en.version -eq $AppVersion)
+        $card = New-Object Windows.Controls.Border
+        $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1)
+        $card.Padding = New-Object Windows.Thickness(13, 9, 13, 9); $card.Margin = New-Object Windows.Thickness(0, 0, 0, 8)
+        $card.Background = Brush $(if ($cur) { '#123B8EFF' } else { '#0EFFFFFF' }); $card.BorderBrush = Brush $(if ($cur) { '#283B8EFF' } else { '#12FFFFFF' })
+        $inner = New-Object Windows.Controls.StackPanel; $card.Child = $inner
+        $hd = New-Object Windows.Controls.Grid
+        $vt = New-Object Windows.Controls.TextBlock; $vt.Text = 'v' + [string]$en.version + $(if ($cur) { '  ·  you''re on this' } else { '' })
+        $vt.Foreground = Brush $(if ($cur) { '#DCE9FF' } else { '#ECECF2' }); $vt.FontSize = 13; $vt.FontWeight = [Windows.FontWeights]::Bold
+        [void]$hd.Children.Add($vt)
+        if ($en.date) {
+            $dt = New-Object Windows.Controls.TextBlock; $dt.Foreground = Brush '#77747F'; $dt.FontSize = 10.5; $dt.HorizontalAlignment = 'Right'; $dt.VerticalAlignment = 'Center'
+            try { $dt.Text = ([DateTime]::ParseExact([string]$en.date, 'yyyy-MM-dd', $inv)).ToString('MMM d, yyyy', $inv) } catch { $dt.Text = [string]$en.date }
+            [void]$hd.Children.Add($dt)
+        }
+        [void]$inner.Children.Add($hd)
+        if ($en.tags) { $tg = New-Object Windows.Controls.TextBlock; $tg.Text = [string]$en.tags; $tg.Foreground = Brush $(if ($cur) { '#5AA8FF' } else { '#8D8A98' }); $tg.FontSize = 10.5; $tg.FontWeight = [Windows.FontWeights]::SemiBold; $tg.Margin = New-Object Windows.Thickness(0, 1, 0, 2); [void]$inner.Children.Add($tg) }
+        foreach ($ln in @($en.notes)) {
+            $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 4, 0, 2)
+            $dotN = New-Object Windows.Shapes.Ellipse; $dotN.Width = 5; $dotN.Height = 5; $dotN.Fill = Brush $(if ($cur) { '#5AA8FF' } else { '#5F5C69' })
+            $dotN.VerticalAlignment = 'Top'; $dotN.HorizontalAlignment = 'Left'; $dotN.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
+            $nt = New-Object Windows.Controls.TextBlock; $nt.Text = [string]$ln; $nt.TextWrapping = 'Wrap'
+            $nt.Foreground = Brush $(if ($cur) { '#DCE9FF' } else { '#B9B6C4' }); $nt.FontSize = 11.5; $nt.Margin = New-Object Windows.Thickness(13, 0, 0, 0)
+            [void]$row.Children.Add($dotN); [void]$row.Children.Add($nt); [void]$inner.Children.Add($row)
+        }
+        if ($vi -lt 6) {
+            $rt = New-Object Windows.Media.TranslateTransform 0, 8; $card.RenderTransform = $rt
+            Keys $card $OP @(@(0, 0), @((80 + $vi * 60), 0, 'Linear'), @((360 + $vi * 60), 1, 'Soft'))
+            Tween $rt $TY 8 0 380 (80 + $vi * 60) 'Out'
+        }
+        [void]$UI.NewsList.Children.Add($card); $vi++
+    }
+    [void]$UI.NewsList.Children.Add((New-Credit))
+}
 function Build-News {
+    if ($NewsMode -eq 'logs') { $script:NewsMode = ''; Build-Logs; return }
     $UI.NewsTitle.Text = 'What''s new in ' + $AppVersion
     $UI.NewsList.Children.Clear()
     $card = New-Object Windows.Controls.Border

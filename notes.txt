@@ -1,4 +1,2 @@
-tags: Cleaner layout
-The big EQ button on the album art is gone. The top left now shows what's playing it (Spotify, iTunes, SoundCloud...).
-The video button moved next to it and only shows up when something is playing in your browser: press Watch to see the video in the card.
-Picking which EQ to edit (All audio / Spotify / Browser) is now a switch right inside the EQ page.
+tags: New features
+New Logs page: click the version number in the bottom-left corner of the card to see every update and what changed in it.
