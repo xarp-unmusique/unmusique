@@ -475,10 +475,13 @@ $BuiltIn = [ordered]@{
 }
 $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
 
+$SetBools = @('Viz', 'ArtBg', 'Intro', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
+    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -507,6 +510,8 @@ try {
         if ($null -ne $o.BeatFx) { $S.BeatFx = [bool]$o.BeatFx }
         if ($null -ne $o.ShowBpm) { $S.ShowBpm = [bool]$o.ShowBpm }
         if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
+        foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
+        if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
@@ -560,9 +565,11 @@ function Apply-Eq {
 }
 function Save-State {
     try {
-        @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor } |
-            ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
+        $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
+        foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
+        $st.FoldMs = [int]$S.FoldMs
+        $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
 
@@ -954,26 +961,6 @@ $xaml = @'
                     </StackPanel>
                     <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE790;" HorizontalAlignment="Right" ToolTip="Accent colour"/>
                   </Grid>
-                  <Border Height="1" Background="#10FFFFFF"/>
-                  <Grid Height="44">
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Strong beat effects" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
-                      <TextBlock Text="Minimized logo: punch, twist, colour split, flash" Foreground="#77747F" FontSize="11"/>
-                    </StackPanel>
-                    <Border x:Name="BeatSw" Width="44" Height="24" CornerRadius="12" HorizontalAlignment="Right" Cursor="Hand">
-                      <Ellipse x:Name="BeatKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"/>
-                    </Border>
-                  </Grid>
-                  <Border Height="1" Background="#10FFFFFF"/>
-                  <Grid Height="44">
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="BPM counter" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
-                      <TextBlock Text="Show the song's tempo under the minimized logo" Foreground="#77747F" FontSize="11"/>
-                    </StackPanel>
-                    <Border x:Name="BpmSw" Width="44" Height="24" CornerRadius="12" HorizontalAlignment="Right" Cursor="Hand">
-                      <Ellipse x:Name="BpmKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"/>
-                    </Border>
-                  </Grid>
                     </StackPanel>
                   </Border>
                   <Grid Margin="4,18,0,8">
@@ -983,6 +970,8 @@ $xaml = @'
                   <WrapPanel x:Name="FontChips"/>
                   <Button x:Name="AddFontBtn" Style="{StaticResource Chip}" Content="+  Add a font file (.ttf / .otf)" HorizontalAlignment="Stretch" Margin="0,4,0,0"/>
                   <TextBlock x:Name="SetNote" Text="Right-click a font you added to remove it" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,7,0,0"/>
+                  <!-- the rest of the settings are built in code, grouped into sections -->
+                  <StackPanel x:Name="SetMore"/>
                 </StackPanel>
               </ScrollViewer>
             </Grid>
@@ -1053,7 +1042,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'LyricSwatches','SetScroll','BeatSw','BeatKnob','BpmSw','BpmKnob','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1298,7 +1287,7 @@ $leaveTimer.Add_Tick({
     $leaveTimer.Stop()
     if (-not $DialogOpen -and -not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
 })
-$UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded) { $hoverTimer.Start() } })
+$UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded -and $S.HoverOpen) { $hoverTimer.Start() } })
 $UI.Shell.Add_MouseLeave({ $hoverTimer.Stop(); $leaveTimer.Start() })
 
 # drag the widget anywhere by its background
@@ -1306,7 +1295,10 @@ $UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
     if ($e.Handled) { return }
     if ($Wv -and $Wv.AdOn -and $Wv.Ctl -and $Wv.Ctl.IsMouseOver) { return }
     if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
+    $dl = $window.Left; $dt = $window.Top
     try { $window.DragMove() } catch {}
+    # with "Open on hover" off, a click (not a drag) on the pill opens the card
+    if (-not $S.HoverOpen -and -not $S.Expanded -and [Math]::Abs($window.Left - $dl) + [Math]::Abs($window.Top - $dt) -lt 3) { Expand }
     Queue-Save })
 
 function Show-View([string]$name, [switch]$Instant) {
@@ -1456,15 +1448,165 @@ function Build-LyricSwatches {
         [void]$UI.LyricSwatches.Children.Add($sw)
     }
 }
-function Update-SetSwitches {
-    Set-Switch $UI.BeatSw $UI.BeatKnob ([bool]$S.BeatFx)
-    Set-Switch $UI.BpmSw $UI.BpmKnob ([bool]$S.ShowBpm)
+# ---- the settings sections. Every switch here changes something real in the app.
+function Update-SetSwitches { Build-SetMore }
+function Get-SetValue([string]$key) {
+    if ($key -eq 'Startup') { return (Test-Startup) }
+    return [bool]$S[$key]
 }
-$UI.BeatSw.Add_MouseLeftButtonDown({ param($src, $e) $S.BeatFx = -not $S.BeatFx; Update-SetSwitches; Queue-Save; $e.Handled = $true })
-$UI.BpmSw.Add_MouseLeftButtonDown({ param($src, $e)
-    $S.ShowBpm = -not $S.ShowBpm; Update-SetSwitches; Queue-Save
-    if ($OrbUI) { $OrbUI.OrbBpm.Visibility = $(if ($S.ShowBpm) { 'Visible' } else { 'Collapsed' }) }
-    $e.Handled = $true })
+function Set-SetValue([string]$key, [bool]$on) {
+    if ($key -eq 'Startup') { Set-Startup $on; return }
+    $S[$key] = $on
+    Apply-Setting $key
+    Queue-Save
+}
+# what each setting does
+function Apply-Setting([string]$key) {
+    switch ($key) {
+        'Viz'       { $vis = $(if ($S.Viz) { 'Visible' } else { 'Hidden' }); $UI.Viz.Visibility = $vis; $UI.PillBars.Visibility = $vis }
+        'ArtBg'     { $vis = $(if ($S.ArtBg) { 'Visible' } else { 'Collapsed' }); foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Tint, $UI.Shade) { $el.Visibility = $vis } }
+        'OnTop'     { $window.Topmost = [bool]$S.OnTop; if ($OrbWin) { $OrbWin.Topmost = [bool]$S.OnTop } }
+        'PillLyric' { Update-FloatLyric -Force }
+        'OrbLyric'  { Update-OrbLyric $true }
+        'ShowBpm'   { if ($OrbUI) { $OrbUI.OrbBpm.Visibility = $(if ($S.ShowBpm) { 'Visible' } else { 'Collapsed' }) } }
+        'Fold'      { $leaveTimer.Interval = [TimeSpan]::FromMilliseconds([int]$S.FoldMs) }
+    }
+}
+function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} } }
+function Set-Startup([bool]$on) {
+    if (-not $on) { Remove-ItemProperty -Path $RunKey -Name 'Unmusique' -ErrorAction SilentlyContinue }
+    else {
+        $cmd = if (Test-Path $ExePath) { '"' + $ExePath + '"' } else { '"' + (Join-Path $env:WINDIR 'System32\wscript.exe') + '" "' + (Join-Path $AppDir 'Unmusique.vbs') + '"' }
+        New-ItemProperty -Path $RunKey -Name 'Unmusique' -Value $cmd -PropertyType String -Force | Out-Null
+    }
+    Update-TrayItems
+}
+function New-SetSection([string]$title) {
+    $hd = New-Object Windows.Controls.TextBlock
+    $hd.Text = $title; $hd.Foreground = Brush '#77747F'; $hd.FontSize = 10.5; $hd.FontWeight = [Windows.FontWeights]::SemiBold
+    $hd.Margin = New-Object Windows.Thickness(4, 20, 0, 8)
+    [void]$UI.SetMore.Children.Add($hd)
+    $card = New-Object Windows.Controls.Border
+    $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.Background = Brush '#10FFFFFF'; $card.BorderBrush = Brush '#12FFFFFF'
+    $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 4, 14, 4)
+    $inner = New-Object Windows.Controls.StackPanel; $card.Child = $inner
+    [void]$UI.SetMore.Children.Add($card)
+    return $inner
+}
+function Add-SetDivider($panel) {
+    if ($panel.Children.Count -gt 0) { $dv = New-Object Windows.Controls.Border; $dv.Height = 1; $dv.Background = Brush '#10FFFFFF'; [void]$panel.Children.Add($dv) }
+}
+function New-SetLabel([string]$title, [string]$desc) {
+    $sp = New-Object Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'; $sp.Margin = New-Object Windows.Thickness(0, 0, 54, 0)
+    $t1 = New-Object Windows.Controls.TextBlock; $t1.Text = $title; $t1.Foreground = Brush '#ECECF2'; $t1.FontSize = 13; $t1.FontWeight = [Windows.FontWeights]::SemiBold
+    $t2 = New-Object Windows.Controls.TextBlock; $t2.Text = $desc; $t2.Foreground = Brush '#77747F'; $t2.FontSize = 11; $t2.TextWrapping = 'Wrap'
+    [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
+    return $sp
+}
+function Add-SetToggle($panel, [string]$key, [string]$title, [string]$desc) {
+    Add-SetDivider $panel
+    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 46; $row.Margin = New-Object Windows.Thickness(0, 4, 0, 4)
+    [void]$row.Children.Add((New-SetLabel $title $desc))
+    $sw = New-Object Windows.Controls.Border
+    $sw.Width = 44; $sw.Height = 24; $sw.CornerRadius = New-Object Windows.CornerRadius(12); $sw.HorizontalAlignment = 'Right'; $sw.VerticalAlignment = 'Center'
+    $sw.Cursor = [Windows.Input.Cursors]::Hand; $sw.Tag = $key
+    $kn = New-Object Windows.Shapes.Ellipse; $kn.Width = 18; $kn.Height = 18; $kn.HorizontalAlignment = 'Left'
+    $on = Get-SetValue $key
+    $kn.Margin = New-Object Windows.Thickness($(if ($on) { 23 } else { 3 }), 0, 0, 0)
+    $sw.Child = $kn
+    Set-Switch $sw $kn $on
+    $sw.Add_MouseLeftButtonDown({ param($src, $e)
+        $k2 = [string]$src.Tag; $nv = -not (Get-SetValue $k2)
+        Set-SetValue $k2 $nv; Set-Switch $src $src.Child $nv; $e.Handled = $true })
+    [void]$row.Children.Add($sw)
+    [void]$panel.Children.Add($row)
+}
+function Add-SetChoice($panel, [string]$key, [string]$title, [string]$desc, $opts, [string]$current) {
+    Add-SetDivider $panel
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 10, 0, 8)
+    $lb = New-SetLabel $title $desc; $lb.Margin = New-Object Windows.Thickness(0)
+    [void]$sp.Children.Add($lb)
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+    foreach ($op3 in $opts) {
+        $ch = New-Object Windows.Controls.Button
+        $ch.Style = $window.FindResource('Chip'); $ch.Content = [string]$op3[1]; $ch.Tag = $key + '|' + [string]$op3[0]
+        $ch.Margin = New-Object Windows.Thickness(0, 0, 6, 6)
+        if ([string]$op3[0] -eq $current) { $ch.Background = $window.FindResource('Chrome'); $ch.Foreground = Brush '#0C0B10' }
+        $ch.Add_Click({ param($src, $e) $parts = ([string]$src.Tag).Split('|'); Set-SetChoice $parts[0] $parts[1] })
+        [void]$wp.Children.Add($ch)
+    }
+    [void]$sp.Children.Add($wp)
+    [void]$panel.Children.Add($sp)
+}
+function Set-SetChoice([string]$key, [string]$val) {
+    switch ($key) {
+        'Size' { Set-WinScale ([double]::Parse($val, $inv)) }
+        'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
+    }
+    Build-SetMore
+}
+function Add-SetButtons($panel, $btns) {
+    Add-SetDivider $panel
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = New-Object Windows.Thickness(0, 10, 0, 6)
+    foreach ($bt in $btns) {
+        $ch = New-Object Windows.Controls.Button
+        $ch.Style = $window.FindResource('Chip'); $ch.Content = [string]$bt[1]; $ch.Tag = [string]$bt[0]
+        $ch.Margin = New-Object Windows.Thickness(0, 0, 6, 6)
+        $ch.Add_Click({ param($src, $e) Do-SetAction ([string]$src.Tag) })
+        [void]$wp.Children.Add($ch)
+    }
+    [void]$panel.Children.Add($wp)
+}
+$SetResetArm = [DateTime]::MinValue
+function Do-SetAction([string]$act) {
+    switch ($act) {
+        'check'  { Start-UpdateCheck; Set-Note 'Checking for updates... an update prompt appears if there is one' }
+        'folder' { try { Start-Process explorer.exe $DataDir } catch {} }
+        'reset'  {
+            if (([DateTime]::Now - $SetResetArm).TotalSeconds -gt 4) { $script:SetResetArm = [DateTime]::Now; Set-Note 'Press Reset again to put every setting on this page back to default'; return }
+            $script:SetResetArm = [DateTime]::MinValue
+            foreach ($sk in $SetBools) { $S[$sk] = $true }
+            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900
+            $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
+            Apply-Font 'default'; Set-WinScale 1.0
+            Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
+            Show-View 'Settings'; Set-Note 'Settings reset (your EQ and presets were kept)'
+        }
+    }
+}
+function Build-SetMore {
+    $UI.SetMore.Children.Clear()
+    $sec = New-SetSection 'LOOK'
+    $sizes = @(@('0.85', 'Small'), @('1', 'Normal'), @('1.15', 'Large'), @('1.3', 'Extra large'))
+    $near = ($sizes | Sort-Object { [Math]::Abs([double]::Parse($_[0], $inv) - [double]$S.Scale) } | Select-Object -First 1)[0]
+    Add-SetChoice $sec 'Size' 'Widget size' 'Ctrl + scroll on the widget fine-tunes it' $sizes $near
+    Add-SetToggle $sec 'Viz' 'Visualizer' 'Bars that move with the music on the art and the pill'
+    Add-SetToggle $sec 'ArtBg' 'Album art background' 'The blurred cover and its colour behind everything'
+    Add-SetToggle $sec 'Intro' 'Opening animation' 'Play the logo animation when Unmusique starts'
+    $sec = New-SetSection 'BEHAVIOUR'
+    Add-SetToggle $sec 'HoverOpen' 'Open on hover' 'Off: click the pill to open the card instead'
+    Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
+    Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
+    Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
+    Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
+    $sec = New-SetSection 'PLAYBACK & LYRICS'
+    Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
+    Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
+    Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
+    $sec = New-SetSection 'MINIMIZED LOGO'
+    Add-SetToggle $sec 'BeatSway' 'Move with the music' 'The logo sways gently on the beat'
+    Add-SetToggle $sec 'BeatFx' 'Strong beat effects' 'Punch, twist, colour split and flash on each beat'
+    Add-SetToggle $sec 'ShowBpm' 'BPM counter' 'Show the song''s tempo under the logo'
+    $sec = New-SetSection 'VIDEO'
+    Add-SetToggle $sec 'SkipAds' 'Skip ads automatically' 'Press Skip on YouTube ads as soon as it''s allowed'
+    $sec = New-SetSection 'UPDATES'
+    Add-SetToggle $sec 'AutoUpdate' 'Check for updates' 'Look for a new version at start and every few hours'
+    Add-SetButtons $sec @(@('check', 'Check now'), @('folder', 'Open settings folder'), @('reset', 'Reset settings'))
+    $ver = New-Object Windows.Controls.TextBlock
+    $ver.Text = 'Unmusique v' + $AppVersion; $ver.Foreground = Brush '#5F5C69'; $ver.FontSize = 10.5
+    $ver.HorizontalAlignment = 'Center'; $ver.Margin = New-Object Windows.Thickness(0, 14, 0, 4)
+    [void]$UI.SetMore.Children.Add($ver)
+}
 
 # ------------------------------------------------------------------ now playing (Windows media controls)
 $M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''
@@ -1681,6 +1823,7 @@ function Set-Nothing {
 # Order: music app playing > browser playing > music app paused > browser paused. Ties keep whatever is already shown.
 $BrowserIds = 'chrome|msedge|firefox|opera|brave|vivaldi|arc|librewolf|waterfox|zen|thorium|yandex|iexplore|browser'
 function Pick-Session($mgr) {
+    if (-not $S.MusicFirst) { try { return $mgr.GetCurrentSession() } catch { return $null } }
     $best = $null; $bestRank = -1
     $sysSess = $null; try { $sysSess = $mgr.GetCurrentSession() } catch {}
     $list = @(); try { $list = @($mgr.GetSessions()) } catch {}
@@ -1802,7 +1945,7 @@ function Update-Seek {
     $Sl.Seek.Tgt = $(if ($M.Dur -gt 0) { [Math]::Min([double]1.0, $pos / [double]$M.Dur) } else { [double]0.0 })
     $Sl.Seek.Fast = $M.SeekDrag
     $UI.PosText.Text = Fmt $pos
-    $UI.DurText.Text = Fmt $M.Dur
+    $UI.DurText.Text = $(if ($S.TimeLeft -and $M.Dur -gt 0) { '-' + (Fmt ([double]$M.Dur - $pos)) } else { Fmt $M.Dur })
 }
 function Seek-FromX([double]$x) {
     $w = $UI.SeekTrack.ActualWidth
@@ -2442,7 +2585,7 @@ function Set-LyricText([string]$text, [switch]$Message) {
 # the line under the pill: the new one rises in while the old one drifts up and fades out
 function Update-FloatLyric([switch]$Force) {
     Update-OrbLyric $Force
-    $show = ($S.Lyrics -and -not $S.Expanded -and $Ly.Shown)
+    $show = ($S.Lyrics -and $S.PillLyric -and -not $S.Expanded -and $Ly.Shown)
     if (-not $show) { Anim $UI.FloatLyric $OP 0 260 0 'Soft'; $Ly.FloatText = ''; return }
     Anim $UI.FloatLyric $OP 1 260 0 'Soft'
     if ($Ly.FloatText -eq $Ly.Shown -and -not $Force) { return }
@@ -2730,15 +2873,16 @@ function Sync-WvPlayer {
     # (play/pause, seeks, next video). Small differences don't matter because the browser is muted.
     # During a YouTube ad this player leaves the timing alone, presses Skip as soon as YouTube offers it,
     # and lets you click the ad's own buttons. It returns 2 while an ad is showing.
-    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=false;" +
+    $skip = $(if ($S.SkipAds) { 'true' } else { 'false' })
+    $js = "(function(t,play,skip){var v=document.querySelector('video');if(!v)return -1;v.muted=false;" +
           "var p=document.getElementById('movie_player');var ad=!!(p&&p.classList&&p.classList.contains('ad-showing'));" +
           "try{if(p&&p.unloadModule){p.unloadModule('captions');p.unloadModule('cc');}}catch(x){}" +
           "if(ad){var b=document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-slot button,.ytp-ad-skip-button-container');" +
-          "if(b&&b.offsetParent!==null){try{b.click();}catch(x){}}" +
+          "if(skip&&b&&b.offsetParent!==null){try{b.click();}catch(x){}}" +
           "if(play&&v.paused)v.play().catch(function(){});return 2;}" +
           "if(v.playbackRate!==1)v.playbackRate=1;" +
           "if(t>0&&Math.abs(t-v.currentTime)>2.5)v.currentTime=t;" +
-          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return 1;})($pos,$play)"
+          "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return 1;})($pos,$play,$skip)"
     # what the last check found (ad or not) decides whether clicks go into the player
     if ($Wv.SyncTask -and $Wv.SyncTask.IsCompleted) {
         $adNow = $false; try { $adNow = ([string]$Wv.SyncTask.Result).Trim('"') -eq '2' } catch {}
@@ -3811,6 +3955,7 @@ function Sync-BigLook {
     if ($BU.BBackdrop2.Source -ne $UI.Backdrop2.Source) { $BU.BBackdrop2.Source = $UI.Backdrop2.Source }
     $BU.BBackdrop.Opacity = $UI.Backdrop.Opacity; $BU.BBackdrop2.Opacity = $UI.Backdrop2.Opacity
     $BU.BShade.Opacity = $UI.Shade.Opacity; $BU.BTint.Opacity = $UI.Tint.Opacity
+    foreach ($pr2 in @(@($BU.BBackdrop, $UI.Backdrop), @($BU.BBackdrop2, $UI.Backdrop2), @($BU.BShade, $UI.Shade), @($BU.BTint, $UI.Tint))) { $pr2[0].Visibility = $pr2[1].Visibility }
     if ($BU.BTintA.Color -ne $UI.TintA.Color) { $BU.BTintA.Color = $UI.TintA.Color; $BU.BTintB.Color = $UI.TintB.Color }
 }
 # while joined, the art and tint are laid out as ONE picture across both panels: the full EQ shows its left
@@ -4226,9 +4371,9 @@ $frameTimer.Add_Tick({
     if (-not $window.IsVisible) { if ($VizFast) { [UmViz]::ShowCard = $false; [UmViz]::ShowPill = $false }; if ($MiniOn) { Tick-Lyrics }; return }
     if ($VizFast) {
         [UmViz]::Playing = [bool]$M.Playing
-        [UmViz]::ShowCard = [bool]($S.Expanded -and $S.View -eq 'Player')
-        [UmViz]::ShowPill = [bool](-not $S.Expanded)
-    } else { Tick-Viz }
+        [UmViz]::ShowCard = [bool]($S.Viz -and $S.Expanded -and $S.View -eq 'Player')
+        [UmViz]::ShowPill = [bool]($S.Viz -and -not $S.Expanded)
+    } elseif ($S.Viz) { Tick-Viz }
     if ($S.Expanded) { Update-Seek }
     Tick-Lyrics
 })
@@ -4646,7 +4791,7 @@ function Restore-FromLogo {
 $OrbLy = @{ Text = ''; Flip = $false }
 function Update-OrbLyric([bool]$redo) {
     if (-not $OrbUI) { return }
-    $show = ($MiniOn -and $S.Lyrics -and $Ly.Shown)
+    $show = ($MiniOn -and $S.Lyrics -and $S.OrbLyric -and $Ly.Shown)
     if (-not $show) { Anim $OrbUI.OrbLyric $OP 0 260 0 'Soft'; $OrbLy.Text = ''; return }
     Anim $OrbUI.OrbLyric $OP 1 260 0 'Soft'
     if ($OrbLy.Text -eq $Ly.Shown -and -not $redo) { return }
@@ -4748,6 +4893,7 @@ function Orb-HitStrong([double]$hit) {
     }
 }
 function Orb-Hit {
+    if (-not $S.BeatSway) { return }
     if ($S.BeatFx) { Orb-HitStrong ([double]$Beat.Amp); return }
     # just a slight nudge on the beat: a small pulse and a gentle sway
     $Beat.Side = -$Beat.Side
@@ -4801,10 +4947,16 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.6.5'
+$AppVersion = '1.7.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- New hover tips everywhere: dark rounded glass with a soft shadow that fades and rises in, instead of the plain white Windows box
+- Settings now covers just about everything, grouped into sections:
+- Look: widget size (Small to Extra large), visualizer, album art background, opening animation
+- Behaviour: open on hover (or click to open), how quickly the card folds back, always on top, music apps first, start with Windows
+- Playback & lyrics: show time left, lyrics under the pill, lyrics next to the minimized logo
+- Minimized logo: move with the music, strong beat effects, BPM counter
+- Video: skip YouTube ads automatically
+- Updates: check for updates automatically, plus Check now, Open settings folder and Reset settings (your EQ and presets are kept)
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -5141,7 +5293,7 @@ $updTimer.Interval = [TimeSpan]::FromSeconds(5)
 $updTimer.Add_Tick({
     $script:UpdTicks++
     if ($UpdTicks -eq 1 -and $JustUpdated) { Show-UpdatePrompt -Done }
-    if ($UpdTicks -eq 3 -or ($UpdTicks % 4320) -eq 0) { Start-UpdateCheck }      # ~15 s after start, then every 6 h
+    if ($S.AutoUpdate -and ($UpdTicks -eq 3 -or ($UpdTicks % 4320) -eq 0)) { Start-UpdateCheck }      # ~15 s after start, then every 6 h
     if ($Upd.Ready -and $Upd.Prompted -ne $Upd.Version -and -not $UpdWin) { $Upd.Prompted = $Upd.Version; Show-UpdatePrompt }
 })
 $updTimer.Start()
@@ -5221,6 +5373,7 @@ function Start-Intro {
     $introTimer.Start()
 }
 
+try { Apply-AllSettings } catch {}
 $window.Add_ContentRendered({
     Apply-NativeIcon
     try {
@@ -5228,7 +5381,11 @@ $window.Add_ContentRendered({
         Draw-VolColour; Update-LyricsBtn; Update-ModeButtons; Set-PlayIcon; Update-Seg
         Poll-Media
         $frameTimer.Start()
-        Start-Intro
+        if ($S.Intro) { Start-Intro }
+        else {
+            $UI.Splash.Visibility = 'Collapsed'; $UI.Shell.Opacity = 1; $UI.PillArtBox.Opacity = 1
+            $introTimer.Interval = [TimeSpan]::FromMilliseconds(30); $introTimer.Start()
+        }
     } catch {
         $UI.Splash.Visibility = 'Collapsed'
         $UI.Shell.BeginAnimation($OP, $null); $UI.Shell.Opacity = 1; $UI.Shell.RenderTransform = $null
