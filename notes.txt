@@ -1,4 +1,3 @@
 tags: Bug fixes
-- YouTube ads in the video player can be skipped now: Unmusique presses Skip for you as soon as YouTube allows it
-- While an ad is showing you can also click its buttons yourself (Skip, Visit site)
-- The video no longer tries to jump around during an ad, so the real video picks up in the right spot afterwards
+- The play/pause button on the video player now only controls the video, it no longer starts or stops Spotify
+- The video player always follows your browser's video, even while the widget is showing Spotify

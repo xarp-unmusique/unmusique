@@ -2254,10 +2254,46 @@ function New-WvPlayer {
         $Wv.Ctl = $c
     } catch { $Wv.Failed = $true; Write-VideoLog ('WebView2 player failed: ' + $_.Exception.Message) }
 }
+# The video always follows the BROWSER's media session, even while the widget is showing Spotify
+# (music apps are shown first, so the shown session isn't necessarily the video).
+function Get-VideoSession {
+    if (-not $M.Mgr) { return $null }
+    $want = ([string][UmMirror]::BrowserProc).ToLowerInvariant()
+    $anyWeb = $null
+    try {
+        foreach ($cand in @($M.Mgr.GetSessions())) {
+            if (-not $cand) { continue }
+            $aid = ([string]$cand.SourceAppUserModelId).ToLowerInvariant()
+            if ($aid -notmatch $BrowserIds) { continue }
+            if ($want -and $aid.Contains($want)) { return $cand }
+            if (-not $anyWeb) { $anyWeb = $cand }
+        }
+    } catch {}
+    return $anyWeb
+}
+function Get-VideoState {
+    $vs = Get-VideoSession
+    if (-not $vs) { return @{ Sess = $null; Playing = [bool]$M.Playing; Pos = [double](Get-Pos) } }
+    $vPlay = $false; $vPos = 0.0
+    try { $vPlay = ($vs.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing') } catch {}
+    try {
+        $vtl = $vs.GetTimelineProperties(); $vPos = $vtl.Position.TotalSeconds
+        $vAt = $vtl.LastUpdatedTime.LocalDateTime
+        if ($vPlay -and $vAt.Year -ge 2000) { $vPos += ([DateTime]::Now - $vAt).TotalSeconds }
+    } catch {}
+    return @{ Sess = $vs; Playing = $vPlay; Pos = $vPos }
+}
+function Toggle-VideoPlay {
+    $vs = Get-VideoSession
+    if (-not $vs) { $UI.PlayBtn.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); return }
+    try { [void]$vs.TryTogglePlayPauseAsync() } catch {}
+    $pollSoon.Stop(); $pollSoon.Start()
+}
 function Sync-WvPlayer {
     if (-not $Wv.Ctl -or -not $Wv.Ctl.CoreWebView2) { return }
-    $pos = [Math]::Max([double]0, [double](Get-Pos)).ToString('0.00', $inv)
-    $play = $(if ($M.Playing) { 'true' } else { 'false' })
+    $vst = Get-VideoState
+    $pos = [Math]::Max([double]0, [double]$vst.Pos).ToString('0.00', $inv)
+    $play = $(if ($vst.Playing) { 'true' } else { 'false' })
     # picture and sound come from this one player, so they're always in sync; it just follows the browser
     # (play/pause, seeks, next video). Small differences don't matter because the browser is muted.
     # During a YouTube ad this player leaves the timing alone, presses Skip as soon as YouTube offers it,
@@ -2326,7 +2362,7 @@ function Update-WvPlayer {
     }
     if ($Wv.Id -ne $id) {
         $Wv.Id = $id
-        $start = [int][Math]::Max([double]0, [double](Get-Pos))
+        $start = [int][Math]::Max([double]0, [double](Get-VideoState).Pos)
         $Wv.Ctl.Source = New-Object Uri ('https://www.youtube.com/watch?v=' + $id + '&t=' + $start + 's')
     }
     $Wv.Ctl.Visibility = 'Visible'
@@ -2409,7 +2445,7 @@ function Open-PopOut {
         if ($e.ClickCount -ge 2) { if ($VideoOk) { [UmMirror]::Focus() } } else { try { $src.DragMove() } catch {} } })
     $pw.Add_MouseEnter({ Anim $PopUI.Btns $OP 1 220 0 'Soft' })
     $pw.Add_MouseLeave({ Anim $PopUI.Btns $OP 0 300 0 'Soft' })
-    $PopUI.Play.Add_Click({ $UI.PlayBtn.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) })
+    $PopUI.Play.Add_Click({ Toggle-VideoPlay })   # only the video, never Spotify
     $PopUI.Back.Add_Click({ Close-PopOut $true })
     $PopUI.Hide.Add_Click({ Toggle-HideBrowser })
     $PopUI.Close.Add_Click({ Close-PopOut $false })
@@ -3235,12 +3271,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.9'
+$AppVersion = '1.4.10'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- YouTube ads in the video player can be skipped now: Unmusique presses Skip for you as soon as YouTube allows it
-- While an ad is showing you can also click its buttons yourself (Skip, Visit site)
-- The video no longer tries to jump around during an ad, so the real video picks up in the right spot afterwards
+- The play/pause button on the video player now only controls the video, it no longer starts or stops Spotify
+- The video player always follows your browser's video, even while the widget is showing Spotify
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
