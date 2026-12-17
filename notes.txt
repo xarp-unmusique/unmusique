@@ -1,2 +1,3 @@
-tags: Visual polish
-"Album cover colour" is now a clear labelled button with the song's cover in it (for lyric colours and the minimized logo's colour), instead of a tiny dot among the others.
+tags: Bug fixes
+Fixed: with more than one display, bringing Unmusique back from the minimized logo opened it on the main display instead of where the logo was. It now opens right where you clicked the logo, on that display.
+Unmusique also reopens on the display you left it on after a restart, and resizing keeps it on the display it's on.

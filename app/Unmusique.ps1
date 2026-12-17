@@ -6263,7 +6263,9 @@ function Get-WidgetArea { return (Get-AreaAt ($window.Left + $window.ActualWidth
 # the usable area (no taskbar) of the display under a point, in WPF units
 function Get-AreaAt([double]$ax, [double]$ay) {
     try {
-        $px0 = [Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformFromDevice.M11
+        $src0 = [Windows.PresentationSource]::FromVisual($window)
+        if (-not $src0 -and $OrbWin) { $src0 = [Windows.PresentationSource]::FromVisual($OrbWin) }
+        $px0 = $(if ($src0) { $src0.CompositionTarget.TransformFromDevice.M11 } else { 1.0 })
         $cx0 = [int]($ax / $px0); $cy0 = [int]($ay / $px0)
         $wa0 = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point($cx0, $cy0))).WorkingArea
         return (New-Object Windows.Rect(($wa0.Left * $px0), ($wa0.Top * $px0), ($wa0.Width * $px0), ($wa0.Height * $px0)))
@@ -6600,7 +6602,11 @@ $window.Add_SourceInitialized({ Apply-NativeIcon -Identity })
 
 # place the widget: where it was last time, or near the top-right of the screen
 $wa = [Windows.SystemParameters]::WorkArea
-if ($null -ne $S.Left -and $S.Left -ge ($wa.Left - 300) -and $S.Left -le ($wa.Right - 60) -and $S.Top -ge ($wa.Top - 20) -and $S.Top -le ($wa.Bottom - 80)) {
+$vsL = [Windows.SystemParameters]::VirtualScreenLeft; $vsTop = [Windows.SystemParameters]::VirtualScreenTop
+$vsR = $vsL + [Windows.SystemParameters]::VirtualScreenWidth; $vsB = $vsTop + [Windows.SystemParameters]::VirtualScreenHeight
+# anywhere on any display counts (it used to accept only the main display)
+$onAny = ($null -ne $S.Left -and $S.Left -ge $vsL - 300 -and $S.Left -le $vsR - 60 -and $S.Top -ge $vsTop - 20 -and $S.Top -le $vsB - 80)
+if ($onAny) {
     $window.Left = $S.Left; $window.Top = $S.Top
 } else {
     $window.Left = $wa.Right - $window.Width + 4; $window.Top = $wa.Top + 60
@@ -6693,8 +6699,8 @@ function Set-WinScale([double]$k) {
     $S.Scale = $k
     $WinScale.ScaleX = $k; $WinScale.ScaleY = $k
     $window.Width = ($WIN_W + $(if ($EqOpen) { $BIG_CW } else { 0 })) * $k; $window.Height = 620 * $k
-    # keep it on screen
-    $wa = [Windows.SystemParameters]::WorkArea
+    # keep it on the screen it's on
+    $wa = Get-WidgetArea
     if ($window.Left + $window.Width -gt $wa.Right + 8) { $window.Left = [Math]::Max($wa.Left, $wa.Right - $window.Width + 4) }
     if ($window.Top + 60 * $k -gt $wa.Bottom) { $window.Top = [Math]::Max($wa.Top, $wa.Bottom - 120 * $k) }
     Queue-Save
@@ -7136,7 +7142,8 @@ function Restore-FromLogo {
     Snap $UI.WinGrid $OP 0
     Expand-Now
     $spot = Get-LogoSpot
-    $wa = [Windows.SystemParameters]::WorkArea
+    # the display the logo is on (it used to always use the main display, which pulled the widget over there)
+    $wa = Get-AreaAt ($OrbWin.Left + $OrbWin.ActualWidth / 2) ($OrbWin.Top + $OrbWin.ActualHeight / 2)
     $ko = [double]$S.LogoScale
     $nl = $OrbWin.Left + (Orb-OffX $ko) - $spot.X; $nt = $OrbWin.Top + (Orb-OffY $ko) - $spot.Y
     $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
@@ -7494,10 +7501,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.1'
+$AppVersion = '1.12.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-"Album cover colour" is now a clear labelled button with the song's cover in it (for lyric colours and the minimized logo's colour), instead of a tiny dot among the others.
+Fixed: with more than one display, bringing Unmusique back from the minimized logo opened it on the main display instead of where the logo was. It now opens right where you clicked the logo, on that display.
+Unmusique also reopens on the display you left it on after a restart, and resizing keeps it on the display it's on.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
