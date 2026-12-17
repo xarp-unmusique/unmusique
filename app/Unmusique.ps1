@@ -481,7 +481,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; CommAuthor = ''; PerApp = $false; RouteSpotify = ''; RouteBrowser = ''; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; PerApp = $false; RouteSpotify = ''; RouteBrowser = ''; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -524,6 +524,10 @@ try {
         if ([string]$o.LogoDesign -in 'unmusique', 'amor', 'vanille', 'ciao') { $S.LogoDesign = [string]$o.LogoDesign }
         if ([string]$o.LogoColor -eq 'design') { $S.LogoColor = 'design' }
         if ($o.CommAuthor) { $S.CommAuthor = [string]$o.CommAuthor }
+        if ($o.AppEqSeen) { $S.AppEqSeen = $true }
+        if ([string]$o.BtnStyle -in 'soft', 'dark', 'light', 'outline', 'accent') { $S.BtnStyle = [string]$o.BtnStyle }
+        if ([string]$o.BtnStrength -in 'subtle', 'normal', 'strong') { $S.BtnStrength = [string]$o.BtnStrength }
+        if ($null -ne $o.BtnShadow) { $S.BtnShadow = [bool]$o.BtnShadow }
         if ($null -ne $o.PerApp) { $S.PerApp = [bool]$o.PerApp }
         if ($o.RouteSpotify) { $S.RouteSpotify = [string]$o.RouteSpotify }
         if ($o.RouteBrowser) { $S.RouteBrowser = [string]$o.RouteBrowser }
@@ -587,7 +591,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.CommAuthor = [string]$S.CommAuthor; $st.PerApp = [bool]$S.PerApp; $st.RouteSpotify = [string]$S.RouteSpotify; $st.RouteBrowser = [string]$S.RouteBrowser; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.PerApp = [bool]$S.PerApp; $st.RouteSpotify = [string]$S.RouteSpotify; $st.RouteBrowser = [string]$S.RouteBrowser; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -647,9 +651,11 @@ $xaml = @'
     <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <Style x:Key="Round" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#ECECF2"/>
       <Setter Property="Background" Value="#1FFFFFFF"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="Width" Value="34"/>
       <Setter Property="Height" Value="34"/>
       <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
@@ -660,6 +666,7 @@ $xaml = @'
             <Grid RenderTransformOrigin="0.5,0.5">
               <Grid.RenderTransform><ScaleTransform x:Name="sc"/></Grid.RenderTransform>
               <Ellipse Fill="{TemplateBinding Background}"/>
+              <Ellipse Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5"/>
               <Ellipse x:Name="h" Fill="#24FFFFFF" Opacity="0"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
@@ -689,6 +696,7 @@ $xaml = @'
     </Style>
 
     <Style x:Key="Chip" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#E4E4EC"/>
       <Setter Property="Background" Value="#1FFFFFFF"/>
@@ -915,7 +923,7 @@ $xaml = @'
                   <TextBlock x:Name="CreditLead" Text="Unmusique, made by " Foreground="#5F5C69" FontSize="10.5"/>
                   <TextBlock x:Name="CreditName" Text="xarp" Foreground="#9C99A8" FontSize="10.5" FontWeight="Bold" TextDecorations="Underline" Cursor="Hand"/>
                 </StackPanel>
-                <Button x:Name="UpdPill" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" Visibility="Collapsed"
+                <Button FocusVisualStyle="{x:Null}" x:Name="UpdPill" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" Visibility="Collapsed"
                         Background="#26FF3B4E" BorderBrush="#66FF3B4E" Foreground="#FFD0D5">
                   <Button.RenderTransform><TranslateTransform x:Name="UpdPillY"/></Button.RenderTransform>
                   <Button.Template>
@@ -988,9 +996,30 @@ $xaml = @'
               <Border CornerRadius="15" Background="#14FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,10,0,0" Padding="3" HorizontalAlignment="Stretch">
                 <UniformGrid x:Name="EqTargets" Rows="1" Columns="3"/>
               </Border>
-              <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Margin="0,10,0,0" Height="168" ClipToBounds="True">
-                <Canvas x:Name="Graph" Background="Transparent" ClipToBounds="True"/>
-              </Border>
+              <Grid Margin="0,10,0,0" Height="168">
+                <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" ClipToBounds="True">
+                  <Canvas x:Name="Graph" Background="Transparent" ClipToBounds="True"/>
+                </Border>
+                <!-- green nudge: this EQ only plays on its app once per-app EQ is set up -->
+                <Button FocusVisualStyle="{x:Null}" x:Name="AppEqPill" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0" Visibility="Collapsed">
+                  <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="pb" CornerRadius="12" Background="#E6103A24" BorderBrush="#AA3DDC84" BorderThickness="1" Padding="10,4,11,4">
+                        <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#3DDC84" Opacity="0.45"/></Border.Effect>
+                        <ContentPresenter/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pb" Property="Background" Value="#F2165A35"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Button.Template>
+                  <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="6" Height="6" Fill="#3DDC84" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                    <TextBlock x:Name="AppEqPillText" Text="" Foreground="#CFF7DE" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#3DDC84" VerticalAlignment="Center" Margin="7,1,0,0"/>
+                  </StackPanel>
+                </Button>
+              </Grid>
               <Grid Margin="2,14,2,0">
                 <TextBlock Text="Preamp" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <Grid x:Name="PreTrack" Height="20" Margin="62,0,76,0" Background="Transparent" Cursor="Hand">
@@ -1073,6 +1102,40 @@ $xaml = @'
                   </Style>
                 </ScrollViewer.Resources>
                 <StackPanel x:Name="InfoList" Margin="0,0,8,6"/>
+              </ScrollViewer>
+            </Grid>
+          </Grid>
+
+          <!-- per-app EQ: the green prompt that explains it simply and sets it up -->
+          <Grid x:Name="AppEqView" Opacity="0" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="AppEqX" X="40"/></Grid.RenderTransform>
+            <Grid Margin="14,12,8,10">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,6,0">
+                <Button x:Name="AppEqBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="44,0,0,0">
+                  <Rectangle x:Name="AppEqMark" Width="18" Height="18" Fill="#3DDC84" Margin="0,0,8,0">
+                    <Rectangle.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#3DDC84" Opacity="0.9"/></Rectangle.Effect>
+                  </Rectangle>
+                  <TextBlock Text="Per-app EQ" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Grid>
+              <ScrollViewer x:Name="AppEqScroll" Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                  <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
+                    <Setter Property="Template"><Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                            <Border CornerRadius="2" Background="#403DDC84" MinHeight="20"/>
+                          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value></Setter>
+                  </Style>
+                </ScrollViewer.Resources>
+                <StackPanel x:Name="AppEqList" Margin="0,0,8,6"/>
               </ScrollViewer>
             </Grid>
           </Grid>
@@ -1239,7 +1302,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'WingHost','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'WingHost','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1533,9 +1596,10 @@ $UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
     Queue-Save })
 
 function Show-View([string]$name, [switch]$Instant) {
+    $prevView = [string]$S.View
     $S.View = $name
     $ms = if ($Instant) { 1 } else { 320 }
-    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX), @('Info', $UI.InfoView, $UI.InfoX), @('News', $UI.NewsView, $UI.NewsX), @('Community', $UI.CommView, $UI.CommX))
+    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX), @('Info', $UI.InfoView, $UI.InfoX), @('News', $UI.NewsView, $UI.NewsX), @('Community', $UI.CommView, $UI.CommX), @('AppEq', $UI.AppEqView, $UI.AppEqX))
     foreach ($vw in $views) {
         if ($vw[0] -eq $name) {
             Anim $vw[1] $OP 1 $ms 60 'Soft'; Anim $vw[2] $TX 0 $ms 60; $vw[1].IsHitTestVisible = $true
@@ -1548,9 +1612,11 @@ function Show-View([string]$name, [switch]$Instant) {
     if ($name -eq 'Info') { Build-Info }
     if ($name -eq 'News') { Build-News }
     if ($name -eq 'Community') { Open-Community }
+    if ($name -eq 'AppEq') { if ($prevView -ne 'AppEq') { $script:AppEqFrom = $prevView }; Build-AppEq; $UI.AppEqScroll.ScrollToTop() }
     if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn; Update-SetSwitches; Build-LyricSwatches; $UI.SetScroll.ScrollToTop() }
 }
 $UI.EqBtn.Add_Click({ Show-View 'Eq' })
+$UI.AppEqPill.Add_Click({ Show-View 'AppEq' })
 $UI.BackBtn.Add_Click({ Show-View 'Player' })
 $UI.SetBtn.Add_Click({ Show-View 'Settings' })
 # ---- fonts: the default, a few good ones that come with Windows, and any .ttf / .otf you add
@@ -1797,6 +1863,7 @@ function Apply-Setting([string]$key) {
         'OrbLyric'  { Update-OrbLyric $true }
         'LogoGrad'  { Refresh-Logo -NoRebuild }
         'LogoShadow' { Refresh-Logo -NoRebuild }
+        'BtnShadow' { Apply-ButtonStyle }
         'ShowBpm'   { if ($OrbUI) { $OrbUI.OrbBpm.Visibility = $(if ($S.ShowBpm) { 'Visible' } else { 'Collapsed' }) } }
         'Fold'      { $leaveTimer.Interval = [TimeSpan]::FromMilliseconds([int]$S.FoldMs) }
     }
@@ -1962,6 +2029,8 @@ function Set-SetChoice([string]$key, [string]$val) {
         'LogoOpacity' { $S.LogoOpacity = [double]::Parse($val, $inv); Refresh-Logo }
         'LogoGlow' { $S.LogoGlow = $val; Refresh-Logo }
         'PulseMode' { $S.PulseMode = $val; Queue-Save }
+        'BtnStyle' { $S.BtnStyle = $val; Apply-ButtonStyle; Queue-Save }
+        'BtnStrength' { $S.BtnStrength = $val; Apply-ButtonStyle; Queue-Save }
         'OpenDir' { $S.OpenDir = $val; Queue-Save }
         'EqSide' { $S.EqSide = $val; Queue-Save }
         'LogoLyricSide' { $S.LogoLyricSide = $val; if ($MiniOn) { Update-OrbSide }; Queue-Save }
@@ -1980,6 +2049,78 @@ function Add-SetButtons($panel, $btns) {
     }
     [void]$panel.Children.Add($wp)
 }
+# ---- Settings > Buttons: make the buttons easy to see on any album cover
+# Style: Soft (see-through, the original), Dark, Light, Outline or the album's colour; how strong; and a shadow.
+$BtnNames = @('EqBtn', 'SetBtn', 'MiniBtn', 'HideBrowserBtn', 'PopOutBtn', 'ShuffleBtn', 'PrevBtn', 'NextBtn', 'RepeatBtn', 'InfoBtn', 'BackBtn', 'EqExpandBtn',
+              'NewsBackBtn', 'InfoBackBtn', 'AppEqBackBtn', 'CommBackBtn', 'SetBackBtn', 'LyricsBtn', 'PaletteBtn')
+function Get-BtnLook {
+    $k = $(switch ([string]$S.BtnStrength) { 'subtle' { 0.65 } 'strong' { 1.5 } default { 1.0 } })
+    $lk = @{ Ring = '#00000000'; Shadow = [bool]$S.BtnShadow }
+    switch ([string]$S.BtnStyle) {
+        'dark'    { $lk.Bg = [Windows.Media.Color]::FromArgb([byte][Math]::Min(245, 150 * $k), 12, 11, 15); $lk.Fg = '#F4F4F8'; $lk.On = '#F4F4F8' }
+        'light'   { $lk.Bg = [Windows.Media.Color]::FromArgb([byte][Math]::Min(250, 205 * $k), 244, 243, 248); $lk.Fg = '#17161C'; $lk.On = '#17161C' }
+        'outline' { $lk.Bg = [Windows.Media.Color]::FromArgb([byte][Math]::Min(230, 105 * $k), 12, 11, 15); $lk.Fg = '#F4F4F8'; $lk.Ring = '#D9FFFFFF'; $lk.On = '#F4F4F8' }
+        'accent'  {
+            $ac = Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))
+            $lk.Bg = [Windows.Media.Color]::FromArgb([byte][Math]::Min(250, 185 * $k), $ac.R, $ac.G, $ac.B)
+            $lum = 0.299 * $ac.R + 0.587 * $ac.G + 0.114 * $ac.B
+            $lk.Fg = $(if ($lum -gt 150) { '#141318' } else { '#FFFFFF' }); $lk.On = $lk.Fg
+        }
+        default   { $lk.Bg = [Windows.Media.Color]::FromArgb([byte][Math]::Min(200, 31 * $k * $k), 255, 255, 255); $lk.Fg = '#ECECF2'; $lk.On = '#ECECF2' }
+    }
+    return $lk
+}
+$BtnLook = $null
+function New-BtnShadow { $fx = New-Object Windows.Media.Effects.DropShadowEffect; $fx.ShadowDepth = 1; $fx.BlurRadius = 10; $fx.Opacity = 0.65; $fx.Color = [Windows.Media.Colors]::Black; return $fx }
+function Apply-ButtonStyle {
+    $lk = Get-BtnLook; $script:BtnLook = $lk
+    $bg = New-Object Windows.Media.SolidColorBrush $lk.Bg; $fg = Brush $lk.Fg; $ring = Brush $lk.Ring
+    foreach ($bn in $BtnNames) {
+        $b = $UI[$bn]; if (-not $b) { continue }
+        $b.Background = $bg; $b.Foreground = $fg; $b.BorderBrush = $ring
+        $b.Effect = $(if ($lk.Shadow) { New-BtnShadow } else { $null })
+    }
+    # the "what's playing" badge and the Watch button on the art follow it too
+    foreach ($bb in $UI.SourceBadge, $UI.VideoBtn) {
+        if (-not $bb) { continue }
+        $bb.Background = $(if ([string]$S.BtnStyle -eq 'soft') { Brush '#8C0B0B0E' } else { $bg })
+        $bb.BorderBrush = $ring; $bb.BorderThickness = New-Object Windows.Thickness($(if ([string]$S.BtnStyle -eq 'outline') { 1.5 } else { 0 }))
+        $bb.Effect = $(if ($lk.Shadow) { New-BtnShadow } else { $null })
+    }
+    $sfg = $(if ([string]$S.BtnStyle -eq 'soft') { '#F4F4F8' } else { $lk.Fg })
+    $UI.SourceText.Foreground = Brush $sfg; $UI.SourceIcon.Foreground = Brush $sfg; $UI.VideoBtn.Foreground = Brush $sfg
+    try { Update-ModeButtons } catch {}
+    try { Update-BtnPreview } catch {}
+}
+$BtnPrev = @{}
+function Add-BtnPreview($panel) {
+    # sample buttons over a bright cover and a dark one, so you can see they stand out on both
+    $stage = New-Object Windows.Controls.Grid; $stage.Height = 64; $stage.Margin = New-Object Windows.Thickness(0, 10, 0, 6)
+    $bgb = New-Object Windows.Controls.Border; $bgb.CornerRadius = New-Object Windows.CornerRadius(12)
+    $bgb.Background = New-Grad @(0, 0) @(1, 0) @(@((Col '#F1ECE4'), 0), @((Col '#C9D6E6'), 0.48), @((Col '#2A2833'), 0.52), @((Col '#121117'), 1))
+    [void]$stage.Children.Add($bgb)
+    $BtnPrev.Clear(); $BtnPrev.Btns = @()
+    foreach ($half in 'Left', 'Right') {
+        $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = $half; $row.VerticalAlignment = 'Center'
+        $row.Margin = New-Object Windows.Thickness($(if ($half -eq 'Left') { 22 } else { 0 }), 0, $(if ($half -eq 'Right') { 22 } else { 0 }), 0)
+        foreach ($ic in 0xE9E9, 0xE713, 0xE921) {
+            $b = New-Object Windows.Controls.Button; $b.Style = $window.FindResource('Round'); $b.Width = 30; $b.Height = 30; $b.Content = [string][char]$ic
+            $b.Margin = New-Object Windows.Thickness(0, 0, 7, 0); $b.IsHitTestVisible = $false
+            [void]$row.Children.Add($b); $BtnPrev.Btns += $b
+        }
+        [void]$stage.Children.Add($row)
+    }
+    [void]$panel.Children.Add($stage)
+    Update-BtnPreview
+}
+function Update-BtnPreview {
+    if (-not $BtnPrev.Btns) { return }
+    $lk = Get-BtnLook
+    foreach ($b in $BtnPrev.Btns) {
+        $b.Background = New-Object Windows.Media.SolidColorBrush $lk.Bg; $b.Foreground = Brush $lk.Fg; $b.BorderBrush = Brush $lk.Ring
+        $b.Effect = $(if ($lk.Shadow) { New-BtnShadow } else { $null })
+    }
+}
 $SetResetArm = [DateTime]::MinValue
 function Do-SetAction([string]$act) {
     switch ($act) {
@@ -1990,7 +2131,7 @@ function Do-SetAction([string]$act) {
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
             $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; $S.LyricShift = 0.0; Resize-Lyrics; Set-LogoScale 1.0; $S.OpenDir = 'auto'; $S.EqSide = 'auto'; $S.LogoLyricSide = 'auto'
-            $S.LogoStyle = 'solid'; $S.LogoColor = 'album'; $S.LogoGrad = $false; $S.LogoOpacity = 1.0; $S.LogoGlow = 'soft'; $S.LogoShadow = $true; $S.PulseMode = 'tempo'; $S.LogoDesign = 'unmusique'; try { Set-DesignLayers $OrbLayers 1.0 } catch {}; Set-OrbColour
+            $S.LogoStyle = 'solid'; $S.LogoColor = 'album'; $S.LogoGrad = $false; $S.LogoOpacity = 1.0; $S.LogoGlow = 'soft'; $S.LogoShadow = $true; $S.PulseMode = 'tempo'; $S.LogoDesign = 'unmusique'; $S.BtnStyle = 'soft'; $S.BtnStrength = 'normal'; $S.BtnShadow = $false; Apply-ButtonStyle; try { Set-DesignLayers $OrbLayers 1.0 } catch {}; Set-OrbColour
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -2008,13 +2149,18 @@ function Build-SetMore {
     Add-SetToggle $sec 'Viz' 'Visualizer' 'Bars that move with the music on the art and the pill'
     Add-SetToggle $sec 'ArtBg' 'Album art background' 'The blurred cover and its colour behind everything'
     Add-SetToggle $sec 'Intro' 'Opening animation' 'Play the logo animation when Unmusique starts'
+    $sec = New-SetSection 'BUTTONS'
+    Add-BtnPreview $sec
+    Add-SetChoice $sec 'BtnStyle' 'Style' 'If buttons are hard to see on some covers, Dark, Light or Outline make them stand out' @(@('soft', 'Soft'), @('dark', 'Dark'), @('light', 'Light'), @('outline', 'Outline'), @('accent', 'Album colour')) ([string]$S.BtnStyle)
+    Add-SetChoice $sec 'BtnStrength' 'Strength' 'How solid the button backgrounds are' @(@('subtle', 'Subtle'), @('normal', 'Normal'), @('strong', 'Strong')) ([string]$S.BtnStrength)
+    Add-SetToggle $sec 'BtnShadow' 'Shadow' 'A soft shadow under each button, so they lift off bright covers'
     $sec = New-SetSection 'BEHAVIOUR'
     Add-SetToggle $sec 'HoverOpen' 'Open on hover' 'Off: click the pill to open the card instead'
     Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
     Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
     Add-SetToggle $sec 'MusicFirst' 'Music apps first' 'Show Spotify and other players before browser videos'
     Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
-    try { Add-PerAppSection } catch { Write-Log 'eq' ('per-app settings: ' + $_.Exception.Message) }
+    try { Add-PerAppEntry } catch { Write-Log 'eq' ('per-app settings: ' + $_.Exception.Message) }
     $sec = New-SetSection 'DIRECTIONS'
     Add-SetChoice $sec 'OpenDir' 'Card opens' 'Auto opens upward when the widget is near the bottom of the screen' @(@('auto', 'Auto'), @('down', 'Down'), @('up', 'Up')) ([string]$S.OpenDir)
     Add-SetChoice $sec 'EqSide' 'Full EQ opens' 'Auto opens toward the side with more room' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.EqSide)
@@ -2221,6 +2367,7 @@ function Apply-AlbumColour($light, [bool]$has) {
     $UI.PlayGlow.Color = $light
     $UI.PlayGlow.Opacity = $(if ($c) { 0.55 } else { 0.3 })
     $M.AlbumHex = $(if ($c) { '#{0:X2}{1:X2}{2:X2}' -f $light.R, $light.G, $light.B } else { $null })
+    if ([string]$S.BtnStyle -eq 'accent') { try { Apply-ButtonStyle } catch {} }
     if ($MiniOn) { Set-OrbColour }
     if ($S.LyricColor -eq 'album') { Recolour-Lyrics }
 }
@@ -2398,8 +2545,9 @@ function Set-PlayIcon {
 }
 
 function Update-ModeButtons {
-    $UI.ShuffleBtn.Background = Brush $(if ($M.Shuffle -and $M.CanShuffle) { (Acc 'CC') } else { '#1FFFFFFF' })
-    $UI.RepeatBtn.Background = Brush $(if ($M.Repeat -gt 0 -and $M.CanRepeat) { (Acc 'CC') } else { '#1FFFFFFF' })
+    $offBg = $(if ($BtnLook) { New-Object Windows.Media.SolidColorBrush $BtnLook.Bg } else { Brush '#1FFFFFFF' })
+    $UI.ShuffleBtn.Background = $(if ($M.Shuffle -and $M.CanShuffle) { Brush (Acc 'CC') } else { $offBg })
+    $UI.RepeatBtn.Background = $(if ($M.Repeat -gt 0 -and $M.CanRepeat) { Brush (Acc 'CC') } else { $offBg })
     $UI.ShuffleBtn.Opacity = $(if ($M.CanShuffle) { 1.0 } else { 0.35 })
     $UI.RepeatBtn.Opacity = $(if ($M.CanRepeat) { 1.0 } else { 0.35 })
     $who = if ($M.App) { $M.App } else { 'This app' }
@@ -3510,6 +3658,7 @@ $popXaml = @'
       </Setter.Value></Setter>
     </Style>
     <Style x:Key="PopBtn" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#F4F4F8"/>
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
       <Setter Property="FontSize" Value="13"/>
@@ -3902,7 +4051,15 @@ function Update-Seg {
     $UI.ProfileIcon.Foreground = Brush $(if ($S.Enabled) { (Acc) } else { '#8E8B99' })
 }
 
+function Update-AppEqPill {
+    $want = $false
+    if ($S.Enabled -and $S.Edit -ne 'Other') { $rs = 'off'; try { $rs = Get-RouteState $S.Edit } catch {}; $want = ($rs -ne 'live') }
+    $UI.AppEqPillText.Text = $(if (-not $S.PerApp) { 'Make this EQ play on ' + $(if ($S.Edit -eq 'Spotify') { 'Spotify' } else { 'your browser' }) + ' only' } else { 'Finish setting up per-app EQ' })
+    if ($want -and $UI.AppEqPill.Visibility -ne 'Visible') { $UI.AppEqPill.Visibility = 'Visible'; Keys $UI.AppEqPill $OP @(@(0, 0), @(320, 1, 'Soft')) }
+    elseif (-not $want) { $UI.AppEqPill.Visibility = 'Collapsed' }
+}
 function Update-EqStatus {
+    try { Update-AppEqPill } catch {}
     if (-not $S.Enabled) { $UI.EqDot.Fill = Brush '#77747F'; $UI.EqStatus.Text = 'Off - your audio is untouched'; return }
     $UI.EqDot.Fill = Brush '#7CF2A6'
     $UI.EqStatus.Text = (Edit-Status)
@@ -3934,6 +4091,7 @@ function Load-Edit([string]$name) {
 function Set-Target([string]$name) {
     Sync-Edit
     Load-Edit $name
+    if ($name -ne 'Other' -and -not $S.PerApp -and -not $S.AppEqSeen) { $S.AppEqSeen = $true; Show-View 'AppEq' }
     Update-Seg; Update-EqStatus; Queue-Save
     Keys $UI.ProfileText $OP @(@(0, 0), @(380, 1, 'Soft'))
     Keys $UI.ProfileTextY $TY @(@(0, 8), @(420, 0, 'Out'))
@@ -4422,21 +4580,60 @@ function New-GreenText([string]$text, [string]$col, [double]$fs, [bool]$bold) {
     if ($bold) { $tb.FontWeight = [Windows.FontWeights]::SemiBold }
     return $tb
 }
-function Add-PerAppSection {
-    $PerAppUI.Clear()
-    # header: green mini symbol + title
+# Settings only keeps a short green entry that opens the Per-app EQ page
+function Add-PerAppEntry {
     $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 20, 0, 8)
     $gm = New-GreenMark 14; $gm.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$hd.Children.Add($gm)
     $ht = New-GreenText 'PER-APP EQ' $PerAppGreen.Hot 10.5 $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
     [void]$UI.SetMore.Children.Add($hd)
+    $card = New-Object Windows.Controls.Border; $card.Cursor = [Windows.Input.Cursors]::Hand
+    $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 11, 14, 11)
+    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
+    $gr = New-Object Windows.Controls.Grid
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 0, 26, 0)
+    [void]$sp.Children.Add((New-GreenText 'Give Spotify and your browser their own EQ' '#ECECF2' 13 $true))
+    [void]$sp.Children.Add((New-GreenText $(if ($S.PerApp) { 'On. Tap to see how it''s going.' } else { 'Off. Tap to see what it does and turn it on.' }) '#8FA597' 11 $false))
+    [void]$gr.Children.Add($sp)
+    $ar = New-GreenText ([string][char]0xE76C) $PerAppGreen.Hot 12 $false; $ar.FontFamily = $window.FindResource('Icons'); $ar.HorizontalAlignment = 'Right'; $ar.VerticalAlignment = 'Center'
+    [void]$gr.Children.Add($ar); $card.Child = $gr
+    $card.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-View 'AppEq' })
+    [void]$UI.SetMore.Children.Add($card)
+}
+# the Per-app EQ page: a simple explanation first, then the switch and setup
+function Build-AppEq {
+    $UI.AppEqList.Children.Clear()
+    $intro = New-Object Windows.Controls.Border; $intro.CornerRadius = New-Object Windows.CornerRadius(14); $intro.Padding = New-Object Windows.Thickness(14, 12, 14, 12)
+    $intro.BorderThickness = New-Object Windows.Thickness(1); $intro.BorderBrush = Brush '#553DDC84'; $intro.Margin = New-Object Windows.Thickness(0, 0, 0, 10)
+    $intro.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#2A3DDC84'), 0), @((Col '#0C3DDC84'), 1))
+    $isp = New-Object Windows.Controls.StackPanel; $intro.Child = $isp
+    [void]$isp.Children.Add((New-GreenText 'One EQ for each app, all at once' '#F4F4F8' 14 $true))
+    $simple = @(
+        @([string][char]0xE767, 'Right now one EQ shapes everything you hear.'),
+        @([string][char]0xE8D6, 'With per-app EQ, Spotify plays with the Spotify EQ...'),
+        @([string][char]0xE774, '...your browser with the Browser EQ...'),
+        @([string][char]0xE9E9, '...and everything else with All audio. At the same time.'))
+    foreach ($sline in $simple) {
+        $rw = New-Object Windows.Controls.Grid; $rw.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+        $ic = New-GreenText $sline[0] $PerAppGreen.Hot 12 $false; $ic.FontFamily = $window.FindResource('Icons'); $ic.Width = 20; $ic.HorizontalAlignment = 'Left'; $ic.VerticalAlignment = 'Top'; $ic.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
+        $tx2 = New-GreenText $sline[1] '#CFE7D8' 12 $false; $tx2.Margin = New-Object Windows.Thickness(24, 0, 0, 0)
+        [void]$rw.Children.Add($ic); [void]$rw.Children.Add($tx2); [void]$isp.Children.Add($rw)
+    }
+    $need = New-GreenText 'It needs one free extra: a virtual audio cable (VB-CABLE). It takes a minute to install.' '#8FA597' 11 $false; $need.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
+    [void]$isp.Children.Add($need)
+    [void]$UI.AppEqList.Children.Add($intro)
+    Add-PerAppSection $UI.AppEqList
+}
+function Refresh-PerApp { if ($S.View -eq 'AppEq') { Build-AppEq } else { Build-SetMore }; try { Update-EqStatus } catch {} }
+function Add-PerAppSection($into) {
+    $PerAppUI.Clear()
     $card = New-Object Windows.Controls.Border
     $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 10, 14, 10)
     $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
     $in = New-Object Windows.Controls.StackPanel; $card.Child = $in
-    [void]$UI.SetMore.Children.Add($card)
+    [void]$into.Children.Add($card)
     # master switch
     $row = New-Object Windows.Controls.Grid; $row.MinHeight = 42
-    $lb = New-SetLabel 'Spotify, Browser and All audio at once' 'Each keeps its own EQ playing at the same time. Nothing switches by itself.'
+    $lb = New-SetLabel 'Per-app EQ' $(if ($S.PerApp) { 'On: each app plays with its own EQ' } else { 'Off: one EQ for everything' })
     [void]$row.Children.Add($lb)
     $sw = New-Object Windows.Controls.Border; $sw.Width = 44; $sw.Height = 24; $sw.CornerRadius = New-Object Windows.CornerRadius(12); $sw.HorizontalAlignment = 'Right'; $sw.VerticalAlignment = 'Center'; $sw.Cursor = [Windows.Input.Cursors]::Hand
     $kn = New-Object Windows.Shapes.Ellipse; $kn.Width = 18; $kn.Height = 18; $kn.HorizontalAlignment = 'Left'; $kn.Margin = New-Object Windows.Thickness($(if ($S.PerApp) { 23 } else { 3 }), 0, 0, 0); $sw.Child = $kn
@@ -4449,7 +4646,7 @@ function Add-PerAppSection {
     $wh = New-Object Windows.Controls.StackPanel; $wh.Orientation = 'Horizontal'; $wh.Cursor = [Windows.Input.Cursors]::Hand; $wh.Background = Brush '#01000000'
     $wa = New-GreenText $(if ($PerAppWhyOpen) { [string][char]0x25BE } else { [string][char]0x25B8 }) $PerAppGreen.Hot 12 $true; $wa.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
     [void]$wh.Children.Add($wa); [void]$wh.Children.Add((New-GreenText 'Why is a download needed?' $PerAppGreen.Soft 12 $true))
-    $wh.Add_MouseLeftButtonDown({ param($src, $e) $script:PerAppWhyOpen = -not $PerAppWhyOpen; Build-SetMore; $e.Handled = $true })
+    $wh.Add_MouseLeftButtonDown({ param($src, $e) $script:PerAppWhyOpen = -not $PerAppWhyOpen; Refresh-PerApp; $e.Handled = $true })
     [void]$why.Children.Add($wh)
     if ($PerAppWhyOpen) {
         $body = @(
@@ -4513,21 +4710,21 @@ function Do-PerApp([string]$act) {
             $S.PerApp = -not $S.PerApp
             if ($S.PerApp -and -not (Load-Router)) { Set-Note 'Per-app EQ couldn''t start on this PC' }
             try { Update-Routes } catch {}
-            Queue-Save; Build-SetMore; try { Update-EqStatus } catch {}
+            Queue-Save; Refresh-PerApp
         }
-        '^download$' { try { Start-Process $CableUrl } catch {} }
+        '^download$' { Open-Url $CableUrl }
         '^appsound$' { try { Start-Process 'ms-settings:apps-volume' } catch {} }
-        '^refresh$' { Build-SetMore }
+        '^refresh$' { Refresh-PerApp }
         '^(Spotify|Browser)\|' {
             $pp = $act.Split('|', 2); $S[('Route' + $pp[0])] = $pp[1]
             try { Update-Routes } catch {}
-            Queue-Save; Build-SetMore; try { Update-EqStatus } catch {}
+            Queue-Save; Refresh-PerApp
         }
     }
 }
 $routeTimer = New-Object Windows.Threading.DispatcherTimer
 $routeTimer.Interval = [TimeSpan]::FromSeconds(2)
-$routeTimer.Add_Tick({ try { if ($S.PerApp -and $PerAppUI.Count -and $S.View -eq 'Settings') { Update-PerAppStatus } } catch {} })
+$routeTimer.Add_Tick({ try { if ($S.PerApp -and $PerAppUI.Count -and $S.View -eq 'AppEq') { Update-PerAppStatus } } catch {} })
 $routeTimer.Start()
 if ($S.PerApp) { try { Update-Routes } catch {} }
 
@@ -4553,6 +4750,8 @@ function Go-Community {
     if (-not $S.Expanded) { try { Expand } catch {} }
     Show-View 'Community'
 }
+$UI.AppEqBackBtn.Add_Click({ Show-View $(if ($AppEqFrom -and $AppEqFrom -ne 'AppEq') { $AppEqFrom } else { 'Eq' }) })
+$AppEqFrom = 'Eq'
 $UI.CommBackBtn.Add_Click({ Show-View $(if ($Comm.From -and $Comm.From -ne 'Community') { $Comm.From } else { 'Eq' }) })
 function Open-Community {
     $UI.CommScroll.ScrollToTop()
@@ -4817,6 +5016,7 @@ $bigEqXaml = @'
       <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/>
     </Style>
     <Style x:Key="BRound" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#ECECF2"/><Setter Property="Background" Value="#1FFFFFFF"/>
       <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="13"/>
       <Setter Property="Template"><Setter.Value>
@@ -4846,6 +5046,7 @@ $bigEqXaml = @'
       </Setter.Value></Setter>
     </Style>
     <Style x:Key="BBtn" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#E4E4EC"/><Setter Property="Background" Value="#1FFFFFFF"/>
       <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Padding" Value="14,7"/>
@@ -4889,6 +5090,7 @@ $bigEqXaml = @'
       </Setter.Value></Setter>
     </Style>
     <Style x:Key="BRow" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#E4E4EC"/><Setter Property="Background" Value="Transparent"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -4907,6 +5109,7 @@ $bigEqXaml = @'
       </Setter.Value></Setter>
     </Style>
     <Style x:Key="BIcon" TargetType="Button" BasedOn="{StaticResource BBtn}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="11"/>
       <Setter Property="Width" Value="34"/><Setter Property="Height" Value="30"/><Setter Property="Padding" Value="0"/>
       <Setter Property="Margin" Value="6,0,0,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -4977,10 +5180,11 @@ $bigEqXaml = @'
           <WrapPanel x:Name="BTools" VerticalAlignment="Center">
             <WrapPanel.Resources>
               <Style TargetType="Button" BasedOn="{StaticResource BBtn}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Padding" Value="12,6"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="0,0,6,6"/>
               </Style>
             </WrapPanel.Resources>
-            <Button x:Name="BPresetBtn" MinWidth="140" HorizontalContentAlignment="Stretch">
+            <Button FocusVisualStyle="{x:Null}" x:Name="BPresetBtn" MinWidth="140" HorizontalContentAlignment="Stretch">
               <Grid MinWidth="112">
                 <TextBlock x:Name="BPresetName" Text="Flat" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" MaxWidth="100"/>
                 <TextBlock x:Name="BPresetChev" Text="&#xE70E;" FontFamily="{StaticResource Icons}" FontSize="9" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -4992,12 +5196,12 @@ $bigEqXaml = @'
                        BorderBrush="#2AFFFFFF" CaretBrush="#FFFFFF" FontSize="12" VerticalContentAlignment="Center"/>
               <TextBlock x:Name="BNameHint" Text="Preset name" Foreground="#77747F" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
-            <Button x:Name="BSave" Content="+ Save"/>
-            <Button x:Name="BDelete" Content="&#x2212; Delete"/>
-            <Button x:Name="BReset" Content="Reset"/>
-            <Button x:Name="BExport" Content="Export"/>
-            <Button x:Name="BImport" Content="Import"/>
-            <Button x:Name="BCommunity" Content="&#x2726;  Community presets"/>
+            <Button FocusVisualStyle="{x:Null}" x:Name="BSave" Content="+ Save"/>
+            <Button FocusVisualStyle="{x:Null}" x:Name="BDelete" Content="&#x2212; Delete"/>
+            <Button FocusVisualStyle="{x:Null}" x:Name="BReset" Content="Reset"/>
+            <Button FocusVisualStyle="{x:Null}" x:Name="BExport" Content="Export"/>
+            <Button FocusVisualStyle="{x:Null}" x:Name="BImport" Content="Import"/>
+            <Button FocusVisualStyle="{x:Null}" x:Name="BCommunity" Content="&#x2726;  Community presets"/>
           </WrapPanel>
           <Popup x:Name="BPresetPopup" PlacementTarget="{Binding ElementName=BPresetBtn}" Placement="Top" VerticalOffset="8" HorizontalOffset="-14"
                  AllowsTransparency="True" StaysOpen="False" PopupAnimation="None">
@@ -5307,7 +5511,15 @@ function Refresh-Big([switch]$Force) {
     if ($S.Enabled) {
         $BU.BSwitch.Background = $BigEq.FindResource('Chrome'); $BU.BKnob.Fill = Brush '#0C0B10'; $BU.BKnob.Margin = New-Object Windows.Thickness(23, 0, 0, 0)
         $BU.BLive.Text = (Edit-Status)
-        $BU.BLive.ToolTip = $(if ($S.Edit -eq 'Other') { 'All audio runs through Equalizer APO' } else { 'For the ' + $S.Edit + ' EQ to play on its own, turn on per-app EQ in Settings' })
+        $bl = 'off'; if ($S.Edit -ne 'Other') { try { $bl = Get-RouteState $S.Edit } catch {} }
+        if ($S.Edit -ne 'Other' -and $bl -ne 'live') {
+            $BU.BLive.Text = 'Editing the ' + $S.Edit + ' EQ  ·  make it play on ' + $(if ($S.Edit -eq 'Spotify') { 'Spotify' } else { 'the browser' }) + ' only'
+            $BU.BLive.Foreground = Brush '#3DDC84'; $BU.BLive.Cursor = [Windows.Input.Cursors]::Hand; $BU.BLive.TextDecorations = [Windows.TextDecorations]::Underline
+            $BU.BLive.ToolTip = 'Open Per-app EQ: what it does and how to turn it on'
+        } else {
+            $BU.BLive.Foreground = Brush '#A9A6B4'; $BU.BLive.Cursor = $null; $BU.BLive.TextDecorations = $null
+            $BU.BLive.ToolTip = $(if ($S.Edit -eq 'Other') { 'All audio runs through Equalizer APO' } else { $S.Edit + ' is playing through its own EQ' })
+        }
         $BU.BDot.Fill = Brush '#7CF2A6'; $BU.BDotGlow.Color = Col '#7CF2A6'
     } else {
         $BU.BSwitch.Background = Brush '#2AFFFFFF'; $BU.BKnob.Fill = Brush '#D9D7E2'; $BU.BKnob.Margin = New-Object Windows.Thickness(3, 0, 0, 0)
@@ -5505,6 +5717,7 @@ function Open-BigEq {
     # presets and tools
     try { Set-CommLook $BU.BCommunity } catch {}
     $BU.BCommunity.Add_Click({ Go-Community })
+    $BU.BLive.Add_MouseLeftButtonDown({ param($src, $e) if ($S.Edit -ne 'Other' -and $src.Cursor) { $e.Handled = $true; Show-View 'AppEq' } })
     $BU.BPresetBtn.Add_Click({ if ($BU.BPresetPopup.IsOpen) { Close-BigPresets } else { Open-BigPresets } })
     $BU.BPresetPopup.Add_Closed({ Anim $BU.BPresetChevRot ([Windows.Media.RotateTransform]::AngleProperty) 0 220 })
     $BU.BNameBox.Add_TextChanged({ $BU.BNameHint.Visibility = $(if ($BU.BNameBox.Text) { 'Collapsed' } else { 'Visible' }) })
@@ -6627,11 +6840,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.5'
+$AppVersion = '1.10.7'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The Ciao snake now spins smoothly: it's turned by the graphics card instead of being redrawn by hand every frame, and it still speeds up and slows down with the music.
-When you pause, the snake now glides to a stop.
+Per-app EQ now has its own green page that explains simply what it does. A green prompt shows up over the EQ when the Spotify or Browser EQ can't play on its own yet, and the full EQ's status turns into a green link to it.
+New Buttons section in Settings: make the buttons Dark, Light, Outline or the album's colour, choose how strong they are and add a shadow, so they're easy to see on any cover.
+Fixed the dotted black box that sometimes showed around buttons.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -6740,6 +6954,7 @@ $updXaml = @'
       </Setter.Value></Setter>
     </Style>
     <Style x:Key="UBtn" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#F4F4F8"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value>
@@ -6967,7 +7182,7 @@ $UpdLook = @{
     ready = @{ Hot = '#FF3B4E'; Bg = '#26FF3B4E'; Bd = '#66FF3B4E'; Fg = '#FFD0D5' }
     done  = @{ Hot = '#3B8EFF'; Bg = '#263B8EFF'; Bd = '#663B8EFF'; Fg = '#D2E6FF' }
 }
-if ($markBmp) { foreach ($mk in $UI.UpdMark, $UI.NewsMark) { $mb0 = New-Object Windows.Media.ImageBrush $markBmp; $mb0.Stretch = 'Uniform'; $mk.OpacityMask = $mb0 } }
+if ($markBmp) { foreach ($mk in $UI.UpdMark, $UI.NewsMark, $UI.AppEqMark) { $mb0 = New-Object Windows.Media.ImageBrush $markBmp; $mb0.Stretch = 'Uniform'; $mk.OpacityMask = $mb0 } }
 function Show-UpdatePill([string]$mode) {
     $script:UpdState = $mode
     $lk = $UpdLook[$mode]
@@ -7212,6 +7427,7 @@ function Start-Intro {
 }
 
 try { Apply-AllSettings } catch {}
+try { Apply-ButtonStyle } catch {}
 $window.Add_ContentRendered({
     Apply-NativeIcon
     try {

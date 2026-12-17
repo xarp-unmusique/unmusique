@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.10.7",
+  "date": "2026-12-17",
+  "tags": "New features, Bug fixes",
+  "notes": [
+   "Per-app EQ now has its own green page that explains simply what it does. A green prompt shows up over the EQ when the Spotify or Browser EQ can't play on its own yet, and the full EQ's status turns into a green link to it.",
+   "New Buttons section in Settings: make the buttons Dark, Light, Outline or the album's colour, choose how strong they are and add a shadow, so they're easy to see on any cover.",
+   "Fixed the dotted black box that sometimes showed around buttons."
+  ]
+ },
+ {
   "version": "1.10.5",
   "date": "2026-12-17",
   "tags": "Visual polish",
