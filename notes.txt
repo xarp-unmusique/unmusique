@@ -1,4 +1,4 @@
-tags: New features
-- Everything opens away from the edge of the screen: the card opens upward when the widget is near the bottom, the full EQ opens toward the side with more room, and the lyrics beside the minimized logo move to its right when the logo is near the left edge
-- New "Directions" section in Settings to set each of these to Auto or a fixed direction (Card opens: Auto / Down / Up, Full EQ opens: Auto / Left / Right, Lyrics beside the logo: Auto / Left / Right)
-- New "i" button at the bottom right of the widget: a Keys & tips page that lists every keyboard shortcut and mouse trick, grouped by where they work
+tags: Bug fixes
+- Rebuilt the BPM reader: instead of timing single loud peaks, it now looks at the last 8 seconds of the music and finds the beat spacing that repeats most strongly, so the tempo is accurate and steady
+- Fast songs no longer get read as half speed, slow songs aren't doubled, and the number doesn't jump around (a big change has to show up twice before it's believed)
+- The pulse on the minimized logo follows the new, steadier tempo

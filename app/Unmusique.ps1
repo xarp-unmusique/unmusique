@@ -5046,7 +5046,7 @@ function Update-Orb {
 
 # ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
 # (zoom punch, shake, a little twist, red/cyan split, flash, glow and a ring), and shows the tempo underneath.
-$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Song = ''; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
+$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Song = ''; Env = New-Object 'System.Collections.Generic.List[double[]]'; LastCalc = 0; Cand = 0.0; CandN = 0; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
 $beatTimer = New-Object Windows.Threading.DispatcherTimer
 $beatTimer.Interval = [TimeSpan]::FromMilliseconds(30)
 $beatTimer.Add_Tick({
@@ -5061,21 +5061,12 @@ $beatTimer.Add_Tick({
         $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.6 + $Beat.Fast * 0.3)
         $now = [DateTime]::Now
         $since = ($now - $Beat.Last).TotalMilliseconds
+        # record the loudness over time; the tempo is worked out from it every 1.5 s
+        $tick = [Environment]::TickCount
+        $Beat.Env.Add([double[]]@($tick, $pk))
+        while ($Beat.Env.Count -gt 0 -and ($tick - $Beat.Env[0][0]) -gt 9000) { $Beat.Env.RemoveAt(0) }
+        if (($tick - $Beat.LastCalc) -gt 2500) { $Beat.LastCalc = $tick; Update-Tempo }
         if ($pk -gt 0.05 -and $pk -gt ($Beat.Slow * 1.4 + 0.02) -and $since -gt 230) {
-            if ($since -lt 1500) {
-                $Beat.Gaps.Add($since); while ($Beat.Gaps.Count -gt 10) { $Beat.Gaps.RemoveAt(0) }
-                if ($Beat.Gaps.Count -ge 4) {
-                    $sorted = @($Beat.Gaps | Sort-Object); $med = $sorted[[int][Math]::Floor($sorted.Count / 2)]
-                    $raw = 60000.0 / $med
-                    while ($raw -lt 70) { $raw *= 2 }; while ($raw -gt 180) { $raw /= 2 }   # fold into a normal tempo range
-                    $Beat.Bpm = $(if ($Beat.Bpm -gt 0) { $Beat.Bpm * 0.7 + $raw * 0.3 } else { $raw })
-                    if ($S.ShowBpm) {
-                        $OrbUI.OrbBpm.Visibility = 'Visible'
-                        $OrbUI.OrbBpm.Text = ([string][Math]::Round($Beat.Bpm)) + ' BPM'
-                        if ($OrbUI.OrbBpm.Opacity -lt 0.7) { Anim $OrbUI.OrbBpm $OP 0.85 300 }
-                    }
-                }
-            }
             $Beat.Amp = [Math]::Min(1.0, ($pk - $Beat.Slow) / ($Beat.Slow + 0.06))
             $Beat.Last = $now
             # a real beat pulls the pulse into time with the song (only a nudge if it's close, so it doesn't stutter)
@@ -5087,7 +5078,7 @@ $beatTimer.Add_Tick({
             $Beat.Gaps.Clear()      # a quiet part: start a fresh tempo reading next time, but keep pulsing at the last tempo
         }
         # a new song: read its tempo fresh
-        if ($Beat.Song -ne $M.Key) { $Beat.Song = $M.Key; $Beat.Gaps.Clear() }
+        if ($Beat.Song -ne $M.Key) { $Beat.Song = $M.Key; $Beat.Gaps.Clear(); $Beat.Env.Clear(); $Beat.Cand = 0; $Beat.CandN = 0 }
         # the pulse keeps going the whole time music plays, at the song's tempo (120 until it's worked out)
         $per2 = 60000.0 / $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 120.0 })
         if ($Beat.Next -eq [DateTime]::MaxValue -or $Beat.Next -lt $now.AddMilliseconds(-$per2 * 2)) { $Beat.Next = $now }
@@ -5098,6 +5089,82 @@ $beatTimer.Add_Tick({
         }
     } catch {}
 })
+# Tempo from the last ~8 seconds of loudness: turn it into "how much louder did it just get" (onsets), then find the
+# beat spacing that repeats most strongly (autocorrelation). That's far steadier than timing single loud peaks.
+function Update-Tempo {
+    $env0 = $Beat.Env
+    if ($env0.Count -lt 60) { return }
+    $fps = 40.0; $step = 1000.0 / $fps
+    $t0 = $env0[0][0]; $t1 = $env0[$env0.Count - 1][0]
+    if (($t1 - $t0) -lt 6000) { return }                       # need at least 6 s of music
+    $n = [int](($t1 - $t0) / $step)
+    # 1) even 25 ms steps (the loudest reading in each step)
+    $x = New-Object double[] $n
+    $j = 0; $last = 0.0
+    for ($i = 0; $i -lt $n; $i++) {
+        $edge = $t0 + ($i + 1) * $step; $mx = -1.0
+        while ($j -lt $env0.Count -and $env0[$j][0] -lt $edge) { if ($env0[$j][1] -gt $mx) { $mx = $env0[$j][1] }; $j++ }
+        if ($mx -lt 0) { $mx = $last }
+        $x[$i] = $mx; $last = $mx
+    }
+    # 2) onsets: how far each step jumps above the recent average
+    $o = New-Object double[] $n; $sum = 0.0
+    for ($i = 3; $i -lt $n; $i++) {
+        $avg = ($x[$i - 1] + $x[$i - 2] + $x[$i - 3]) / 3.0
+        $v = $x[$i] - $avg; if ($v -lt 0) { $v = 0 }
+        $o[$i] = $v; $sum += $v
+    }
+    if ($sum -le 0.0001) { return }
+    $mean = $sum / $n
+    for ($i = 0; $i -lt $n; $i++) { $o[$i] -= $mean }
+    # 3) which spacing (70-180 BPM) lines the onsets up best; a slight lean toward ~120 stops double/half-time mistakes
+    $lagMin = [int][Math]::Floor($fps * 60 / 180); $lagMax = [int][Math]::Ceiling($fps * 60 / 70)
+    $scores = @{}
+    $best = -1; $bestScore = -1e9
+    for ($lag = $lagMin; $lag -le $lagMax; $lag++) {
+        $r = 0.0
+        for ($i = $lag; $i -lt $n; $i++) { $r += $o[$i] * $o[$i - $lag] }
+        $r = $r / ($n - $lag)
+        $bpmL = $fps * 60 / $lag
+        $lean = [Math]::Exp(-0.5 * [Math]::Pow([Math]::Log($bpmL / 120.0, 2) / 1.0, 2))
+        $sc = $r * (0.75 + 0.25 * $lean)
+        $scores[$lag] = $sc
+        if ($sc -gt $bestScore) { $bestScore = $sc; $best = $lag }
+    }
+    if ($best -lt 0 -or $bestScore -le 0) { return }
+    # half-time check: if the beat at double speed lines up nearly as well, the song really is that fast
+    if (($fps * 60 / $best * 2) -le 185) {
+        $hl = [int][Math]::Round($best / 2.0); $hb = -1; $hs = -1e9
+        foreach ($lag in ($hl - 1), $hl, ($hl + 1)) {
+            if ($lag -lt 4) { continue }
+            $r = 0.0
+            for ($i = $lag; $i -lt $n; $i++) { $r += $o[$i] * $o[$i - $lag] }
+            $r = $r / ($n - $lag); $scores[$lag] = $r
+            if ($r -gt $hs) { $hs = $r; $hb = $lag }
+        }
+        if ($hb -gt 0 -and $hs -ge 0.55 * $bestScore) { $best = $hb; $bestScore = $hs }
+    }
+    # 4) sharpen between whole steps
+    $lagF = [double]$best
+    if ($scores.ContainsKey($best - 1) -and $scores.ContainsKey($best + 1)) {
+        $a1 = $scores[$best - 1]; $b1 = $scores[$best]; $c1 = $scores[$best + 1]
+        $den = $a1 - 2 * $b1 + $c1
+        if ([Math]::Abs($den) -gt 1e-12) { $lagF = $best + [Math]::Max(-0.5, [Math]::Min(0.5, 0.5 * ($a1 - $c1) / $den)) }
+    }
+    $raw = $fps * 60 / $lagF
+    # 5) settle: small changes glide in; a big change has to show up twice in a row before it's believed
+    if ($Beat.Bpm -le 0) { $Beat.Bpm = $raw }
+    elseif ([Math]::Abs($raw - $Beat.Bpm) / $Beat.Bpm -lt 0.06) { $Beat.Bpm = $Beat.Bpm * 0.6 + $raw * 0.4; $Beat.CandN = 0 }
+    else {
+        if ($Beat.Cand -gt 0 -and [Math]::Abs($raw - $Beat.Cand) / $Beat.Cand -lt 0.06) { $Beat.CandN++ } else { $Beat.Cand = $raw; $Beat.CandN = 1 }
+        if ($Beat.CandN -ge 2) { $Beat.Bpm = $raw; $Beat.CandN = 0 }
+    }
+    if ($S.ShowBpm) {
+        $OrbUI.OrbBpm.Visibility = 'Visible'
+        $OrbUI.OrbBpm.Text = ([string][Math]::Round($Beat.Bpm)) + ' BPM'
+        if ($OrbUI.OrbBpm.Opacity -lt 0.7) { Anim $OrbUI.OrbBpm $OP 0.85 300 }
+    }
+}
 function Orb-HitStrong([double]$hit) {
     $amp = 0.45 + 0.55 * $hit
     $Beat.Side = -$Beat.Side
@@ -5214,12 +5281,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.8.0'
+$AppVersion = '1.8.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Everything opens away from the edge of the screen: the card opens upward when the widget is near the bottom, the full EQ opens toward the side with more room, and the lyrics beside the minimized logo move to its right when the logo is near the left edge
-- New "Directions" section in Settings to set each of these to Auto or a fixed direction (Card opens: Auto / Down / Up, Full EQ opens: Auto / Left / Right, Lyrics beside the logo: Auto / Left / Right)
-- New "i" button at the bottom right of the widget: a Keys & tips page that lists every keyboard shortcut and mouse trick, grouped by where they work
+- Rebuilt the BPM reader: instead of timing single loud peaks, it now looks at the last 8 seconds of the music and finds the beat spacing that repeats most strongly, so the tempo is accurate and steady
+- Fast songs no longer get read as half speed, slow songs aren't doubled, and the number doesn't jump around (a big change has to show up twice before it's believed)
+- The pulse on the minimized logo follows the new, steadier tempo
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
