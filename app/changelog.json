@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.10.5",
+  "date": "2026-12-17",
+  "tags": "Visual polish",
+  "notes": [
+   "The Ciao snake now spins smoothly: it's turned by the graphics card instead of being redrawn by hand every frame, and it still speeds up and slows down with the music.",
+   "When you pause, the snake now glides to a stop."
+  ]
+ },
+ {
   "version": "1.10.4",
   "date": "2026-12-17",
   "tags": "Bug fixes",

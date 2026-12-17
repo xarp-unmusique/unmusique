@@ -1840,6 +1840,7 @@ function Add-LogoPreview($panel) {
         $sn = & $mkR; $sn.Fill = $OrbUI.OrbSheen.Fill
         foreach ($r0 in $ed, $rg, $sh, $lg, $ln, $sn) { [void]$stg.Children.Add($r0) }
         [void]$stage.Children.Add($stg)
+        if ($RingSpin -and $RingSpin.Clock) { try { $rg.RenderTransform.ApplyAnimationClock([Windows.Media.RotateTransform]::AngleProperty, $RingSpin.Clock) } catch {} }
         $LogoPrev[$half] = @{ Host = $stg; Shadow = $sh; Logo = $lg; Glow = $lge; Sheen = $sn; Line = $ln; Edge = $ed; Ring = $rg; RingBody = $rb; RingLine = $rl; Ghosts = @($sh, $sn) }
     }
     [void]$panel.Children.Add($stage)
@@ -1956,7 +1957,6 @@ function Set-SetChoice([string]$key, [string]$val) {
             # designs with their own artwork colours start in them; you can still pick any colour after
             if ($Designs[$val].Own) { $S.LogoColor = 'design' } elseif ([string]$S.LogoColor -eq 'design') { $S.LogoColor = 'album' }
             try { Set-DesignLayers $OrbLayers 1.0 } catch {}
-            $OrbUI.OrbRingRot.Angle = 0
             Refresh-Logo -NoRebuild
         }
         'LogoOpacity' { $S.LogoOpacity = [double]::Parse($val, $inv); Refresh-Logo }
@@ -5968,11 +5968,17 @@ $orbXaml = @'
       <!-- the white sticker edge (Fete de la vanille) -->
       <Rectangle x:Name="OrbEdge" Width="80" Height="80" Visibility="Collapsed" IsHitTestVisible="False"/>
       <!-- the Ciao ouroboros: a snake biting its tail that turns round the symbol while music plays -->
+      <!-- drawn once into a cached picture that the graphics card just turns, so the spin stays smooth -->
       <Grid x:Name="OrbRing" Width="90" Height="90" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+        <Grid.CacheMode><BitmapCache RenderAtScale="2" SnapsToDevicePixels="False"/></Grid.CacheMode>
         <Grid.RenderTransform><RotateTransform x:Name="OrbRingRot" Angle="0"/></Grid.RenderTransform>
-        <Grid.Effect><DropShadowEffect x:Name="OrbRingGlow" BlurRadius="10" ShadowDepth="0" Opacity="0.5" Color="#000000"/></Grid.Effect>
-        <Rectangle x:Name="OrbRingBody"/>
-        <Rectangle x:Name="OrbRingLine"/>
+        <Grid Margin="-6">
+          <Grid.Effect><DropShadowEffect x:Name="OrbRingGlow" BlurRadius="10" ShadowDepth="0" Opacity="0.5" Color="#000000"/></Grid.Effect>
+          <Grid Margin="6">
+            <Rectangle x:Name="OrbRingBody"/>
+            <Rectangle x:Name="OrbRingLine"/>
+          </Grid>
+        </Grid>
       </Grid>
       <Rectangle x:Name="OrbShadow" Width="80" Height="80" Fill="#000000" Opacity="0.45" IsHitTestVisible="False">
         <Rectangle.Effect><BlurEffect Radius="6"/></Rectangle.Effect>
@@ -6327,12 +6333,9 @@ function Update-Orb {
     if ($OrbWasPlaying -ne [bool]$M.Playing) {
         $script:OrbWasPlaying = [bool]$M.Playing
         $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null)
-        if ($M.Playing) { $RingSpin.At = [Environment]::TickCount; if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else {
+        if ($M.Playing) { $ringCoast.Stop(); if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else {
             Anim $OrbUI.OrbGlow $OrbGlowP $LogoGlowBase 400; Anim $OrbUI.OrbBpm $OP 0 400
-            if ($OrbUI.OrbRing.Visibility -eq 'Visible' -and $RingSpin.Speed -gt 1) {
-                $RingSpin.Angle = $RingSpin.Angle + $RingSpin.Speed * 0.6; $RingSpin.Speed = 0
-                Anim $OrbUI.OrbRingRot ([Windows.Media.RotateTransform]::AngleProperty) $RingSpin.Angle 1200
-            }
+            $ringCoast.Start()
         }
     }
     if ($MiniOn -and $M.Playing -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
@@ -6341,7 +6344,35 @@ function Update-Orb {
 # ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
 # (zoom punch, shake, a little twist, red/cyan split, flash, glow and a ring), and shows the tempo underneath.
 $Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Song = ''; Smooth = 0.0; Env = New-Object 'System.Collections.Generic.List[double[]]'; LastCalc = 0; Cand = 0.0; CandN = 0; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
-$RingSpin = @{ Angle = 0.0; Speed = 0.0; At = [Environment]::TickCount }
+# The snake turns on the graphics card: one endless 0-360 animation whose speed is just dialed up and down
+# (the per-frame redraw from code was what made it stutter)
+$RingSpin = @{ Speed = 0.0; Ratio = -1.0; Clock = $null }
+function Set-RingSpeed([double]$degPerSec) {
+    if (-not $RingSpin.Clock) {
+        $ra = New-Object Windows.Media.Animation.DoubleAnimation
+        $ra.From = 0; $ra.To = 360; $ra.Duration = New-Object Windows.Duration([TimeSpan]::FromSeconds(10))
+        $ra.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+        $RingSpin.Clock = $ra.CreateClock()
+        $OrbUI.OrbRingRot.ApplyAnimationClock([Windows.Media.RotateTransform]::AngleProperty, $RingSpin.Clock)
+        foreach ($pv in $LogoPrev.Values) { try { $pv.Ring.RenderTransform.ApplyAnimationClock([Windows.Media.RotateTransform]::AngleProperty, $RingSpin.Clock) } catch {} }
+        $RingSpin.Ratio = 1.0
+    }
+    $ratio = [Math]::Max(0.0, $degPerSec / 36.0)
+    if ($ratio -lt 0.01) {
+        if ($RingSpin.Ratio -ne 0) { $RingSpin.Clock.Controller.Pause(); $RingSpin.Ratio = 0.0 }
+        return
+    }
+    if ($RingSpin.Ratio -eq 0) { $RingSpin.Clock.Controller.Resume() }
+    if ([Math]::Abs($ratio - $RingSpin.Ratio) -gt [Math]::Max(0.02, $RingSpin.Ratio * 0.03)) { $RingSpin.Clock.Controller.SpeedRatio = $ratio; $RingSpin.Ratio = $ratio }
+}
+# after a pause the snake slows down over about a second instead of stopping dead
+$ringCoast = New-Object Windows.Threading.DispatcherTimer
+$ringCoast.Interval = [TimeSpan]::FromMilliseconds(60)
+$ringCoast.Add_Tick({ try {
+    $RingSpin.Speed = $RingSpin.Speed * 0.82
+    if ($RingSpin.Speed -lt 0.5) { $RingSpin.Speed = 0; $ringCoast.Stop() }
+    if ($RingSpin.Clock) { Set-RingSpeed $RingSpin.Speed }
+} catch { $ringCoast.Stop() } })
 $beatTimer = New-Object Windows.Threading.DispatcherTimer
 $beatTimer.Interval = [TimeSpan]::FromMilliseconds(30)
 $beatTimer.Add_Tick({
@@ -6356,13 +6387,9 @@ $beatTimer.Add_Tick({
         $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, $LogoGlowBase * (0.75 + $Beat.Fast * 0.5))
         # Ciao: the snake turns round the symbol, about one turn every 16 beats, surging a little with the loud parts
         if ($OrbUI.OrbRing.Visibility -eq 'Visible') {
-            $tk2 = [Environment]::TickCount; $dt = [Math]::Min(0.1, [Math]::Max(0.0, ($tk2 - $RingSpin.At) / 1000.0)); $RingSpin.At = $tk2
             $want = $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 110.0 }) * 0.375 * (0.8 + [Math]::Min(0.6, $Beat.Fast * 0.7))
             $RingSpin.Speed = $RingSpin.Speed + ($want - $RingSpin.Speed) * 0.08
-            $OrbUI.OrbRingRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
-            $RingSpin.Angle = ($RingSpin.Angle + $RingSpin.Speed * $dt) % 360
-            $OrbUI.OrbRingRot.Angle = $RingSpin.Angle
-            foreach ($pv in $LogoPrev.Values) { $pv.Ring.RenderTransform.Angle = $RingSpin.Angle }
+            Set-RingSpeed $RingSpin.Speed
         }
         $now = [DateTime]::Now
         $since = ($now - $Beat.Last).TotalMilliseconds
@@ -6600,12 +6627,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.4'
+$AppVersion = '1.10.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed Unmusique not starting ("Token is not valid") when the minimized logo used Mi amor or Fete de la vanille in their own colours.
-A broken colour can no longer stop Unmusique from opening.
-New versions now also appear on the GitHub Releases page with the installer attached.
+The Ciao snake now spins smoothly: it's turned by the graphics card instead of being redrawn by hand every frame, and it still speeds up and slows down with the music.
+When you pause, the snake now glides to a stop.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

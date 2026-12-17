@@ -1,4 +1,3 @@
-tags: Bug fixes
-Fixed Unmusique not starting ("Token is not valid") when the minimized logo used Mi amor or Fete de la vanille in their own colours.
-A broken colour can no longer stop Unmusique from opening.
-New versions now also appear on the GitHub Releases page with the installer attached.
+tags: Visual polish
+The Ciao snake now spins smoothly: it's turned by the graphics card instead of being redrawn by hand every frame, and it still speeds up and slows down with the music.
+When you pause, the snake now glides to a stop.
