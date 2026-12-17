@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.17.3",
+  "date": "2026-12-17",
+  "tags": "fixes, channels",
+  "notes": [
+   "Moving an app between channels now moves all of its sound, including Discord's voice (Windows keeps voice chat separate, and Unmusique only moved the rest before)."
+  ]
+ },
+ {
   "version": "1.17.2",
   "date": "2026-12-17",
   "tags": "fixes, channels",

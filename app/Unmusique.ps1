@@ -4806,6 +4806,7 @@ public static class UmRoute
                 foreach (var p in Process.GetProcessesByName(procName)) {
                     bool ok = set(f, (uint)p.Id, 0 /* eRender */, 0 /* console */, h) == 0;
                     ok &= set(f, (uint)p.Id, 0, 1 /* multimedia */, h) == 0;
+                    set(f, (uint)p.Id, 0, 2 /* communications: Discord's voice uses this one */, h);
                     if (ok) done++;
                 }
             } finally { if (h != IntPtr.Zero) WindowsDeleteString(h); }
@@ -8909,10 +8910,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.17.2'
+$AppVersion = '1.17.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed every app showing up on Spotify and not moving: Windows' default output had been set to one of the channel cables (Voicemeeter's setup can do this). Unmusique now keeps your real speakers or headphones as the default while channels are on, so apps can be moved between Game, Chat, Spotify and Speakers again.
+Moving an app between channels now moves all of its sound, including Discord's voice (Windows keeps voice chat separate, and Unmusique only moved the rest before).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
