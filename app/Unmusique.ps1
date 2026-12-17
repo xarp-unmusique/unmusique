@@ -924,6 +924,9 @@ $xaml = @'
                 </Button>
               </Grid>
             </StackPanel>
+            <!-- the version you're on, tucked in the corner -->
+            <TextBlock x:Name="VersionTag" Text="" Foreground="#4C4956" FontSize="10" FontWeight="SemiBold"
+                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="17,0,0,15"/>
             <!-- info: every keybind and mouse trick -->
             <Button x:Name="InfoBtn" Style="{StaticResource Round}" Width="24" Height="24" FontSize="11" Content="&#xE946;" Background="#14FFFFFF"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,10" ToolTip="Keys &amp; tips"/>
@@ -1164,7 +1167,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -5425,14 +5428,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.8.5'
+$AppVersion = '1.8.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Updates now show as a small pill at the bottom of the widget instead of a separate window
-- Red pill with a glowing red symbol: "Restart to update". Click it and the symbol spins while it installs, then Unmusique restarts with your settings kept
-- Blue pill after updating: "Updated · What's new". Click it to read the changes right inside the widget
-- When the card is folded, a small red or blue dot on the artwork shows something's waiting
-- The bottom of the widget now shows "Unmusique, made by xarp" (click the name for Discord); the update pill takes its place only while there's an update
+- The version you're on now shows quietly in the bottom-left corner of the widget
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -5843,6 +5842,8 @@ $UI.CreditName.Add_MouseEnter({ $UI.CreditName.Foreground = Brush '#FFFFFF' })
 $UI.CreditName.Add_MouseLeave({ $UI.CreditName.Foreground = Brush '#9C99A8' })
 $UI.CreditName.Add_MouseLeftButtonUp({ param($src, $e) try { Start-Process $MakerUrl } catch {}; $e.Handled = $true })
 $UI.CreditName.ToolTip = 'Open xarp on Discord'
+$UI.VersionTag.Text = 'v' + $AppVersion
+$UI.VersionTag.ToolTip = 'You''re on Unmusique v' + $AppVersion
 $UI.NewsBackBtn.Add_Click({ Show-View 'Player' })
 # what's new: this version's notes, one line each, in blue
 function Build-News {
