@@ -39,6 +39,7 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 
 $VOL_MIN = 100; $VOL_MAX = 400
 $EQ_MAX = 12
+$PRE_TOP = 12.04   # exactly 4x louder = 400%
 $Freqs  = [double[]](32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 $FreqLabels = '32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'
 $BandQ = 1.41
@@ -468,7 +469,6 @@ public static class UmAudio {
 $BuiltIn = [ordered]@{
     'Flat'         = @{ Gains = @(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);      Bass = $false }
     'Bass boost'   = @{ Gains = @(6, 5, 4, 2, 0, 0, 0, 0, 0, 0);      Bass = $false }
-    'osu! clarity' = @{ Gains = @(-1, -1, 0, 0, 0, 1, 2, 3, 3, 2);    Bass = $false }
     'Vocal'        = @{ Gains = @(-2, -1, 0, 1, 3, 3, 2, 1, 0, -1);   Bass = $false }
     'Treble'       = @{ Gains = @(0, 0, 0, 0, 0, 1, 2, 4, 5, 5);      Bass = $false }
     'Loudness'     = @{ Gains = @(4, 3, 1, 0, -1, 0, 1, 2, 3, 3);     Bass = $true }
@@ -491,7 +491,7 @@ try {
         $o = $j | ConvertFrom-Json
         if ($null -ne $o.Preamp) { $S.Preamp = [double]$o.Preamp }
         elseif ($o.Volume) { $S.Preamp = 20 * [Math]::Log10([Math]::Max(100.0, [double]$o.Volume) / 100.0) }   # older versions stored a %
-        $S.Preamp = [Math]::Min(12.0, [Math]::Max(0.0, $S.Preamp))
+        $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, $S.Preamp))
         if ($o.Gains -and @($o.Gains).Count -eq 10) { $S.Gains = [double[]]@($o.Gains) }
         $S.Bass = [bool]$o.Bass
         if ($null -ne $o.Enabled) { $S.Enabled = [bool]$o.Enabled }
@@ -510,7 +510,7 @@ try {
                 $po = $o.Profiles.$pn
                 if ($po -and @($po.Gains).Count -eq 10) {
                     $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
-                                          Preamp = [Math]::Min(12.0, [Math]::Max(0.0, [double]$po.Preamp)) }
+                                          Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$po.Preamp)) }
                 }
             }
         }
@@ -1142,7 +1142,7 @@ if ($markBmp) {
 $PILL_W = 300; $PILL_H = 60; $CARD_W = 320; $CARD_H = 468
 
 $UI.Shell.Add_SizeChanged({
-    $UI.ShellClip.Clip = New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0, 0, $UI.Shell.ActualWidth, $UI.Shell.ActualHeight)), 19, 19)
+    Update-ShellClip
 })
 
 function Expand {
@@ -2841,14 +2841,15 @@ $UI.SaveName.Add_KeyDown({ param($src, $e)
 
 # preamp = the volume boost (0 to +12 dB)
 function Update-Preamp {
-    $Sl.Pre.Tgt = [double]$S.Preamp / 12.0
+    $Sl.Pre.Tgt = [Math]::Min(1.0, [double]$S.Preamp / $PRE_TOP)
     $Sl.Pre.Fast = $M.PreDrag
     $UI.PreText.Text = '+' + $S.Preamp.ToString('0.0', $inv) + ' dB'
 }
 function Pre-FromX([double]$x) {
     $w = $UI.PreTrack.ActualWidth
     if ($w -le 16) { return }
-    $S.Preamp = [Math]::Round([Math]::Min([double]1.0, [Math]::Max([double]0.0, ([double]$x - 8) / ($w - 16))) * 24) / 2
+    $pf = [Math]::Min([double]1.0, [Math]::Max([double]0.0, ([double]$x - 8) / ($w - 16)))
+    $S.Preamp = $(if ($pf -ge 0.985) { $PRE_TOP } else { [Math]::Round($pf * 24) / 2 })
     Update-Preamp; Queue-Save
 }
 $UI.PreTrack.Add_MouseLeftButtonDown({ param($src, $e) $M.PreDrag = $true; [void]$UI.PreTrack.CaptureMouse(); Pre-FromX ($e.GetPosition($UI.PreTrack).X); $e.Handled = $true })
@@ -2929,7 +2930,7 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 $bigEqXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unmusique EQ" Width="760" Height="596" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Title="Unmusique EQ" Width="742" Height="504" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
@@ -2980,7 +2981,7 @@ $bigEqXaml = @'
     </Style>
   </Window.Resources>
 
-  <Border x:Name="BRoot" Margin="18" CornerRadius="26" BorderThickness="1" RenderTransformOrigin="0.5,0.5" Opacity="0">
+  <Border x:Name="BRoot" Margin="18,18,0,18" CornerRadius="20,0,0,20" BorderThickness="1,1,0,1" RenderTransformOrigin="1,0.5" Opacity="0">
     <Border.RenderTransform><TransformGroup>
       <ScaleTransform x:Name="BRootScale" ScaleX="0.04" ScaleY="0.92"/><SkewTransform x:Name="BRootSkew" AngleY="0"/>
     </TransformGroup></Border.RenderTransform>
@@ -2991,62 +2992,69 @@ $bigEqXaml = @'
     </Border.BorderBrush>
     <Border.Background>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0.3,1">
-        <GradientStop Color="#F5161519" Offset="0"/><GradientStop Color="#FA0B0B0E" Offset="1"/>
+        <GradientStop Color="#F2161519" Offset="0"/><GradientStop Color="#F70B0B0E" Offset="1"/>
       </LinearGradientBrush>
     </Border.Background>
-    <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.6" Color="#000000"/></Border.Effect>
-    <Grid>
-      <Border x:Name="BTint" CornerRadius="26" IsHitTestVisible="False">
+    <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.55" Color="#000000"/></Border.Effect>
+    <Grid x:Name="BClip">
+      <!-- the same album-art colourway as the widget: blurred art, shade and tint -->
+      <Image x:Name="BBackdrop" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+      <Border x:Name="BShade" Opacity="0" IsHitTestVisible="False">
         <Border.Background>
-          <RadialGradientBrush Center="0.18,0.0" GradientOrigin="0.18,0.0" RadiusX="0.9" RadiusY="0.9">
-            <GradientStop x:Name="BTintA" Color="#33D2354C" Offset="0"/><GradientStop x:Name="BTintB" Color="#00D2354C" Offset="1"/>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#8C0B0B0E" Offset="0"/><GradientStop Color="#B80B0B0E" Offset="0.55"/><GradientStop Color="#D90B0B0E" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.Background>
+      </Border>
+      <Border x:Name="BTint" IsHitTestVisible="False" Opacity="0">
+        <Border.Background>
+          <RadialGradientBrush Center="0.7,0.1" GradientOrigin="0.7,0.05" RadiusX="1.1" RadiusY="0.9">
+            <GradientStop x:Name="BTintA" Color="#55302028" Offset="0"/><GradientStop x:Name="BTintB" Color="#00302028" Offset="1"/>
           </RadialGradientBrush>
         </Border.Background>
       </Border>
-      <Grid Margin="26,18,26,20">
+      <Grid Margin="22,16,22,16">
         <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- header -->
-        <Grid Grid.Row="0" x:Name="BHeader" Background="Transparent">
+        <!-- header: name, which EQ, on/off, fold back -->
+        <Grid Grid.Row="0" x:Name="BHeader" Background="Transparent" Margin="0,0,0,12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
-            <Image x:Name="BLogo" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0"/>
-            <TextBlock Text="Unmusique" FontSize="26" FontWeight="Bold" Foreground="{StaticResource Chrome}" VerticalAlignment="Center">
-              <TextBlock.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FFFFFF" Opacity="0.3"/></TextBlock.Effect>
-            </TextBlock>
-            <TextBlock Text="B O O S T   ·   E Q" Foreground="#A9A6B4" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,5,0,0"/>
+            <Image x:Name="BLogo" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Unmusique" FontSize="19" FontWeight="Bold" Foreground="{StaticResource Chrome}">
+                <TextBlock.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FFFFFF" Opacity="0.3"/></TextBlock.Effect>
+              </TextBlock>
+              <TextBlock Text="B O O S T  ·  E Q" Foreground="#A9A6B4" FontSize="9.5" FontWeight="SemiBold" Margin="1,0,0,0"/>
+            </StackPanel>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <Border CornerRadius="13" Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="12,5" Margin="0,0,6,0">
-              <StackPanel Orientation="Horizontal">
-                <Ellipse x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Effect><DropShadowEffect x:Name="BDotGlow" BlurRadius="8" ShadowDepth="0" Color="#7CF2A6" Opacity="0.9"/></Ellipse.Effect>
-                </Ellipse>
-                <TextBlock x:Name="BLive" Text="LIVE" Foreground="#CFCDD8" FontSize="11.5" FontWeight="SemiBold"/>
-              </StackPanel>
-            </Border>
-            <Button x:Name="BClose" Style="{StaticResource BIcon}" Content="&#xE711;" ToolTip="Fold the EQ back in"/>
-          </StackPanel>
-        </Grid>
-
-        <!-- which EQ you're editing -->
-        <Grid Grid.Row="1" x:Name="BRow1" Margin="0,16,0,14">
-          <Border CornerRadius="16" Background="#12FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="3" HorizontalAlignment="Left">
+          <Border Grid.Column="1" x:Name="BRow1" CornerRadius="16" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="3"
+                  HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel x:Name="BTargets" Orientation="Horizontal"/>
           </Border>
-          <TextBlock Text="Drag a point  ·  double-click to reset it  ·  scroll a point for fine steps, anywhere else for boost"
-                     Foreground="#77747F" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          <Button Grid.Column="2" x:Name="BPower" Style="{StaticResource BBtn}" Margin="0,0,0,0" Padding="12,6" ToolTip="Turn the EQ on or off">
+            <StackPanel Orientation="Horizontal">
+              <Ellipse x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" Margin="0,0,8,0" VerticalAlignment="Center">
+                <Ellipse.Effect><DropShadowEffect x:Name="BDotGlow" BlurRadius="8" ShadowDepth="0" Color="#7CF2A6" Opacity="0.9"/></Ellipse.Effect>
+              </Ellipse>
+              <TextBlock x:Name="BLive" Text="EQ ON" FontSize="11.5" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" x:Name="BClose" Style="{StaticResource BIcon}" Content="&#xE711;" Margin="8,0,0,0" ToolTip="Fold the EQ back in"/>
         </Grid>
 
         <!-- mixer -->
-        <Grid Grid.Row="2" x:Name="BMixer">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="156"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid Grid.Row="1" x:Name="BMixer">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Border Grid.Column="0" Style="{StaticResource Glass}" x:Name="BVolPanel">
-            <Grid Margin="0,16,0,14">
+            <Grid Margin="0,14,0,12">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <TextBlock Text="BOOST" Foreground="#9A97A6" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-              <Grid x:Name="BVolTrack" Grid.Row="1" Width="48" Margin="0,12" Background="Transparent" Cursor="Hand">
+              <Grid x:Name="BVolTrack" Grid.Row="1" Width="48" Margin="0,10" Background="Transparent" Cursor="Hand">
                 <Border Width="8" CornerRadius="4" Background="#22FFFFFF"/>
                 <Border x:Name="BVolFill" Width="8" CornerRadius="4" VerticalAlignment="Bottom" Height="11"/>
                 <Ellipse x:Name="BVolThumb" Width="22" Height="22" VerticalAlignment="Bottom" Fill="{StaticResource Chrome}" Stroke="#FFFFFF" StrokeThickness="1">
@@ -3054,38 +3062,47 @@ $bigEqXaml = @'
                 </Ellipse>
               </Grid>
               <StackPanel Grid.Row="2" HorizontalAlignment="Center">
-                <TextBlock x:Name="BVolText" Text="100%" FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource Chrome}" HorizontalAlignment="Center">
+                <TextBlock x:Name="BVolText" Text="100%" FontSize="27" FontWeight="SemiBold" Foreground="{StaticResource Chrome}" HorizontalAlignment="Center">
                   <TextBlock.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FFFFFF" Opacity="0.25"/></TextBlock.Effect>
                 </TextBlock>
-                <TextBlock x:Name="BVolDb" Text="+0.0 dB" Foreground="#9A97A6" FontSize="12" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="BVolDb" Text="+0.0 dB" Foreground="#9A97A6" FontSize="11.5" HorizontalAlignment="Center"/>
               </StackPanel>
             </Grid>
           </Border>
-          <Border Grid.Column="2" Style="{StaticResource Glass}" x:Name="BGraphPanel" ClipToBounds="True">
-            <Canvas x:Name="BGraph" Background="Transparent" Margin="6" ClipToBounds="True"/>
+          <Border Grid.Column="2" Style="{StaticResource Glass}" x:Name="BGraphPanel" ClipToBounds="True"
+                  ToolTip="Drag a point  ·  double-click to reset it  ·  scroll a point for fine steps, anywhere else for boost">
+            <Grid>
+              <Canvas x:Name="BGraph" Background="Transparent" Margin="6" ClipToBounds="True"/>
+              <TextBlock x:Name="BStatus" Text="" Foreground="#A9A6B4" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Top"
+                         Margin="0,8,14,0" IsHitTestVisible="False"/>
+            </Grid>
           </Border>
         </Grid>
 
         <!-- toolbar -->
-        <Grid Grid.Row="3" x:Name="BToolRow" Margin="0,14,0,0">
+        <Grid Grid.Row="2" x:Name="BToolRow" Margin="0,12,0,0">
           <WrapPanel x:Name="BTools" VerticalAlignment="Center">
-            <Button x:Name="BPresetBtn" Style="{StaticResource BBtn}" MinWidth="170" HorizontalContentAlignment="Stretch">
-              <Grid MinWidth="140">
-                <TextBlock x:Name="BPresetName" Text="Flat" HorizontalAlignment="Left"/>
+            <WrapPanel.Resources>
+              <Style TargetType="Button" BasedOn="{StaticResource BBtn}">
+                <Setter Property="Padding" Value="12,6"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="0,0,6,6"/>
+              </Style>
+            </WrapPanel.Resources>
+            <Button x:Name="BPresetBtn" MinWidth="140" HorizontalContentAlignment="Stretch">
+              <Grid MinWidth="112">
+                <TextBlock x:Name="BPresetName" Text="Flat" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" MaxWidth="100"/>
                 <TextBlock Text="&#x25BE;" HorizontalAlignment="Right" Foreground="#A9A6B4"/>
               </Grid>
             </Button>
-            <Grid Margin="0,0,8,8">
-              <TextBox x:Name="BNameBox" Width="138" Height="32" Padding="10,6" Background="#14FFFFFF" Foreground="#E9E9F0"
-                       BorderBrush="#2AFFFFFF" CaretBrush="#FFFFFF" FontSize="12.5" VerticalContentAlignment="Center"/>
-              <TextBlock x:Name="BNameHint" Text="Preset name" Foreground="#77747F" FontSize="12.5" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <Grid Margin="0,0,6,6">
+              <TextBox x:Name="BNameBox" Width="112" Height="30" Padding="9,5" Background="#14FFFFFF" Foreground="#E9E9F0"
+                       BorderBrush="#2AFFFFFF" CaretBrush="#FFFFFF" FontSize="12" VerticalContentAlignment="Center"/>
+              <TextBlock x:Name="BNameHint" Text="Preset name" Foreground="#77747F" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
-            <Button x:Name="BSave" Style="{StaticResource BBtn}" Content="+ Save"/>
-            <Button x:Name="BDelete" Style="{StaticResource BBtn}" Content="&#x2212; Delete"/>
-            <Button x:Name="BReset" Style="{StaticResource BBtn}" Content="Reset"/>
-            <Button x:Name="BExport" Style="{StaticResource BBtn}" Content="Export"/>
-            <Button x:Name="BImport" Style="{StaticResource BBtn}" Content="Import"/>
-            <Button x:Name="BBass" Style="{StaticResource BBtn}" Content="Bass lift"/>
+            <Button x:Name="BSave" Content="+ Save"/>
+            <Button x:Name="BDelete" Content="&#x2212; Delete"/>
+            <Button x:Name="BReset" Content="Reset"/>
+            <Button x:Name="BExport" Content="Export"/>
+            <Button x:Name="BImport" Content="Import"/>
           </WrapPanel>
           <Popup x:Name="BPresetPopup" PlacementTarget="{Binding ElementName=BPresetBtn}" Placement="Top" VerticalOffset="-6"
                  AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
@@ -3094,35 +3111,6 @@ $bigEqXaml = @'
             </Border>
           </Popup>
         </Grid>
-
-        <!-- footer -->
-        <StackPanel Grid.Row="4" x:Name="BFooter" HorizontalAlignment="Center" Margin="0,8,0,0">
-          <Button x:Name="BPower" Cursor="Hand" HorizontalAlignment="Center">
-            <Button.Template>
-              <ControlTemplate TargetType="Button">
-                <Border x:Name="pb" CornerRadius="17" Padding="36,10" Background="{TemplateBinding Background}" BorderBrush="#33FFFFFF" BorderThickness="1" RenderTransformOrigin="0.5,0.5">
-                  <Border.RenderTransform><ScaleTransform x:Name="psc"/></Border.RenderTransform>
-                  <ContentPresenter HorizontalAlignment="Center"/>
-                </Border>
-                <ControlTemplate.Triggers>
-                  <Trigger Property="IsPressed" Value="True">
-                    <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="psc" Storyboard.TargetProperty="ScaleX" To="0.95" Duration="0:0:0.08"/>
-                      <DoubleAnimation Storyboard.TargetName="psc" Storyboard.TargetProperty="ScaleY" To="0.95" Duration="0:0:0.08"/>
-                    </Storyboard></BeginStoryboard></Trigger.EnterActions>
-                    <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="psc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2"/>
-                      <DoubleAnimation Storyboard.TargetName="psc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2"/>
-                    </Storyboard></BeginStoryboard></Trigger.ExitActions>
-                  </Trigger>
-                </ControlTemplate.Triggers>
-              </ControlTemplate>
-            </Button.Template>
-            <Button.Effect><DropShadowEffect x:Name="BPowerGlow" BlurRadius="22" ShadowDepth="0" Color="#FFFFFF" Opacity="0.35"/></Button.Effect>
-            <TextBlock x:Name="BPowerText" Text="Turn EQ off" FontSize="14" FontWeight="SemiBold"/>
-          </Button>
-          <TextBlock x:Name="BStatus" Text="Changes apply instantly through Equalizer APO" Foreground="#85828F" FontSize="11.5" HorizontalAlignment="Center" Margin="0,7,0,0"/>
-        </StackPanel>
       </Grid>
     </Grid>
   </Border>
@@ -3287,7 +3275,7 @@ function Update-BigVol {
     if (-not $BigEq) { return }
     $vh = $BU.BVolTrack.ActualHeight
     if ($vh -le 30) { return }
-    $frac = [Math]::Min(1.0, [Math]::Max(0.0, [double]$S.Preamp / 12.0)) * (Big-Intro)
+    $frac = [Math]::Min(1.0, [Math]::Max(0.0, [double]$S.Preamp / $PRE_TOP)) * (Big-Intro)
     $BU.BVolFill.Height = 11 + $frac * ($vh - 22)
     $BU.BVolThumb.Margin = New-Object Windows.Thickness(0, 0, 0, ($frac * ($vh - 22)))
     $pct = [Math]::Round([Math]::Pow(10, [double]$S.Preamp / 20.0) * 100)
@@ -3298,7 +3286,7 @@ function Big-VolFromY([double]$y) {
     $vh = $BU.BVolTrack.ActualHeight
     if ($vh -le 30) { return }
     $v = 1 - ([double]$y - 11) / ($vh - 22)
-    $S.Preamp = [Math]::Round([Math]::Min(1.0, [Math]::Max(0.0, $v)) * 24) / 2
+    $S.Preamp = $(if ($v -ge 0.985) { $PRE_TOP } else { [Math]::Round([Math]::Min(1.0, [Math]::Max(0.0, $v)) * 24) / 2 })
     Update-Preamp; Update-BigVol; Queue-Save
 }
 
@@ -3336,19 +3324,23 @@ function Build-BigPresets {
 function Big-Note([string]$text) {
     if (-not $BigEq) { return }
     $BU.BStatus.Text = $text
-    Keys $BU.BStatus $OP @(@(0, 0.3), @(260, 1, 'Soft'))
+    Keys $BU.BStatus $OP @(@(0, 0), @(220, 1, 'Soft'))
     $bigNoteTimer.Stop(); $bigNoteTimer.Start()
 }
 $bigNoteTimer = New-Object Windows.Threading.DispatcherTimer
 $bigNoteTimer.Interval = [TimeSpan]::FromSeconds(3.5)
-$bigNoteTimer.Add_Tick({ $bigNoteTimer.Stop(); if ($BigEq) { $BU.BStatus.Text = 'Changes apply instantly through Equalizer APO' } })
+$bigNoteTimer.Add_Tick({ $bigNoteTimer.Stop(); if ($BigEq) { Anim $BU.BStatus $OP 0 400 } })
 
+function Sync-BigLook {
+    if ($BU.BBackdrop.Source -ne $UI.Backdrop.Source) { $BU.BBackdrop.Source = $UI.Backdrop.Source }
+    $BU.BBackdrop.Opacity = $UI.Backdrop.Opacity; $BU.BShade.Opacity = $UI.Shade.Opacity; $BU.BTint.Opacity = $UI.Tint.Opacity
+    if ($BU.BTintA.Color -ne $UI.TintA.Color) { $BU.BTintA.Color = $UI.TintA.Color; $BU.BTintB.Color = $UI.TintB.Color }
+}
 function Refresh-Big([switch]$Force) {
     if (-not $BigEq) { return }
     $acc = Acc
     if ($acc -ne $BEQ.AccSig) {
         Build-BigGraph
-        $BU.BTintA.Color = Col (Acc '38'); $BU.BTintB.Color = Col (Acc '00')
         $vb2 = New-Object Windows.Media.LinearGradientBrush
         $vb2.StartPoint = New-Object Windows.Point(0, 1); $vb2.EndPoint = New-Object Windows.Point(0, 0)
         $vb2.GradientStops.Add((New-Object Windows.Media.GradientStop((Col $acc), 0)))
@@ -3356,24 +3348,19 @@ function Refresh-Big([switch]$Force) {
         $BU.BVolFill.Background = $vb2
         $BU.BVolGlow.Color = Col $acc
     }
+    Sync-BigLook
     $sig = ($S.Gains -join ',') + '|' + $S.Preamp + '|' + $S.Enabled + '|' + $S.Bass + '|' + $S.Preset + '|' + $S.Active + '|' + $UserPresets.Count
     if ($sig -eq $BEQ.Sig -and -not $Force) { return }
     $prevActive = $(if ($BEQ.Sig) { ($BEQ.Sig -split '\|')[5] } else { '' })
     $BEQ.Sig = $sig
     Update-BigGraph; Update-BigVol
     $BU.BPresetName.Text = [string]$S.Preset
-    $BU.BBass.Background = $(if ($S.Bass) { Brush (Acc 'CC') } else { Brush '#1FFFFFFF' })
-    $BU.BBass.Foreground = $(if ($S.Bass) { Brush '#0C0B10' } else { Brush '#E4E4EC' })
     if ($S.Enabled) {
-        $BU.BPower.Background = $BigEq.FindResource('Chrome'); $BU.BPower.Foreground = Brush '#0C0B10'; $BU.BPowerText.Text = 'Turn EQ off'
-        $BU.BPowerGlow.Opacity = 0.35
+        $BU.BPower.Background = Brush '#1FFFFFFF'; $BU.BLive.Text = 'EQ ON'
         $BU.BDot.Fill = Brush '#7CF2A6'; $BU.BDotGlow.Color = Col '#7CF2A6'
-        $BU.BLive.Text = 'LIVE  ·  ' + $(if ($S.Active -eq 'Other') { 'all audio' } else { $S.Active }) + '  ·  0 ms added'
     } else {
-        $BU.BPower.Background = Brush '#24FFFFFF'; $BU.BPower.Foreground = Brush '#F2F2F6'; $BU.BPowerText.Text = 'Turn EQ on'
-        $BU.BPowerGlow.Opacity = 0
+        $BU.BPower.Background = Brush '#0AFFFFFF'; $BU.BLive.Text = 'EQ OFF'
         $BU.BDot.Fill = Brush '#77747F'; $BU.BDotGlow.Color = Col '#000000'
-        $BU.BLive.Text = 'OFF  ·  your audio is untouched'
     }
     if ($Force -or $prevActive -ne [string]$S.Active) { Build-BigTargets }
 }
@@ -3394,7 +3381,7 @@ function Big-Fail($err) {
     Write-Log 'eq' ('full EQ problem: ' + $msg + $where)
     $bigTimer.Stop()
     if ($BigEq) { $bw0 = $BigEq; $script:BigEq = $null; try { $bw0.Close() } catch {} }
-    try { Set-EqButtons $true } catch {}
+    try { Set-EqButtons $true; Set-ShellJoin '' } catch {}
 }
 $bigCloser = New-Object Windows.Threading.DispatcherTimer
 $bigCloser.Interval = [TimeSpan]::FromMilliseconds(240)
@@ -3412,17 +3399,49 @@ function Close-BigEq {
     $bigCloser.Start()
 }
 
-$BIG_CW = 724; $BIG_CH = 560
+$BIG_CW = 724; $BIG_CH = $CARD_H
+# a rounded rectangle where each corner can have its own radius (the seam side gets square corners)
+function New-RoundGeo([double]$w, [double]$h, [double]$tl, [double]$tr, [double]$br, [double]$bl) {
+    $geo = New-Object Windows.Media.StreamGeometry
+    $ctx = $geo.Open()
+    $ctx.BeginFigure((New-Object Windows.Point($tl, 0)), $true, $true)
+    $ctx.LineTo((New-Object Windows.Point(($w - $tr), 0)), $true, $false)
+    if ($tr -gt 0) { $ctx.ArcTo((New-Object Windows.Point($w, $tr)), (New-Object Windows.Size($tr, $tr)), 0, $false, 'Clockwise', $true, $false) }
+    $ctx.LineTo((New-Object Windows.Point($w, ($h - $br))), $true, $false)
+    if ($br -gt 0) { $ctx.ArcTo((New-Object Windows.Point(($w - $br), $h)), (New-Object Windows.Size($br, $br)), 0, $false, 'Clockwise', $true, $false) }
+    $ctx.LineTo((New-Object Windows.Point($bl, $h)), $true, $false)
+    if ($bl -gt 0) { $ctx.ArcTo((New-Object Windows.Point(0, ($h - $bl))), (New-Object Windows.Size($bl, $bl)), 0, $false, 'Clockwise', $true, $false) }
+    $ctx.LineTo((New-Object Windows.Point(0, $tl)), $true, $false)
+    if ($tl -gt 0) { $ctx.ArcTo((New-Object Windows.Point($tl, 0)), (New-Object Windows.Size($tl, $tl)), 0, $false, 'Clockwise', $true, $false) }
+    $ctx.Close(); $geo.Freeze()
+    return $geo
+}
+# the card's corners: square on the side the EQ is joined to ('' = all round)
+$ShellJoin = ''
+function Update-ShellClip {
+    $sw = $UI.Shell.ActualWidth; $sh = $UI.Shell.ActualHeight
+    if ($sw -le 0 -or $sh -le 0) { return }
+    $l = $(if ($ShellJoin -eq 'Left') { 0 } else { 19 }); $r = $(if ($ShellJoin -eq 'Right') { 0 } else { 19 })
+    $UI.ShellClip.Clip = New-RoundGeo $sw $sh $l $r $r $l
+}
+function Set-ShellJoin([string]$side) {
+    $script:ShellJoin = $side
+    $l = $(if ($side -eq 'Left') { 0 } else { 20 }); $r = $(if ($side -eq 'Right') { 0 } else { 20 })
+    $UI.Shell.CornerRadius = New-Object Windows.CornerRadius($l, $r, $r, $l)
+    $UI.Shell.BorderThickness = New-Object Windows.Thickness($(if ($side -eq 'Left') { 0 } else { 1 }), 1, $(if ($side -eq 'Right') { 0 } else { 1 }), 1)
+    Update-ShellClip
+}
 # put the panel right against the card: on the left if there's room, otherwise on the right
 function Place-BigEq {
     if (-not $BigEq) { return }
     $k0 = [double]$S.Scale
     $cardL = $window.Left + 26 * $k0; $cardR = $window.Left + (26 + $CARD_W) * $k0; $cardT = $window.Top + 22 * $k0
     $wa2 = [Windows.SystemParameters]::WorkArea
-    $leftX = $cardL - 10 * $k0 - ($BigEq.Width - 18)
+    # flush against the card, no gap: the window's seam edge is the card's edge (its shadow stops there too)
+    $leftX = $cardL - $BigEq.Width
     if (-not $BEQ.Side) { $BEQ.Side = $(if ($leftX -ge $wa2.Left - 4) { 'Left' } else { 'Right' }) }
-    $BigEq.Left = $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR + 10 * $k0 - 18 })
-    $BigEq.Top = [Math]::Max($wa2.Top - 18, [Math]::Min($cardT - 18, $wa2.Bottom - $BigEq.Height + 18))
+    $BigEq.Left = $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR })
+    $BigEq.Top = $cardT - 18
 }
 function Set-EqButtons([bool]$show) {
     $vis = $(if ($show) { 'Visible' } else { 'Collapsed' })
@@ -3437,19 +3456,28 @@ function Open-BigEq {
     } catch { Write-Log 'eq' ('full EQ window failed: ' + $_.Exception.Message); return }
     $script:BigEq = $bw
     $script:BU = @{}
-    foreach ($bn in 'BRoot','BRootScale','BTint','BTintA','BTintB','BHeader','BLogo','BDot','BDotGlow','BLive','BClose','BRootSkew','BRow1','BTargets','BMixer',
-                    'BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
-                    'BPresetBtn','BPresetName','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BBass','BPresetPopup','BPresetList',
-                    'BFooter','BPower','BPowerGlow','BPowerText','BStatus') { $BU[$bn] = $bw.FindName($bn) }
+    foreach ($bn in 'BRoot','BRootScale','BRootSkew','BClip','BBackdrop','BShade','BTint','BTintA','BTintB','BHeader','BLogo','BDot','BDotGlow','BLive','BClose',
+                    'BRow1','BTargets','BMixer','BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
+                    'BPresetBtn','BPresetName','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BPresetPopup','BPresetList',
+                    'BPower','BStatus') { $BU[$bn] = $bw.FindName($bn) }
     $BU.BLogo.Source = $markBmp
     try { $bw.Icon = $window.Icon } catch {}
     # it's part of the widget: no taskbar entry of its own, stays with the widget, swings out from the card's edge
     $bw.Owner = $window
     $k0 = [double]$S.Scale
     $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
-    $bw.Width = $BIG_CW * $k0 + 36; $bw.Height = $BIG_CH * $k0 + 36
+    $bw.Width = $BIG_CW * $k0 + 18; $bw.Height = $BIG_CH * $k0 + 36
     Place-BigEq
-    $BU.BRoot.RenderTransformOrigin = New-Object Windows.Point($(if ($BEQ.Side -eq 'Left') { 1 } else { 0 }), 0.5)
+    $joinL = ($BEQ.Side -eq 'Left')
+    $BU.BRoot.RenderTransformOrigin = New-Object Windows.Point($(if ($joinL) { 1 } else { 0 }), 0.5)
+    $BU.BRoot.Margin = $(if ($joinL) { New-Object Windows.Thickness(18, 18, 0, 18) } else { New-Object Windows.Thickness(0, 18, 18, 18) })
+    $BU.BRoot.CornerRadius = $(if ($joinL) { New-Object Windows.CornerRadius(20, 0, 0, 20) } else { New-Object Windows.CornerRadius(0, 20, 20, 0) })
+    $BU.BRoot.BorderThickness = $(if ($joinL) { New-Object Windows.Thickness(1, 1, 0, 1) } else { New-Object Windows.Thickness(0, 1, 1, 1) })
+    $BU.BClip.Add_SizeChanged({ param($src, $e)
+        $jl = ($BEQ.Side -eq 'Left'); $rr = 19
+        $src.Clip = New-RoundGeo $src.ActualWidth $src.ActualHeight $(if ($jl) { $rr } else { 0 }) $(if ($jl) { 0 } else { $rr }) $(if ($jl) { 0 } else { $rr }) $(if ($jl) { $rr } else { 0 }) })
+    # the card squares off its corners on the same side, so the two read as one panel
+    Set-ShellJoin $(if ($joinL) { 'Left' } else { 'Right' })
     # while it's out, the widget shows the player and its own EQ buttons step aside
     if (-not $S.Expanded) { Expand-Now }
     if ($S.View -ne 'Player') { Show-View 'Player' }
@@ -3479,7 +3507,8 @@ function Open-BigEq {
         if ($BU.BPresetPopup.IsOpen) { return }
         $step = 0.5 * [Math]::Sign($e.Delta)
         if ($BU.BGraph.IsMouseOver -and $BEQ.Hover -ge 0) { Big-SetGain $BEQ.Hover ($S.Gains[$BEQ.Hover] + $step); Big-Tip $BEQ.Hover }
-        else { $S.Preamp = [Math]::Min(12.0, [Math]::Max(0.0, [double]$S.Preamp + $step)); Update-Preamp; Update-BigVol; Queue-Save }
+        else { $np2 = [double]$S.Preamp + $step; if ($np2 -ge 12) { $np2 = $PRE_TOP }; if ($step -lt 0 -and $S.Preamp -gt 12) { $np2 = 11.5 }
+               $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, $np2)); Update-Preamp; Update-BigVol; Queue-Save }
         $e.Handled = $true })
     # boost slider
     $BU.BVolTrack.Add_MouseLeftButtonDown({ param($src, $e) $BEQ.VolDrag = $true; [void]$BU.BVolTrack.CaptureMouse(); Big-VolFromY ($e.GetPosition($BU.BVolTrack).Y); $e.Handled = $true })
@@ -3510,8 +3539,6 @@ function Open-BigEq {
     $BU.BReset.Add_Click({
         $S.Bass = $false; $S.Preset = 'Flat'; $S.Preamp = 0.0
         Tween-To @(0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Update-Preamp; Build-Chips; Queue-Save; Big-Note 'Back to flat'; Refresh-Big -Force })
-    $BU.BBass.Add_Click({ $S.Bass = -not $S.Bass; Mark-Custom; Build-Chips; Update-Graph; Queue-Save; Refresh-Big -Force
-        Big-Note $(if ($S.Bass) { 'Bass lift on: a gentle low shelf around 105 Hz' } else { 'Bass lift off' }) })
     $BU.BExport.Add_Click({
         $dlg = New-Object Microsoft.Win32.SaveFileDialog
         $dlg.Filter = 'Unmusique EQ (*.json)|*.json'; $dlg.FileName = $(if ($S.Preset -and $S.Preset -ne 'Custom') { [string]$S.Preset } else { 'My EQ' }) + '.json'
@@ -3534,7 +3561,7 @@ function Open-BigEq {
                 if ($BuiltIn.Contains($pn) -or $pn -eq 'Custom') { $pn = $pn + ' (imported)' }
                 $UserPresets[$pn] = @{ Gains = [double[]]$ig; Bass = [bool]$jo.Bass }
                 Save-Presets
-                if ($null -ne $jo.Preamp) { $S.Preamp = [Math]::Min(12.0, [Math]::Max(0.0, [double]$jo.Preamp)); Update-Preamp }
+                if ($null -ne $jo.Preamp) { $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$jo.Preamp)); Update-Preamp }
                 Apply-Preset $pn
                 Big-Note ('Imported "' + $pn + '"'); Refresh-Big -Force
             } catch { Big-Note "That file isn't an EQ preset" }
@@ -3542,7 +3569,7 @@ function Open-BigEq {
     $BU.BPower.Add_Click({ $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; Refresh-Big -Force })
     $bw.Add_Closed({
         $script:BigEq = $null; $bigTimer.Stop(); $BEQ.Curve = $null
-        Set-EqButtons $true
+        Set-EqButtons $true; Set-ShellJoin ''
         $leaveTimer.Stop(); $leaveTimer.Start() })
 
     # opening: the panel springs up, its rows cascade in, the curve rises from flat and the boost fills
@@ -3556,7 +3583,7 @@ function Open-BigEq {
         Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.92), @(520, 1, 'Out'))
         Keys $BU.BRootSkew ([Windows.Media.SkewTransform]::AngleYProperty) @(@(0, $skew0), @(560, 0, 'Out'))
         $ri = 0
-        foreach ($row in $BU.BHeader, $BU.BRow1, $BU.BMixer, $BU.BToolRow, $BU.BFooter) {
+        foreach ($row in $BU.BHeader, $BU.BMixer, $BU.BToolRow) {
             $rt = New-Object Windows.Media.TranslateTransform 0, 18; $row.RenderTransform = $rt
             Keys $row $OP @(@(0, 0), @((90 + $ri * 70), 0, 'Linear'), @((390 + $ri * 70), 1, 'Soft'))
             Tween $rt $TY 18 0 520 (90 + $ri * 70) 'Out'
@@ -3637,7 +3664,7 @@ $Sl = @{
     Pre  = @{ Tgt = 0.0; Disp = 0.0; Fast = $false; Track = $UI.PreTrack;  Fill = $UI.PreFill;  Thumb = $UI.PreThumb;  Half = 8.0 }
 }
 $Sl.Vol.Tgt = [double]$M.Vol; $Sl.Vol.Disp = $Sl.Vol.Tgt
-$Sl.Pre.Tgt = [double]$S.Preamp / 12.0; $Sl.Pre.Disp = $Sl.Pre.Tgt
+$Sl.Pre.Tgt = [Math]::Min(1.0, [double]$S.Preamp / $PRE_TOP); $Sl.Pre.Disp = $Sl.Pre.Tgt
 $Smooth = @{ Last = [DateTime]::Now }
 
 function Draw-Slider($d) {
@@ -3684,7 +3711,8 @@ $UI.PreTrack.Add_MouseEnter({ Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $U
 $UI.PreTrack.Add_MouseLeave({ if (-not $M.PreDrag) { Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $UI.PreThumbScale 4 6 $false $true } })
 # scroll the wheel over the preamp for half-dB steps
 $UI.PreTrack.Add_MouseWheel({ param($src, $e)
-    $S.Preamp = [Math]::Min([double]12.0, [Math]::Max([double]0.0, [double]$S.Preamp + 0.5 * [Math]::Sign($e.Delta)))
+    $wp = [double]$S.Preamp + 0.5 * [Math]::Sign($e.Delta); if ($wp -ge 12) { $wp = $PRE_TOP } elseif ($e.Delta -lt 0 -and $S.Preamp -gt 12) { $wp = 11.5 }
+    $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max([double]0.0, $wp))
     Update-Preamp; Queue-Save; $e.Handled = $true })
 
 # ------------------------------------------------------------------ timers
@@ -4135,13 +4163,14 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.5.3'
+$AppVersion = '1.5.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The full EQ now swings out from the side of the widget like a hinged panel, attached to the card, instead of opening as a separate window
-- It opens on whichever side has room, moves with the widget when you drag it, and swings back shut when you press the expand button again, the X or Esc
-- While it's out, the widget's EQ buttons step aside and the card stays open on the player
-- Still only one Unmusique on the taskbar
+- The full EQ and the widget are now one connected panel: no gap, square corners where they join, same height
+- The full EQ now uses the same album-art colours as the widget (blurred art, shade and tint) and changes with every song
+- The boost now goes all the way to 400% (+12 dB) in both the full EQ and the widget
+- Tidier full EQ: the EQ picker sits in the header, the on/off button is a small pill next to it, and the tips moved into a tooltip so nothing overlaps
+- Removed the "osu! clarity" preset and the Bass lift button from the full EQ toolbar
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

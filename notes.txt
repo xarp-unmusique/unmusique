@@ -1,5 +1,6 @@
-tags: New features, Visual polish
-- The full EQ now swings out from the side of the widget like a hinged panel, attached to the card, instead of opening as a separate window
-- It opens on whichever side has room, moves with the widget when you drag it, and swings back shut when you press the expand button again, the X or Esc
-- While it's out, the widget's EQ buttons step aside and the card stays open on the player
-- Still only one Unmusique on the taskbar
+tags: Visual polish, Bug fixes
+- The full EQ and the widget are now one connected panel: no gap, square corners where they join, same height
+- The full EQ now uses the same album-art colours as the widget (blurred art, shade and tint) and changes with every song
+- The boost now goes all the way to 400% (+12 dB) in both the full EQ and the widget
+- Tidier full EQ: the EQ picker sits in the header, the on/off button is a small pill next to it, and the tips moved into a tooltip so nothing overlaps
+- Removed the "osu! clarity" preset and the Bass lift button from the full EQ toolbar
