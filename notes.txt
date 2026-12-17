@@ -1,4 +1,5 @@
-tags: Bug fixes, Quality of life
-- Fixed: opening the full EQ crashed Unmusique
-- The full EQ and the widget are now one window: the widget folds into the full EQ when you open it and springs back when you close it, so there's only ever one Unmusique on the taskbar
-- If something ever goes wrong inside the full EQ, only that view closes; the widget keeps running
+tags: New features, Visual polish
+- The full EQ now swings out from the side of the widget like a hinged panel, attached to the card, instead of opening as a separate window
+- It opens on whichever side has room, moves with the widget when you drag it, and swings back shut when you press the expand button again, the X or Esc
+- While it's out, the widget's EQ buttons step aside and the card stays open on the player
+- Still only one Unmusique on the taskbar

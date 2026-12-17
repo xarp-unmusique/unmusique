@@ -1179,7 +1179,7 @@ $leaveTimer = New-Object Windows.Threading.DispatcherTimer
 $leaveTimer.Interval = [TimeSpan]::FromMilliseconds(900)
 $leaveTimer.Add_Tick({
     $leaveTimer.Stop()
-    if (-not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
+    if (-not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
 })
 $UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded) { $hoverTimer.Start() } })
 $UI.Shell.Add_MouseLeave({ $hoverTimer.Stop(); $leaveTimer.Start() })
@@ -2929,8 +2929,8 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 $bigEqXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unmusique EQ" Width="920" Height="640" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        Topmost="True" ShowInTaskbar="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Title="Unmusique EQ" Width="760" Height="596" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
     <LinearGradientBrush x:Key="Chrome" StartPoint="0,0" EndPoint="0,1">
@@ -2981,7 +2981,9 @@ $bigEqXaml = @'
   </Window.Resources>
 
   <Border x:Name="BRoot" Margin="18" CornerRadius="26" BorderThickness="1" RenderTransformOrigin="0.5,0.5" Opacity="0">
-    <Border.RenderTransform><ScaleTransform x:Name="BRootScale" ScaleX="0.94" ScaleY="0.94"/></Border.RenderTransform>
+    <Border.RenderTransform><TransformGroup>
+      <ScaleTransform x:Name="BRootScale" ScaleX="0.04" ScaleY="0.92"/><SkewTransform x:Name="BRootSkew" AngleY="0"/>
+    </TransformGroup></Border.RenderTransform>
     <Border.BorderBrush>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
         <GradientStop Color="#55FFFFFF" Offset="0"/><GradientStop Color="#14FFFFFF" Offset="0.5"/><GradientStop Color="#30FFFFFF" Offset="1"/>
@@ -3024,8 +3026,7 @@ $bigEqXaml = @'
                 <TextBlock x:Name="BLive" Text="LIVE" Foreground="#CFCDD8" FontSize="11.5" FontWeight="SemiBold"/>
               </StackPanel>
             </Border>
-            <Button x:Name="BMin" Style="{StaticResource BIcon}" Content="&#xE921;" ToolTip="Minimize"/>
-            <Button x:Name="BClose" Style="{StaticResource BIcon}" Content="&#xE711;" ToolTip="Back to the widget"/>
+            <Button x:Name="BClose" Style="{StaticResource BIcon}" Content="&#xE711;" ToolTip="Fold the EQ back in"/>
           </StackPanel>
         </Grid>
 
@@ -3130,7 +3131,7 @@ $bigEqXaml = @'
 $BigEq = $null
 $BU = @{}
 $BEQ = @{ W = 0; H = 0; PadL = 50; PadR = 22; PadT = 22; PadB = 34; Curve = $null; Fill = $null; Nodes = @(); Scales = @(); Tip = $null; TipText = $null
-          Drag = -1; Hover = -1; Sig = ''; AccSig = ''; VolDrag = $false; IntroAt = [DateTime]::MinValue; DelArm = ''; DelAt = [DateTime]::MinValue; HidMain = $false }
+          Drag = -1; Hover = -1; Sig = ''; AccSig = ''; VolDrag = $false; IntroAt = [DateTime]::MinValue; DelArm = ''; DelAt = [DateTime]::MinValue; Side = '' }
 
 function BX([double]$f) { $BEQ.PadL + 10 + [Math]::Log10($f / 32.0) / [Math]::Log10(16000 / 32.0) * ($BEQ.W - $BEQ.PadL - $BEQ.PadR - 20) }
 function BY([double]$db) { $BEQ.PadT + ($EQ_MAX - $db) / (2 * $EQ_MAX) * ($BEQ.H - $BEQ.PadT - $BEQ.PadB) }
@@ -3393,7 +3394,7 @@ function Big-Fail($err) {
     Write-Log 'eq' ('full EQ problem: ' + $msg + $where)
     $bigTimer.Stop()
     if ($BigEq) { $bw0 = $BigEq; $script:BigEq = $null; try { $bw0.Close() } catch {} }
-    if ($BEQ.HidMain -and -not $MiniOn) { $BEQ.HidMain = $false; try { Return-FromBigEq } catch {} }
+    try { Set-EqButtons $true } catch {}
 }
 $bigCloser = New-Object Windows.Threading.DispatcherTimer
 $bigCloser.Interval = [TimeSpan]::FromMilliseconds(240)
@@ -3401,60 +3402,63 @@ $bigCloser.Add_Tick({ $bigCloser.Stop(); if ($BigEq) { try { $BigEq.Close() } ca
 
 function Close-BigEq {
     if (-not $BigEq -or $bigCloser.IsEnabled) { return }
-    Anim $BU.BRoot $OP 0 200 0 'Soft'
-    Anim $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleXProperty) 0.95 220 0 'In'
-    Anim $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) 0.95 220 0 'In'
+    # swings back shut into the card
+    $skew1 = $(if ($BEQ.Side -eq 'Left') { 9 } else { -9 })
+    Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, $BU.BRootScale.ScaleX), @(300, 0.04, 'In'))
+    Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, $BU.BRootScale.ScaleY), @(300, 0.92, 'In'))
+    Keys $BU.BRootSkew ([Windows.Media.SkewTransform]::AngleYProperty) @(@(0, 0), @(300, $skew1, 'In'))
+    Keys $BU.BRoot $OP @(@(0, 1), @(200, 1, 'Linear'), @(300, 0, 'Soft'))
+    $bigCloser.Interval = [TimeSpan]::FromMilliseconds(310)
     $bigCloser.Start()
 }
 
-function Return-FromBigEq {
-    # the widget springs back in where it was
-    Snap $UI.WinGrid $OP 0
-    $window.Show(); [void]$window.Activate()
-    $MainZoom.CenterX = $UI.WinGrid.ActualWidth / 2; $MainZoom.CenterY = $UI.WinGrid.ActualHeight / 3
-    $MainZoom.BeginAnimation($ZoomSX, $null); $MainZoom.BeginAnimation($ZoomSY, $null)
-    Keys $MainZoom $ZoomSX @(@(0, 1.12), @(420, 1, 'Back'))
-    Keys $MainZoom $ZoomSY @(@(0, 1.12), @(420, 1, 'Back'))
-    Anim $UI.WinGrid $OP 1 240 0 'Soft'
+$BIG_CW = 724; $BIG_CH = 560
+# put the panel right against the card: on the left if there's room, otherwise on the right
+function Place-BigEq {
+    if (-not $BigEq) { return }
+    $k0 = [double]$S.Scale
+    $cardL = $window.Left + 26 * $k0; $cardR = $window.Left + (26 + $CARD_W) * $k0; $cardT = $window.Top + 22 * $k0
+    $wa2 = [Windows.SystemParameters]::WorkArea
+    $leftX = $cardL - 10 * $k0 - ($BigEq.Width - 18)
+    if (-not $BEQ.Side) { $BEQ.Side = $(if ($leftX -ge $wa2.Left - 4) { 'Left' } else { 'Right' }) }
+    $BigEq.Left = $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR + 10 * $k0 - 18 })
+    $BigEq.Top = [Math]::Max($wa2.Top - 18, [Math]::Min($cardT - 18, $wa2.Bottom - $BigEq.Height + 18))
 }
+function Set-EqButtons([bool]$show) {
+    $vis = $(if ($show) { 'Visible' } else { 'Collapsed' })
+    $UI.EqBtn.Visibility = $vis; $UI.EqExpandBtn.Visibility = $vis
+}
+$window.Add_LocationChanged({ if ($BigEq) { try { Place-BigEq } catch {} } })
+$window.Add_IsVisibleChanged({ if (-not $window.IsVisible -and $BigEq) { try { $BigEq.Close() } catch {} } })
 function Open-BigEq {
-    if ($BigEq) { $BigEq.WindowState = 'Normal'; $BigEq.Show(); [void]$BigEq.Activate(); return }
+    if ($BigEq) { [void]$BigEq.Activate(); return }
     try {
         $bw = [Windows.Markup.XamlReader]::Parse($bigEqXaml)
     } catch { Write-Log 'eq' ('full EQ window failed: ' + $_.Exception.Message); return }
     $script:BigEq = $bw
     $script:BU = @{}
-    foreach ($bn in 'BRoot','BRootScale','BTint','BTintA','BTintB','BHeader','BLogo','BDot','BDotGlow','BLive','BMin','BClose','BRow1','BTargets','BMixer',
+    foreach ($bn in 'BRoot','BRootScale','BTint','BTintA','BTintB','BHeader','BLogo','BDot','BDotGlow','BLive','BClose','BRootSkew','BRow1','BTargets','BMixer',
                     'BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
                     'BPresetBtn','BPresetName','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BBass','BPresetPopup','BPresetList',
                     'BFooter','BPower','BPowerGlow','BPowerText','BStatus') { $BU[$bn] = $bw.FindName($bn) }
     $BU.BLogo.Source = $markBmp
     try { $bw.Icon = $window.Icon } catch {}
-    # one window at a time: the widget folds away while the full EQ is open (so there's only one taskbar entry)
-    $BEQ.HidMain = $false
-    if ($window.IsVisible -and -not $MiniOn) {
-        $BEQ.HidMain = $true
-        $wl = $window.Left + $window.ActualWidth / 2; $wt = $window.Top + $window.ActualHeight / 2
-        $bw.WindowStartupLocation = 'Manual'
-        $wa2 = [Windows.SystemParameters]::WorkArea
-        $bw.Left = [Math]::Max($wa2.Left, [Math]::Min($wl - $bw.Width / 2, $wa2.Right - $bw.Width))
-        $bw.Top = [Math]::Max($wa2.Top, [Math]::Min($wt - $bw.Height / 2, $wa2.Bottom - $bw.Height))
-        $MainZoom.CenterX = $UI.WinGrid.ActualWidth / 2; $MainZoom.CenterY = $UI.WinGrid.ActualHeight / 3
-        Zoom-Main 1 1.12 220 'In'
-        $foldOut = New-Object Windows.Media.Animation.DoubleAnimation
-        $foldOut.From = 1; $foldOut.To = 0; $foldOut.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(200))
-        $foldOut.Add_Completed({
-            if (-not $BigEq) { return }
-            $window.Hide()
-            Snap $UI.WinGrid $OP 1; Snap $MainZoom $ZoomSX 1; Snap $MainZoom $ZoomSY 1 })
-        $UI.WinGrid.BeginAnimation($OP, $foldOut)
-    }
-    $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null
+    # it's part of the widget: no taskbar entry of its own, stays with the widget, swings out from the card's edge
+    $bw.Owner = $window
+    $k0 = [double]$S.Scale
+    $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
+    $bw.Width = $BIG_CW * $k0 + 36; $bw.Height = $BIG_CH * $k0 + 36
+    Place-BigEq
+    $BU.BRoot.RenderTransformOrigin = New-Object Windows.Point($(if ($BEQ.Side -eq 'Left') { 1 } else { 0 }), 0.5)
+    # while it's out, the widget shows the player and its own EQ buttons step aside
+    if (-not $S.Expanded) { Expand-Now }
+    if ($S.View -ne 'Player') { Show-View 'Player' }
+    Set-EqButtons $false
+    $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null; $BEQ.Side = ''
     # drag the window by its header; buttons still work
     $BU.BHeader.Add_MouseLeftButtonDown({ param($src, $e)
         if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
         try { $BigEq.DragMove() } catch {} })
-    $BU.BMin.Add_Click({ $BigEq.WindowState = 'Minimized' })
     $BU.BClose.Add_Click({ Close-BigEq })
     $bw.Add_PreviewKeyDown({ param($src, $e) if ($e.Key -eq 'Escape' -and -not $BU.BNameBox.IsKeyboardFocused) { Close-BigEq; $e.Handled = $true } })
     # graph: drag a point, double-click resets it, scroll a point for 0.5 dB steps, scroll elsewhere for boost
@@ -3538,15 +3542,19 @@ function Open-BigEq {
     $BU.BPower.Add_Click({ $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; Refresh-Big -Force })
     $bw.Add_Closed({
         $script:BigEq = $null; $bigTimer.Stop(); $BEQ.Curve = $null
-        if ($BEQ.HidMain -and -not $MiniOn) { $BEQ.HidMain = $false; Return-FromBigEq } })
+        Set-EqButtons $true
+        $leaveTimer.Stop(); $leaveTimer.Start() })
 
     # opening: the panel springs up, its rows cascade in, the curve rises from flat and the boost fills
     $bw.Add_ContentRendered({ try {
         $BEQ.IntroAt = [DateTime]::Now.AddMilliseconds(260)
         Refresh-Big -Force
-        Anim $BU.BRoot $OP 1 260 0 'Soft'
-        Anim $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleXProperty) 1 560 0 'Back'
-        Anim $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) 1 560 0 'Back'
+        # swings out from the card like a door on a hinge: thin and tilted, opening wide with a little overshoot
+        $skew0 = $(if ($BEQ.Side -eq 'Left') { 9 } else { -9 })
+        Keys $BU.BRoot $OP @(@(0, 0), @(160, 1, 'Soft'))
+        Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 0.04), @(620, 1, 'Back'))
+        Keys $BU.BRootScale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.92), @(520, 1, 'Out'))
+        Keys $BU.BRootSkew ([Windows.Media.SkewTransform]::AngleYProperty) @(@(0, $skew0), @(560, 0, 'Out'))
         $ri = 0
         foreach ($row in $BU.BHeader, $BU.BRow1, $BU.BMixer, $BU.BToolRow, $BU.BFooter) {
             $rt = New-Object Windows.Media.TranslateTransform 0, 18; $row.RenderTransform = $rt
@@ -3565,7 +3573,7 @@ function Open-BigEq {
     $bw.Show()
 }
 
-$UI.EqExpandBtn.Add_Click({ try { Open-BigEq } catch { Big-Fail $_ } })
+$UI.EqExpandBtn.Add_Click({ try { if ($BigEq) { Close-BigEq } else { Open-BigEq } } catch { Big-Fail $_ } })
 
 # ------------------------------------------------------------------ accent colour (any colour you like)
 $AccentList = @('#D2354C', '#FF8FC0', '#F2B35B', '#9BE36A', '#5ED6C8', '#8FB8FF', '#A98BFF', '#E6E6EE')
@@ -3735,7 +3743,7 @@ function Update-TrayItems {
     if ($Tray.Lyrics) { $Tray.Lyrics.Checked = [bool]$S.Lyrics }
     if ($Tray.Startup) { $Tray.Startup.Checked = (Test-Startup) }
 }
-function Show-Widget { if ($BigEq) { $BigEq.WindowState = 'Normal'; $BigEq.Show(); [void]$BigEq.Activate(); return }; if ($MiniOn) { Restore-FromLogo; return }; $window.Show(); [void]$window.Activate() }
+function Show-Widget { if ($MiniOn) { Restore-FromLogo; return }; $window.Show(); [void]$window.Activate() }
 $oneTimer = New-Object Windows.Threading.DispatcherTimer
 $oneTimer.Interval = [TimeSpan]::FromMilliseconds(350)
 $oneTimer.Add_Tick({ try { if ($OneShow.WaitOne(0)) { Show-Widget; if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' } } } catch {} })
@@ -3955,6 +3963,7 @@ $mainFxDone.Add_Tick({ $mainFxDone.Stop(); if (-not $MiniOn) { $UI.WinGrid.Effec
 
 function Minimize-ToLogo {
     if ($MiniOn) { return }
+    if ($BigEq) { try { $BigEq.Close() } catch {} }
     $script:MiniOn = $true
     $orbHider.Stop(); $mainFxDone.Stop()
     $k = [double]$S.Scale
@@ -4126,12 +4135,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.5.2'
+$AppVersion = '1.5.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed: opening the full EQ crashed Unmusique
-- The full EQ and the widget are now one window: the widget folds into the full EQ when you open it and springs back when you close it, so there's only ever one Unmusique on the taskbar
-- If something ever goes wrong inside the full EQ, only that view closes; the widget keeps running
+- The full EQ now swings out from the side of the widget like a hinged panel, attached to the card, instead of opening as a separate window
+- It opens on whichever side has room, moves with the widget when you drag it, and swings back shut when you press the expand button again, the X or Esc
+- While it's out, the widget's EQ buttons step aside and the card stays open on the player
+- Still only one Unmusique on the taskbar
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
