@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.15.3",
+  "date": "2026-12-17",
+  "tags": "channels, cables",
+  "notes": [
+   "Cables now get their channel names by themselves (Unmusique Game Cable, Unmusique Spotify Cable, Unmusique Mic Cable), so the naming buttons are gone.",
+   "It happens whenever a channel's cable doesn't have its name yet: after setup, or when you pick a different cable. If you say no to Windows' admin prompt, Unmusique won't ask again for those cables."
+  ]
+ },
+ {
   "version": "1.15.2",
   "date": "2026-12-17",
   "tags": "volume",

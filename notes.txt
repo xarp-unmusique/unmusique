@@ -1,3 +1,3 @@
-tags: volume
-The volume slider now goes from 0% (silent) all the way up to 400%, and shows the % right on it.
-It moves in even steps of 5% (scroll over it for the same steps). Hover the number to see it in dB.
+tags: channels, cables
+Cables now get their channel names by themselves (Unmusique Game Cable, Unmusique Spotify Cable, Unmusique Mic Cable), so the naming buttons are gone.
+It happens whenever a channel's cable doesn't have its name yet: after setup, or when you pick a different cable. If you say no to Windows' admin prompt, Unmusique won't ask again for those cables.
