@@ -5843,12 +5843,12 @@ $bigEqXaml = @'
           </Grid.ColumnDefinitions>
           <Button x:Name="BClose" Style="{StaticResource BRound}" Content="&#xE76B;" ToolTip="Fold the EQ back in"/>
           <!-- the status shrinks (with ...) before anything else gets pushed out -->
-          <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,12,0" LastChildFill="True" Background="#01000000">
+          <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,12,0" LastChildFill="True">
             <TextBlock DockPanel.Dock="Left" Text="Equalizer" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
             <Ellipse DockPanel.Dock="Left" x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" VerticalAlignment="Center" Margin="14,1,7,0">
               <Ellipse.Effect><DropShadowEffect x:Name="BDotGlow" BlurRadius="8" ShadowDepth="0" Color="#7CF2A6" Opacity="0.9"/></Ellipse.Effect>
             </Ellipse>
-            <TextBlock x:Name="BLive" Text="" Foreground="#A9A6B4" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="BLive" Text="" Foreground="#A9A6B4" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
           <Border Grid.Column="2" x:Name="BRow1" Visibility="Collapsed" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Padding="3"
                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -6393,6 +6393,7 @@ function Open-BigEq {
     $window.Width = ($WIN_W + $BIG_CW) * $k0
     $UI.WingHost.Children.Clear(); [void]$UI.WingHost.Children.Add($wg)
     $BU.BClose.Content = [string][char]$(if ($BEQ.Side -eq 'Left') { 0xE76C } else { 0xE76B })
+    $BU.BClose.Add_Click({ try { Close-BigEq } catch { Big-Fail $_; try { Close-BigEq -Instant } catch {} } })
 
     # graph: drag a point, double-click resets it, scroll a point for 0.5 dB steps, scroll elsewhere for boost
     $BU.BGraph.Add_MouseLeftButtonDown({ param($src, $e)
@@ -7557,11 +7558,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.6'
+$AppVersion = '1.12.7'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the "Token is not valid" start-up error (the White option in Lyric colour got split into letters).
-Fixed the channel volume bars in the EQ page and the full EQ's channel sidebar not showing.
+The full EQ's fold-in arrow (top left) now closes it again.
+Only the green "set up channels" text in the full EQ's top bar opens the Channels page now, not the whole empty space next to it.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

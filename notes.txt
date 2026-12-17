@@ -1,3 +1,3 @@
 tags: Bug fixes
-Fixed the "Token is not valid" start-up error (the White option in Lyric colour got split into letters).
-Fixed the channel volume bars in the EQ page and the full EQ's channel sidebar not showing.
+The full EQ's fold-in arrow (top left) now closes it again.
+Only the green "set up channels" text in the full EQ's top bar opens the Channels page now, not the whole empty space next to it.

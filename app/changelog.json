@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.12.7",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "The full EQ's fold-in arrow (top left) now closes it again.",
+   "Only the green \"set up channels\" text in the full EQ's top bar opens the Channels page now, not the whole empty space next to it."
+  ]
+ },
+ {
   "version": "1.12.6",
   "date": "2026-12-17",
   "tags": "Bug fixes",
