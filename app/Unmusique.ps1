@@ -810,14 +810,23 @@ $xaml = @'
                              TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="26,0"/>
                 </Grid>
                 <!-- what's playing it: Spotify, iTunes, SoundCloud (in Chrome), VLC... -->
-                <Border x:Name="SourceBadge" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,44,0,0" CornerRadius="9" Background="#8C0B0B0E"
-                        Padding="8,3,9,3" Opacity="0" IsHitTestVisible="False">
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="SourceIcon" Text="&#xE768;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#C9C6D4" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                    <TextBlock x:Name="SourceText" Text="" Foreground="#E6E6EE" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </Border>
-                <Button x:Name="ProfileBtn" Style="{StaticResource Chip}" Background="#8C0B0B0E" HorizontalAlignment="Left" VerticalAlignment="Top"
+                <!-- top left: what's playing it, and (for browser videos) the button to watch the video right here -->
+                <StackPanel x:Name="SourceRow" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,9,0,0">
+                  <Border x:Name="SourceBadge" CornerRadius="13" Background="#8C0B0B0E" Height="30" Padding="11,0,12,0" Opacity="0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock x:Name="SourceIcon" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="11.5" Foreground="#C9C6D4" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                      <TextBlock x:Name="SourceText" Text="" Foreground="#F4F4F8" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Border>
+                  <Button x:Name="VideoBtn" Style="{StaticResource Chip}" Background="#8C0B0B0E" Height="30" Margin="6,0,0,0" Padding="10,0,12,0" Visibility="Collapsed"
+                          ToolTip="Watch this video right here in the card">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE714;" FontFamily="{StaticResource Icons}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                      <TextBlock x:Name="VideoBtnText" Text="Watch" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <Button x:Name="ProfileBtn" Visibility="Collapsed" Style="{StaticResource Chip}" Background="#8C0B0B0E" HorizontalAlignment="Left" VerticalAlignment="Top"
                         Margin="9,9,0,0" ToolTip="Swap EQ: all audio, Spotify or browser">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="ProfileIcon" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,7,0">
@@ -834,7 +843,6 @@ $xaml = @'
                   <Button x:Name="PopOutBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE8A7;" Visibility="Collapsed" ToolTip="Pop the video out into its own player"/>
                 </StackPanel>
                 <StackPanel x:Name="ArtButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0">
-                  <Button x:Name="VideoBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE714;" Margin="0,0,8,0" ToolTip="Live YouTube video from your browser"/>
                   <Button x:Name="EqBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE9E9;" Margin="0,0,8,0" ToolTip="Equalizer"/>
                   <Button x:Name="SetBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE713;" Margin="0,0,8,0" ToolTip="Settings: lyrics, colour and fonts"/>
                   <Button x:Name="MiniBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE921;" ToolTip="Minimize to the logo (click the logo to bring it back)"/>
@@ -973,7 +981,11 @@ $xaml = @'
                 <Ellipse x:Name="EqDot" Width="7" Height="7" Fill="#7CF2A6" VerticalAlignment="Center" Margin="0,0,7,0"/>
                 <TextBlock x:Name="EqStatus" Text="" Foreground="#A9A6B4" FontSize="12" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
-              <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Margin="0,12,0,0" Height="200" ClipToBounds="True">
+              <!-- which EQ you're editing: all three stay saved and play at once -->
+              <Border CornerRadius="15" Background="#14FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,10,0,0" Padding="3" HorizontalAlignment="Stretch">
+                <UniformGrid x:Name="EqTargets" Rows="1" Columns="3"/>
+              </Border>
+              <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Margin="0,10,0,0" Height="168" ClipToBounds="True">
                 <Canvas x:Name="Graph" Background="Transparent" ClipToBounds="True"/>
               </Border>
               <Grid Margin="2,14,2,0">
@@ -1221,7 +1233,7 @@ $xaml = @'
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
 $UI = @{}
 foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Backdrop2','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
-               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','LyricsBtn','EqBtn',
+               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
                'WingHost','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
@@ -2089,19 +2101,25 @@ function Get-BrowserSite([string]$proc) {
     return ''
 }
 $SourceIcons = @{ Spotify = [string][char]0xE8D6; Browser = [string][char]0xE774; Video = [string][char]0xE714; Other = [string][char]0xE8D6 }
+function Update-VideoBtn([bool]$isB) {
+    $show = ($isB -or $VideoOn -or $PopOpen)
+    $UI.VideoBtn.Visibility = $(if ($show) { 'Visible' } else { 'Collapsed' })
+    $UI.VideoBtnText.Text = $(if ($VideoOn -or $PopOpen) { 'Video on' } else { 'Watch' })
+}
 function Update-Source([switch]$Force) {
     if (-not $M.App) { $UI.SourceText.Text = ''; Anim $UI.SourceBadge $OP 0 200; return }
     $isB = (([string]$M.Proc).ToLowerInvariant() -match $BrowserIds)
     $site = $(if ($isB) { Get-BrowserSite ([string]$M.Proc) } else { '' })
     $lbl = $(if ($site) { $site } else { [string]$M.App })
     $M.Source = $lbl
+    Update-VideoBtn $isB
     if ($UI.SourceText.Text -eq $lbl -and -not $Force) { return }
     $UI.SourceText.Text = $lbl
     $UI.SourceIcon.Text = $(if ($site -in 'YouTube', 'Twitch', 'Netflix', 'Kick') { $SourceIcons.Video } elseif ($isB -and -not $site) { $SourceIcons.Browser } else { $SourceIcons.Other })
     $UI.SourceBadge.ToolTip = $(if ($site) { 'Playing on ' + $site + ' in ' + $M.App } else { 'Playing in ' + $M.App })
     $UI.ArtBox.ToolTip = $UI.SourceBadge.ToolTip
     if (-not $M.Artist) { $UI.PillArtist.Text = $lbl; $UI.CardArtist.Text = $lbl }
-    if (-not $VideoOn -or $UI.ArtButtons.Opacity -gt 0.5) { Keys $UI.SourceBadge $OP @(@(0, 0), @(320, 1, 'Soft')) }
+    Keys $UI.SourceBadge $OP @(@(0, 0), @(320, 1, 'Soft'))
 }
 $srcTimer = New-Object Windows.Threading.DispatcherTimer
 $srcTimer.Interval = [TimeSpan]::FromSeconds(3)
@@ -3210,8 +3228,7 @@ $vidTimer.Add_Tick({
 # in video mode the buttons + shading fade away until you hover the card
 function Set-ArtChrome([bool]$show) {
     $to = $(if ($show) { 1 } else { 0 })
-    foreach ($el in $UI.ArtButtons, $UI.ProfileBtn, $UI.ArtShade, $UI.VideoTools) { Anim $el $OP $to 260 0 'Soft' }
-    if ($UI.SourceText.Text) { Anim $UI.SourceBadge $OP $to 260 0 'Soft' }
+    foreach ($el in $UI.ArtButtons, $UI.SourceRow, $UI.ArtShade, $UI.VideoTools) { Anim $el $OP $to 260 0 'Soft' }
 }
 $UI.ArtBox.Add_MouseEnter({ if ($VideoOn) { Set-ArtChrome $true } })
 $UI.ArtBox.Add_MouseLeave({ if ($VideoOn) { Set-ArtChrome $false } })
@@ -3570,7 +3587,7 @@ function Toggle-HideBrowser {
 }
 $UI.HideBrowserBtn.Add_Click({ Toggle-HideBrowser })
 $UI.PopOutBtn.Add_Click({ Open-PopOut })
-$UI.VideoBtn.Add_Click({ if ($PopOpen) { Close-PopOut $true } else { Set-VideoMode (-not $VideoOn) } })
+$UI.VideoBtn.Add_Click({ if ($PopOpen) { Close-PopOut $true } else { Set-VideoMode (-not $VideoOn) }; try { Update-VideoBtn (([string]$M.Proc).ToLowerInvariant() -match $BrowserIds) } catch {} })
 $UI.VideoLayer.Add_MouseLeftButtonDown({ param($src, $e) if ($e.ClickCount -ge 2 -and $VideoOk) { [UmMirror]::Focus() } })
 
 $UI.LyricsBtn.Add_Click({
@@ -3853,7 +3870,24 @@ function Profile-Label([string]$p) { if ($p -eq 'Other') { return 'All audio' } 
 $ProfileIcons = @{ Other = [string][char]0xE767; Spotify = [string][char]0xE8D6; Browser = [string][char]0xE774 }
 
 # corner button on the album art: which EQ you're editing (all three stay saved; the one that's ON follows the music)
+function Build-EqTargets {
+    $UI.EqTargets.Children.Clear()
+    foreach ($tn in 'Other', 'Spotify', 'Browser') {
+        $tb = New-Object Windows.Controls.Button; $tb.Style = $window.FindResource('Chip'); $tb.Tag = $tn
+        $tb.Margin = New-Object Windows.Thickness(0); $tb.HorizontalContentAlignment = 'Center'; $tb.Height = 28
+        $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
+        $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ProfileIcons[$tn]; $ic.FontFamily = $window.FindResource('Icons'); $ic.FontSize = 11; $ic.VerticalAlignment = 'Center'; $ic.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
+        $tx = New-Object Windows.Controls.TextBlock; $tx.Text = Profile-Label $tn; $tx.FontSize = 12; $tx.FontWeight = [Windows.FontWeights]::Bold; $tx.VerticalAlignment = 'Center'
+        [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tx); $tb.Content = $sp
+        if ($S.Edit -eq $tn) { $tb.Background = $window.FindResource('Chrome'); $tb.Foreground = Brush '#0C0B10' }
+        else { $tb.Background = Brush '#00FFFFFF'; $tb.Foreground = Brush '#C9C6D4' }
+        $tb.ToolTip = $(if ($tn -eq 'Other') { 'Edit the EQ for everything you hear' } else { 'Edit the ' + $tn + ' EQ' })
+        $tb.Add_Click({ param($src, $e) Set-Target ([string]$src.Tag) })
+        [void]$UI.EqTargets.Children.Add($tb)
+    }
+}
 function Update-Seg {
+    try { Build-EqTargets } catch {}
     $UI.ProfileText.Text = Profile-Label $S.Edit
     $UI.ProfileIcon.Text = $ProfileIcons[$S.Edit]
     $UI.ProfileBtn.ToolTip = 'Editing the ' + (Profile-Label $S.Edit) + ' EQ. Click to edit another one.' + "`n" + 'All three stay saved; nothing switches by itself.'
@@ -6557,16 +6591,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.0'
+$AppVersion = '1.10.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Community presets: browse EQ presets other listeners shared, try one with a click, save it to yours, or publish your own. Look for the gold Community button in the EQ, the full EQ and its preset list.
-Per-app EQ (new green section in Settings): Spotify, Browser and All audio EQs can all play at the same time with a free virtual audio cable. Explains why the download is needed and walks you through it.
-The EQ no longer switches by itself; the corner button just picks which EQ you're editing.
-Minimized logo: new Style setting with Mi amor, Fete de la vanille and Ciao (a snake that circles the logo while music plays). Each has its own colours, or use the album / any colour.
-The card now shows what's actually playing it: iTunes, Apple Music, VLC, Deezer, SoundCloud or YouTube in your browser, and more.
-Clicking xarp in the credit now opens the Discord profile.
-App volume keeps working when an app plays through a virtual cable.
+The big EQ button on the album art is gone. The top left now shows what's playing it (Spotify, iTunes, SoundCloud...).
+The video button moved next to it and only shows up when something is playing in your browser: press Watch to see the video in the card.
+Picking which EQ to edit (All audio / Spotify / Browser) is now a switch right inside the EQ page.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
