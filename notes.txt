@@ -1,4 +1,5 @@
-tags: channels
-The Browser channel is back. Browsers only ever play to Windows' default output, so while Browser is on, its cable becomes the default: YouTube, Twitch and anything else left on "default" get their own EQ and volume, and everything still ends up on your speakers.
-Turning Browser or Channels off, or closing Unmusique, puts your speakers back as the default.
-Browser uses Voicemeeter's 4th cable and sets itself up like the others.
+tags: channels, speed
+The Channels page is much faster: Unmusique reads which apps are playing in the background, so the widget no longer stalls, and the "Playing right now" list updates on its own every second or two.
+Your picks show straight away and stick: an app you put on a channel stays there, even after it restarts.
+Automatic sorting now fixes apps that are on the wrong channel (like a browser stuck on Spotify): games to Game, voice chat to Chat, music to Spotify, browsers to Browser. Apps that choose their own output (like Discord set to a cable) are left alone.
+Removed the "Sort everything now" button; sorting just happens.
