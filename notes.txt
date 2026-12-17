@@ -1,5 +1,2 @@
-tags: New features, Bug fixes, Visual polish
-- Fixed the seam between the EQ and the widget: the EQ's rounded corners were drawn on the wrong side, leaving square outer corners and dark notches where the panels meet. Now the outer corners are rounded like the card and the join is flat and seamless
-- New in Settings: Lyric colour. Pick white, "same colour as the album cover" (the swatch shows the cover itself, and the colour glides along with each song), or any colour
-- It colours the lyric under the pill, on the card and next to the minimized logo
-- The Settings page now scrolls smoothly as one page, so nothing is squeezed
+tags: Visual polish
+- New hover tips everywhere: dark rounded glass with a soft shadow that fades and rises in, instead of the plain white Windows box

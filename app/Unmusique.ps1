@@ -581,6 +581,36 @@ $xaml = @'
         ResizeMode="NoResize" Topmost="True" ShowInTaskbar="True"
         FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
+    <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Placement" Value="Top"/>
+      <Setter Property="VerticalOffset" Value="-2"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border x:Name="tb" Margin="12" CornerRadius="10" Background="#F2141217" BorderBrush="#30FFFFFF" BorderThickness="1"
+                  Padding="11,7" MaxWidth="270" Opacity="0" RenderTransformOrigin="0.5,1">
+            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="ts" ScaleX="0.96" ScaleY="0.96"/><TranslateTransform x:Name="tt" Y="5"/></TransformGroup></Border.RenderTransform>
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
+            <ContentPresenter TextElement.Foreground="#ECECF2" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+              <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsOpen" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="tb" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
+                <DoubleAnimation Storyboard.TargetName="tt" Storyboard.TargetProperty="Y" From="5" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleX" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleY" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
     <LinearGradientBrush x:Key="Chrome" StartPoint="0,0" EndPoint="0,1">
       <GradientStop Color="#FFFFFF" Offset="0"/>
       <GradientStop Color="#DDDDE6" Offset="0.42"/>
@@ -2783,6 +2813,36 @@ $popXaml = @'
         Title="Unmusique video" Width="512" Height="288" MinWidth="240" MinHeight="135" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False">
   <Window.Resources>
+    <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Placement" Value="Top"/>
+      <Setter Property="VerticalOffset" Value="-2"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border x:Name="tb" Margin="12" CornerRadius="10" Background="#F2141217" BorderBrush="#30FFFFFF" BorderThickness="1"
+                  Padding="11,7" MaxWidth="270" Opacity="0" RenderTransformOrigin="0.5,1">
+            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="ts" ScaleX="0.96" ScaleY="0.96"/><TranslateTransform x:Name="tt" Y="5"/></TransformGroup></Border.RenderTransform>
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
+            <ContentPresenter TextElement.Foreground="#ECECF2" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+              <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsOpen" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="tb" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
+                <DoubleAnimation Storyboard.TargetName="tt" Storyboard.TargetProperty="Y" From="5" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleX" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleY" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
     <Style x:Key="PopBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#F4F4F8"/>
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
@@ -3211,6 +3271,36 @@ $bigEqXaml = @'
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" WindowStartupLocation="Manual"
         FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
+    <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Placement" Value="Top"/>
+      <Setter Property="VerticalOffset" Value="-2"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border x:Name="tb" Margin="12" CornerRadius="10" Background="#F2141217" BorderBrush="#30FFFFFF" BorderThickness="1"
+                  Padding="11,7" MaxWidth="270" Opacity="0" RenderTransformOrigin="0.5,1">
+            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="ts" ScaleX="0.96" ScaleY="0.96"/><TranslateTransform x:Name="tt" Y="5"/></TransformGroup></Border.RenderTransform>
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
+            <ContentPresenter TextElement.Foreground="#ECECF2" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+              <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsOpen" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="tb" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
+                <DoubleAnimation Storyboard.TargetName="tt" Storyboard.TargetProperty="Y" From="5" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleX" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleY" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
     <LinearGradientBrush x:Key="Chrome" StartPoint="0,0" EndPoint="0,1">
       <GradientStop Color="#FFFFFF" Offset="0"/><GradientStop Color="#DDDDE6" Offset="0.42"/><GradientStop Color="#8A8A96" Offset="0.52"/>
       <GradientStop Color="#D2D2DC" Offset="0.74"/><GradientStop Color="#FFFFFF" Offset="1"/>
@@ -4293,6 +4383,38 @@ $orbXaml = @'
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Unmusique" Width="412" Height="112" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" Opacity="0">
+  <Window.Resources>
+    <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Placement" Value="Top"/>
+      <Setter Property="VerticalOffset" Value="-2"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border x:Name="tb" Margin="12" CornerRadius="10" Background="#F2141217" BorderBrush="#30FFFFFF" BorderThickness="1"
+                  Padding="11,7" MaxWidth="270" Opacity="0" RenderTransformOrigin="0.5,1">
+            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="ts" ScaleX="0.96" ScaleY="0.96"/><TranslateTransform x:Name="tt" Y="5"/></TransformGroup></Border.RenderTransform>
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
+            <ContentPresenter TextElement.Foreground="#ECECF2" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+              <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsOpen" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="tb" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
+                <DoubleAnimation Storyboard.TargetName="tt" Storyboard.TargetProperty="Y" From="5" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleX" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleY" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
   <Grid x:Name="OrbRoot" Width="412" Height="112">
     <!-- the current lyric line, to the left of the logo -->
     <Grid x:Name="OrbLyric" Width="290" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0" ClipToBounds="False">
@@ -4679,13 +4801,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.6.4'
+$AppVersion = '1.6.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Fixed the seam between the EQ and the widget: the EQ's rounded corners were drawn on the wrong side, leaving square outer corners and dark notches where the panels meet. Now the outer corners are rounded like the card and the join is flat and seamless
-- New in Settings: Lyric colour. Pick white, "same colour as the album cover" (the swatch shows the cover itself, and the colour glides along with each song), or any colour
-- It colours the lyric under the pill, on the card and next to the minimized logo
-- The Settings page now scrolls smoothly as one page, so nothing is squeezed
+- New hover tips everywhere: dark rounded glass with a soft shadow that fades and rises in, instead of the plain white Windows box
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -4763,6 +4882,36 @@ $updXaml = @'
         Title="Unmusique update" Width="360" Height="470" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
   <Window.Resources>
+    <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Placement" Value="Top"/>
+      <Setter Property="VerticalOffset" Value="-2"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border x:Name="tb" Margin="12" CornerRadius="10" Background="#F2141217" BorderBrush="#30FFFFFF" BorderThickness="1"
+                  Padding="11,7" MaxWidth="270" Opacity="0" RenderTransformOrigin="0.5,1">
+            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="ts" ScaleX="0.96" ScaleY="0.96"/><TranslateTransform x:Name="tt" Y="5"/></TransformGroup></Border.RenderTransform>
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
+            <ContentPresenter TextElement.Foreground="#ECECF2" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+              <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsOpen" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="tb" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
+                <DoubleAnimation Storyboard.TargetName="tt" Storyboard.TargetProperty="Y" From="5" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleX" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleY" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
     <Style x:Key="UBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#F4F4F8"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
