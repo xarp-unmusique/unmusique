@@ -3016,7 +3016,11 @@ public static class UmKeys {
     }
 }
 '@
+$keysPre = [powershell]::Create()
+[void]$keysPre.AddScript({ param($src) Start-Sleep -Seconds 8; try { Add-Type -TypeDefinition $src -Language CSharp -ErrorAction Stop } catch {} }).AddArgument($keysCs)
+[void]$keysPre.BeginInvoke()
 function Press-PlayerKey([string]$proc, [byte]$vk) {
+    if ($null -eq $KeysOk -and ('UmKeys' -as [type])) { $script:KeysOk = $true }
     if ($null -eq $KeysOk) { try { Add-Type -TypeDefinition $keysCs -Language CSharp -ErrorAction Stop; $script:KeysOk = $true } catch { $script:KeysOk = $false; Write-Log 'keys' $_.Exception.Message } }
     if (-not $KeysOk) { return 'failed' }
     $r = [string][UmKeys]::Press($proc, $vk, $true)
@@ -3061,7 +3065,9 @@ try {
                 $name = ''
                 if ($btn) { try { $name = [string]$btn.Current.Name } catch { $btn = $null } }
                 if ($name -notmatch '(?i)shuffle') { $btn = $null }
-                if (-not $btn -and ([DateTime]::Now - $lastFind).TotalSeconds -gt 5) {
+                # searching Spotify's whole window is heavy: when the button isn't there, look less and less often (up to once a minute)
+                if (-not $findGap) { $findGap = 5 }
+                if (-not $btn -and ([DateTime]::Now - $lastFind).TotalSeconds -gt $findGap) {
                     $lastFind = [DateTime]::Now
                     $sp = Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
                     if ($sp) {
@@ -3078,7 +3084,7 @@ try {
                             $y = 0.0; try { $y = $b.Current.BoundingRectangle.Y } catch {}
                             if ($y -gt $bestY) { $best = $b; $bestY = $y }
                         }
-                        if ($best) { $btn = $best; $name = [string]$best.Current.Name }
+                        if ($best) { $btn = $best; $name = [string]$best.Current.Name; $findGap = 5 } else { $findGap = [Math]::Min(60, $findGap * 2) }
                     }
                 }
                 if ($btn) {
@@ -5264,12 +5270,23 @@ function Load-Router {
 }
 function Is-CableName([string]$n) { return ($n -match 'CABLE|VB-Audio|Virtual|Voicemeeter|VAC|Unmusique|Hi-?Fi Cable') }
 # playback devices: @{ Id; Name; Cable }
-function Get-Outputs {
+$DevCache = @{ OutAt = [DateTime]::MinValue; Out = @(); InAt = [DateTime]::MinValue; In = @() }
+function Get-Outputs([switch]$Fresh) {
+    if (-not $Fresh -and ([DateTime]::Now - $DevCache.OutAt).TotalMilliseconds -lt 2500) { return $DevCache.Out }
+    $list = @(Get-OutputsNow); $DevCache.Out = $list; $DevCache.OutAt = [DateTime]::Now
+    return $list
+}
+function Get-OutputsNow {
     $list = @(); if (-not (Load-Router)) { return $list }
     foreach ($ln in @([UmRoute]::Outputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $list += @{ Id = $pp[0]; Name = $pp[1]; Cable = (Is-CableName $pp[1]) } } }
     return $list
 }
-function Get-Inputs {
+function Get-Inputs([switch]$Fresh) {
+    if (-not $Fresh -and ([DateTime]::Now - $DevCache.InAt).TotalMilliseconds -lt 2500) { return $DevCache.In }
+    $list = @(Get-InputsNow); $DevCache.In = $list; $DevCache.InAt = [DateTime]::Now
+    return $list
+}
+function Get-InputsNow {
     $list = @(); if (-not (Load-Router)) { return $list }
     foreach ($ln in @([UmRoute]::Inputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $list += @{ Id = $pp[0]; Name = $pp[1]; Cable = (Is-CableName $pp[1]) } } }
     return $list
@@ -5486,6 +5503,7 @@ function Find-CableInput([string]$renderId) {
     return ''
 }
 function Invoke-Renames($jobs) {
+    $DevCache.OutAt = [DateTime]::MinValue; $DevCache.InAt = [DateTime]::MinValue
     $res = @(); foreach ($jb in $jobs) { $res += [string][UmRoute]::Rename($jb[0], $jb[1]) }
     if ($res -contains 'denied') {
         # Windows only lets an administrator rename sound devices: one permission prompt does it
@@ -5533,6 +5551,7 @@ function Rename-AllCables([switch]$Quiet) {
     if (-not $jobs.Count) { if (-not $Quiet) { Set-Note 'Your cables already have their Unmusique names' }; return }
     $res = @(Invoke-Renames $jobs)
     $bad = @($res | Where-Object { $_ -ne 'ok' })
+    $DevCache.OutAt = [DateTime]::MinValue; $DevCache.InAt = [DateTime]::MinValue
     if ($bad.Count) { $S.NameSkip = (@($jobs | ForEach-Object { $_[0] + '=' + $_[1] }) -join ';'); Queue-Save } else { $S.NameSkip = '' }
     if (-not $bad.Count) { Set-Note ('Named ' + $list.Count + ' cables: ' + ($list -join ', ') + '. Apps may need a restart to show the new names.') }
     elseif ($res -contains 'cancelled') { Set-Note 'Renaming was cancelled' }
@@ -5570,6 +5589,7 @@ function Check-RenamePending {
 }
 # every few seconds: keep paths running, follow device changes, sort new apps
 $CableIdsSeen = $null
+$ChanTick = 0
 $chanTimer = New-Object Windows.Threading.DispatcherTimer
 $chanTimer.Interval = [TimeSpan]::FromSeconds(3)
 $chanTimer.Add_Tick({ try {
@@ -5583,8 +5603,9 @@ $chanTimer.Add_Tick({ try {
         # first look this session, or the cables changed: make sure they carry their channel names
         $chanTimer.Stop(); try { Auto-NameCables } catch {} finally { $chanTimer.Start() }
     }
-    Release-StrayApps
-    if ($S.AutoSort) { [void](Auto-SortApps) }
+    $script:ChanTick++
+    if ($ChanTick % 4 -eq 0) { Release-StrayApps }
+    if ($S.AutoSort -and $ChanTick % 2 -eq 0) { [void](Auto-SortApps) }
     foreach ($cn in $ChanApp) {
         $cab = [string]$S[('Route' + $cn)]
         if (-not $cab -or -not $S.MutedSpares.ContainsKey($cab)) { $SpareQuiet.Remove($cn); continue }
@@ -5614,7 +5635,7 @@ $CableFree = @(
 $CableReg = @{ 'VB-CABLE' = 'VB:Audio Virtual Cable|VB-Audio Virtual Cable$|^VB-CABLE'; 'Hi-Fi Cable' = 'Hi-?Fi Cable'; 'Voicemeeter Banana' = 'Voicemeeter'; 'VB-CABLE A+B' = 'Cable A\+B|CABLE-A'; 'VB-CABLE C+D' = 'Cable C\+D|CABLE-C' }
 $CableNameCache = @{ At = [DateTime]::MinValue; Names = @() }
 function Get-InstalledCableNames {
-    if (([DateTime]::Now - $CableNameCache.At).TotalSeconds -lt 8) { return $CableNameCache.Names }
+    if (([DateTime]::Now - $CableNameCache.At).TotalSeconds -lt 60) { return $CableNameCache.Names }
     $names = @()
     try { $names += @(Get-Outputs | ForEach-Object { $_.Name }); $names += @(Get-Inputs | ForEach-Object { $_.Name }) } catch {}
     foreach ($rk in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') {
@@ -6025,7 +6046,7 @@ function Do-PerApp([string]$act) {
         }
         'download' { Open-Url $CableUrl }
         'appsound' { try { Start-Process 'ms-settings:apps-volume' } catch {} }
-        'refresh' { $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Refresh-PerApp }
+        'refresh' { $DevCache.OutAt = [DateTime]::MinValue; $DevCache.InAt = [DateTime]::MinValue; $CableNameCache.At = [DateTime]::MinValue; $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Refresh-PerApp }
         'cable' { $S[('Route' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp; if ($pp[2]) { $window.Dispatcher.BeginInvoke([Action]{ Auto-NameCables }, [Windows.Threading.DispatcherPriority]::Background) | Out-Null } }
         'out' { $S.OutId = $pp[1]; $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'chout' { $S[('Out' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
@@ -6492,6 +6513,7 @@ function Show-Welcome([switch]$Preview) {
     Keys $wst ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 0.5), @(420, 1, 'Out'))
     Keys $wtt $TY @(@(0, 14), @(560, 0, 'Out'))
     Keys $blur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 14), @(160, 14, 'Linear'), @(560, 0, 'Out'))
+    $welcomeUnblur.Tag = $pan; $welcomeUnblur.Start()
     # ...the picture spins in and its ring draws round it...
     if ($avBox) {
         Keys $avBox $OP @(@(0, 0), @(200, 0, 'Linear'), @(460, 1, 'Soft'))
@@ -6530,6 +6552,7 @@ $welcomeOut.Add_Tick({ $welcomeOut.Stop(); try {
     $i = 0
     foreach ($tb in @($wp0.Words)) { $d0 = 30 * $i; Keys $tb $OP @(@(0, $tb.Opacity), @($d0, $tb.Opacity, 'Linear'), @(($d0 + 220), 0, 'Soft')); Keys $tb.RenderTransform $TY @(@(0, 0), @($d0, 0, 'Linear'), @(($d0 + 260), -10, 'In')); $i++ }
     foreach ($ln in @($wp0.Lines)) { Keys $ln $OP @(@(0, $ln.Opacity), @(200, 0, 'Soft')) }
+    try { $welcomeUnblur.Stop(); $wp0.Host.Children[0].Child.Effect = $wp0.Blur } catch {}
     Keys $wp0.Blur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 0), @(140, 0, 'Linear'), @(440, 12, 'In'))
     Keys $wp0.Scale ([Windows.Media.ScaleTransform]::ScaleXProperty) @(@(0, 1), @(160, 1, 'Linear'), @(480, 0.25, 'In'))
     Keys $wp0.Scale ([Windows.Media.ScaleTransform]::ScaleYProperty) @(@(0, 1), @(260, 1, 'Linear'), @(480, 0.55, 'In'))
@@ -6537,6 +6560,9 @@ $welcomeOut.Add_Tick({ $welcomeOut.Stop(); try {
     Keys $wp0.Host $OP @(@(0, 1), @(260, 1, 'Linear'), @(480, 0, 'Soft'))
     $welcomeClose.Start()
 } catch {} })
+$welcomeUnblur = New-Object Windows.Threading.DispatcherTimer
+$welcomeUnblur.Interval = [TimeSpan]::FromMilliseconds(650)
+$welcomeUnblur.Add_Tick({ $welcomeUnblur.Stop(); try { if ($welcomeUnblur.Tag) { $welcomeUnblur.Tag.Effect = $null } } catch {} })
 $welcomeClose = New-Object Windows.Threading.DispatcherTimer
 $welcomeClose.Interval = [TimeSpan]::FromMilliseconds(520)
 $welcomeClose.Add_Tick({ $welcomeClose.Stop(); try { if ($WelcomeWin) { $WelcomeWin.Close(); $script:WelcomeWin = $null } } catch {} })
@@ -8939,11 +8965,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.15.3'
+$AppVersion = '1.15.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Cables now get their channel names by themselves (Unmusique Game Cable, Unmusique Spotify Cable, Unmusique Mic Cable), so the naming buttons are gone.
-It happens whenever a channel's cable doesn't have its name yet: after setup, or when you pick a different cable. If you say no to Windows' admin prompt, Unmusique won't ask again for those cables.
+Smoother widget: fixed the lag the recent additions caused.
+Sound devices are looked up once and shared instead of many times a second, channel upkeep does its heavier work less often, and the cable check doesn't keep reading the registry.
+Spotify's shuffle button search backs off when it can't find the button, instead of searching Spotify's whole window every few seconds.
+The welcome card drops its blur once it's open, and Spotify's shortcut helper gets ready in the background so the first shuffle click doesn't freeze.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

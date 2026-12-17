@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.15.4",
+  "date": "2026-12-17",
+  "tags": "speed",
+  "notes": [
+   "Smoother widget: fixed the lag the recent additions caused.",
+   "Sound devices are looked up once and shared instead of many times a second, channel upkeep does its heavier work less often, and the cable check doesn't keep reading the registry.",
+   "Spotify's shuffle button search backs off when it can't find the button, instead of searching Spotify's whole window every few seconds.",
+   "The welcome card drops its blur once it's open, and Spotify's shortcut helper gets ready in the background so the first shuffle click doesn't freeze."
+  ]
+ },
+ {
   "version": "1.15.3",
   "date": "2026-12-17",
   "tags": "channels, cables",
