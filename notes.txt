@@ -1,4 +1,3 @@
 tags: New features, Bug fixes
-Per-app EQ now has its own green page that explains simply what it does. A green prompt shows up over the EQ when the Spotify or Browser EQ can't play on its own yet, and the full EQ's status turns into a green link to it.
-New Buttons section in Settings: make the buttons Dark, Light, Outline or the album's colour, choose how strong they are and add a shadow, so they're easy to see on any cover.
-Fixed the dotted black box that sometimes showed around buttons.
+New Game & Chat outputs (on the Per-app EQ page): two outputs called "Unmusique Game" and "Unmusique Chat" that you can pick in any app - your game on one, Discord on the other - each with its own volume slider in Unmusique. They use free virtual cables (VB-CABLE A+B gives two), and Unmusique can name them for you.
+Fete de la vanille: the white sticker edge, the shadow and the shine now move together with the logo on every beat.

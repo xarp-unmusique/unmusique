@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.11.0",
+  "date": "2026-12-17",
+  "tags": "New features, Bug fixes",
+  "notes": [
+   "New Game & Chat outputs (on the Per-app EQ page): two outputs called \"Unmusique Game\" and \"Unmusique Chat\" that you can pick in any app - your game on one, Discord on the other - each with its own volume slider in Unmusique. They use free virtual cables (VB-CABLE A+B gives two), and Unmusique can name them for you.",
+   "Fete de la vanille: the white sticker edge, the shadow and the shine now move together with the logo on every beat."
+  ]
+ },
+ {
   "version": "1.10.7",
   "date": "2026-12-17",
   "tags": "New features, Bug fixes",

@@ -481,7 +481,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; PerApp = $false; RouteSpotify = ''; RouteBrowser = ''; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; ChatMix = $false; RouteGame = ''; RouteChat = ''; GameVol = 1.0; ChatVol = 1.0; BtnStrength = 'normal'; BtnShadow = $false; PerApp = $false; RouteSpotify = ''; RouteBrowser = ''; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -525,6 +525,11 @@ try {
         if ([string]$o.LogoColor -eq 'design') { $S.LogoColor = 'design' }
         if ($o.CommAuthor) { $S.CommAuthor = [string]$o.CommAuthor }
         if ($o.AppEqSeen) { $S.AppEqSeen = $true }
+        if ($null -ne $o.ChatMix) { $S.ChatMix = [bool]$o.ChatMix }
+        if ($o.RouteGame) { $S.RouteGame = [string]$o.RouteGame }
+        if ($o.RouteChat) { $S.RouteChat = [string]$o.RouteChat }
+        if ($null -ne $o.GameVol) { $S.GameVol = [Math]::Max(0.0, [Math]::Min(1.0, [double]$o.GameVol)) }
+        if ($null -ne $o.ChatVol) { $S.ChatVol = [Math]::Max(0.0, [Math]::Min(1.0, [double]$o.ChatVol)) }
         if ([string]$o.BtnStyle -in 'soft', 'dark', 'light', 'outline', 'accent') { $S.BtnStyle = [string]$o.BtnStyle }
         if ([string]$o.BtnStrength -in 'subtle', 'normal', 'strong') { $S.BtnStrength = [string]$o.BtnStrength }
         if ($null -ne $o.BtnShadow) { $S.BtnShadow = [bool]$o.BtnShadow }
@@ -591,7 +596,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.PerApp = [bool]$S.PerApp; $st.RouteSpotify = [string]$S.RouteSpotify; $st.RouteBrowser = [string]$S.RouteBrowser; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.ChatMix = [bool]$S.ChatMix; $st.RouteGame = [string]$S.RouteGame; $st.RouteChat = [string]$S.RouteChat; $st.GameVol = [double]$S.GameVol; $st.ChatVol = [double]$S.ChatVol; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.PerApp = [bool]$S.PerApp; $st.RouteSpotify = [string]$S.RouteSpotify; $st.RouteBrowser = [string]$S.RouteBrowser; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -4122,7 +4127,7 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 # Unmusique picks that up, applies that app's EQ, and plays it to your speakers. So each app keeps its own EQ at once.
 # The engine (UmRoute) is compiled only when per-app EQ is switched on, so a problem there can never stop Unmusique.
 $RouteOk = $false; $RouteFail = ''
-$RouteIds = @{ Spotify = ''; Browser = '' }
+$RouteIds = @{ Spotify = ''; Browser = ''; Game = ''; Chat = '' }
 $RouteProcs = @{ Spotify = @('spotify'); Browser = @('chrome', 'msedge', 'firefox', 'opera', 'brave', 'vivaldi', 'arc', 'librewolf', 'waterfox', 'zen', 'thorium', 'yandex') }
 $PerAppGreen = @{ Hot = '#3DDC84'; Soft = '#9BF0BE'; Bg = '#143DDC84'; Bd = '#383DDC84'; Text = '#CFF7DE' }
 $routeCs = @'
@@ -4161,6 +4166,8 @@ public static class UmRoute
         [PreserveSig] int GetCount(out int count);
         [PreserveSig] int GetAt(int index, out PROPERTYKEY key);
         [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+        [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT value);
+        [PreserveSig] int Commit();
     }
     [StructLayout(LayoutKind.Sequential)] struct PROPERTYKEY { public Guid fmtid; public int pid; }
     [StructLayout(LayoutKind.Sequential)] struct PROPVARIANT { public ushort vt; public ushort r1, r2, r3; public IntPtr p; public IntPtr p2; }
@@ -4246,6 +4253,29 @@ public static class UmRoute
         string s = (v.vt == 31 && v.p != IntPtr.Zero) ? Marshal.PtrToStringUni(v.p) : "";
         PropVariantClear(ref v);
         return s ?? "";
+    }
+
+    // renames a playback device (what apps show in their output list), e.g. a virtual cable to "Unmusique Game".
+    // Returns "ok", "denied" (needs to be run as administrator) or an error.
+    static PROPERTYKEY PKEY_DeviceDesc = new PROPERTYKEY { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 2 };
+    public static string Rename(string deviceId, string newName) {
+        try {
+            IMMDevice d; if (Enum().GetDevice(deviceId, out d) != 0 || d == null) return "device not found";
+            IPropertyStore ps; int hr = d.OpenPropertyStore(2 /* STGM_READWRITE */, out ps);
+            if (hr == unchecked((int)0x80070005)) return "denied";
+            if (hr != 0 || ps == null) return "error " + hr.ToString("X8");
+            PROPVARIANT v = new PROPVARIANT(); v.vt = 31; v.p = Marshal.StringToCoTaskMemUni(newName);
+            PROPERTYKEY k = PKEY_DeviceDesc;
+            try {
+                hr = ps.SetValue(ref k, ref v);
+                if (hr == unchecked((int)0x80070005)) return "denied";
+                if (hr != 0) return "error " + hr.ToString("X8");
+                hr = ps.Commit();
+                if (hr == unchecked((int)0x80070005)) return "denied";
+                return hr == 0 ? "ok" : "error " + hr.ToString("X8");
+            } finally { Marshal.FreeCoTaskMem(v.p); }
+        } catch (UnauthorizedAccessException) { return "denied"; }
+        catch (Exception ex) { return "error: " + ex.Message; }
     }
 
     // every playback device as "id|name" lines
@@ -4512,13 +4542,14 @@ function Get-Cables {
     $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
     foreach ($ln in @([UmRoute]::Outputs())) {
         $parts = ([string]$ln).Split('|', 2); if ($parts.Count -lt 2) { continue }
-        if ($parts[1] -match 'CABLE|Virtual|VB-Audio|Voicemeeter|VAC') { $list += @{ Id = $parts[0]; Name = $parts[1]; IsDefault = ($parts[0] -eq $def) } }
+        if ($parts[1] -match 'CABLE|Virtual|VB-Audio|Voicemeeter|VAC|Unmusique') { $list += @{ Id = $parts[0]; Name = $parts[1]; IsDefault = ($parts[0] -eq $def) } }
     }
     return $list
 }
 # each app's EQ is played as the difference from All audio, because the speakers still apply All audio on top
 function Update-Routes {
-    if (-not $S.PerApp) { if ($RouteOk) { try { [UmRoute]::StopAll() } catch {} }; $RouteIds.Spotify = ''; $RouteIds.Browser = ''; return }
+    if ($S.ChatMix -and (Load-Router)) { try { Update-Channels } catch {} }
+    if (-not $S.PerApp) { if ($RouteOk) { foreach ($pn0 in 'Spotify', 'Browser') { try { [UmRoute]::Stop($pn0) } catch {}; $RouteIds[$pn0] = '' } }; return }
     if (-not (Load-Router)) { return }
     $base = $S.Profiles['Other']
     foreach ($pn in 'Spotify', 'Browser') {
@@ -4591,13 +4622,132 @@ function Add-PerAppEntry {
     $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
     $gr = New-Object Windows.Controls.Grid
     $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 0, 26, 0)
-    [void]$sp.Children.Add((New-GreenText 'Give Spotify and your browser their own EQ' '#ECECF2' 13 $true))
+    [void]$sp.Children.Add((New-GreenText 'Per-app EQ and Game & Chat outputs' '#ECECF2' 13 $true))
     [void]$sp.Children.Add((New-GreenText $(if ($S.PerApp) { 'On. Tap to see how it''s going.' } else { 'Off. Tap to see what it does and turn it on.' }) '#8FA597' 11 $false))
     [void]$gr.Children.Add($sp)
     $ar = New-GreenText ([string][char]0xE76C) $PerAppGreen.Hot 12 $false; $ar.FontFamily = $window.FindResource('Icons'); $ar.HorizontalAlignment = 'Right'; $ar.VerticalAlignment = 'Center'
     [void]$gr.Children.Add($ar); $card.Child = $gr
     $card.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-View 'AppEq' })
     [void]$UI.SetMore.Children.Add($card)
+}
+# ---- Game & Chat: two outputs called "Unmusique Game" and "Unmusique Chat" that you pick in any app (game, Discord...),
+# each with its own volume here, like a mixer. Each one is a virtual cable that Unmusique plays to your speakers.
+$ChanNames = @('Game', 'Chat')
+$ChanUI = @{}
+function Update-Channels {
+    if (-not $RouteOk) { return }
+    foreach ($cn in $ChanNames) {
+        $id = $(if ($S.ChatMix) { [string]$S[('Route' + $cn)] } else { '' })
+        if (-not $id) { if ($RouteIds[$cn]) { [UmRoute]::Stop($cn); $RouteIds[$cn] = '' }; continue }
+        if ($RouteIds[$cn] -ne $id -or -not [UmRoute]::IsOn($cn)) { [UmRoute]::Start($cn, $id); $RouteIds[$cn] = $id }
+        $vol = [Math]::Max(0.0, [Math]::Min(1.0, [double]$S[($cn + 'Vol')]))
+        $db = $(if ($vol -le 0.001) { -90.0 } else { 20 * [Math]::Log10($vol) })
+        [UmRoute]::SetEq($cn, $Freqs, (New-Object double[] 10), [double]$BandQ, $db, [double]$BassFc, 0.0)
+    }
+}
+function Get-CableName([string]$id) { foreach ($cb in @(Get-Cables)) { if ($cb.Id -eq $id) { return [string]$cb.Name } }; return '' }
+# what's playing into a channel right now (e.g. "Discord, valorant")
+function Get-ChannelApps([string]$cn) {
+    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not $RouteOk) { return @() }
+    try { return @([UmRoute]::AppsOn($id) | Where-Object { $_ -and $_ -ne 'unmusique' -and $_ -ne 'powershell' }) } catch { return @() }
+}
+function Rename-Channel([string]$cn) {
+    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not (Load-Router)) { return }
+    $nm = 'Unmusique ' + $cn
+    $r = [string][UmRoute]::Rename($id, $nm)
+    if ($r -eq 'denied') {
+        # Windows only lets an administrator rename sound devices: one permission prompt does it
+        try {
+            $cs = Join-Path $env:TEMP 'unmusique-route.cs'; [IO.File]::WriteAllText($cs, $routeCs)
+            $ps1 = Join-Path $env:TEMP 'unmusique-rename.ps1'
+            $code = "Add-Type -Path '" + $cs + "'`r`n[UmRoute]::Rename('" + ($id -replace "'", "''") + "', '" + $nm + "') | Set-Content -Path '" + (Join-Path $env:TEMP 'unmusique-rename.txt') + "'"
+            [IO.File]::WriteAllText($ps1, $code)
+            $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $ps1 + '"')) -Verb RunAs -PassThru -Wait
+            $r = [string](Get-Content -Path (Join-Path $env:TEMP 'unmusique-rename.txt') -ErrorAction SilentlyContinue)
+        } catch { $r = 'cancelled' }
+    }
+    Set-Note $(if ($r -eq 'ok') { 'Renamed to "' + $nm + '". Apps may need a restart to show the new name.' } elseif ($r -eq 'cancelled') { 'Renaming was cancelled' } else { 'Couldn''t rename it (' + $r + '). You can rename it in Windows sound settings.' })
+    Refresh-PerApp
+}
+function New-ChanSlider([string]$cn) {
+    $slg = New-Object Windows.Controls.Grid; $slg.Height = 22; $slg.Background = Brush '#01000000'; $slg.Cursor = [Windows.Input.Cursors]::Hand; $slg.Tag = $cn
+    $tr = New-Object Windows.Controls.Border; $tr.Height = 5; $tr.CornerRadius = New-Object Windows.CornerRadius(2.5); $tr.Background = Brush '#26FFFFFF'; $tr.VerticalAlignment = 'Center'
+    $fl = New-Object Windows.Controls.Border; $fl.Height = 5; $fl.CornerRadius = New-Object Windows.CornerRadius(2.5); $fl.Background = Brush $PerAppGreen.Hot; $fl.VerticalAlignment = 'Center'; $fl.HorizontalAlignment = 'Left'
+    [void]$slg.Children.Add($tr); [void]$slg.Children.Add($fl)
+    $ChanUI[$cn + 'Fill'] = $fl
+    $slg.Add_SizeChanged({ param($src, $e) Draw-ChanSlider ([string]$src.Tag) })
+    $script:ChanSet = { param($src, $e) $w = [Math]::Max(1.0, $src.ActualWidth); $S[([string]$src.Tag + 'Vol')] = [Math]::Max(0.0, [Math]::Min(1.0, $e.GetPosition($src).X / $w)); Draw-ChanSlider ([string]$src.Tag); try { Update-Channels } catch {} }
+    $slg.Add_MouseLeftButtonDown({ param($src, $e) [void]$src.CaptureMouse(); & $ChanSet $src $e; $e.Handled = $true })
+    $slg.Add_MouseMove({ param($src, $e) if ($src.IsMouseCaptured) { & $ChanSet $src $e } })
+    $slg.Add_MouseLeftButtonUp({ param($src, $e) $src.ReleaseMouseCapture(); Queue-Save; $e.Handled = $true })
+    return $slg
+}
+function Draw-ChanSlider([string]$cn) {
+    $fl = $ChanUI[$cn + 'Fill']; if (-not $fl -or -not $fl.Parent) { return }
+    $fl.Width = [Math]::Max(5.0, $fl.Parent.ActualWidth * [double]$S[($cn + 'Vol')])
+    $lb = $ChanUI[$cn + 'Pct']; if ($lb) { $lb.Text = [string][int][Math]::Round(100 * [double]$S[($cn + 'Vol')]) + '%' }
+}
+function Add-ChannelSection($into) {
+    $ChanUI.Clear()
+    $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 18, 0, 8)
+    $gm = New-GreenMark 14; $gm.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$hd.Children.Add($gm)
+    $ht = New-GreenText 'GAME & CHAT' $PerAppGreen.Hot 10.5 $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
+    [void]$into.Children.Add($hd)
+    $card = New-Object Windows.Controls.Border
+    $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 10, 14, 12)
+    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
+    $in = New-Object Windows.Controls.StackPanel; $card.Child = $in
+    [void]$into.Children.Add($card)
+    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 42
+    [void]$row.Children.Add((New-SetLabel 'Game & Chat outputs' 'Pick "Unmusique Game" in your game and "Unmusique Chat" in Discord, then balance them here'))
+    $sw = New-Object Windows.Controls.Border; $sw.Width = 44; $sw.Height = 24; $sw.CornerRadius = New-Object Windows.CornerRadius(12); $sw.HorizontalAlignment = 'Right'; $sw.VerticalAlignment = 'Center'; $sw.Cursor = [Windows.Input.Cursors]::Hand
+    $kn = New-Object Windows.Shapes.Ellipse; $kn.Width = 18; $kn.Height = 18; $kn.HorizontalAlignment = 'Left'; $kn.Margin = New-Object Windows.Thickness($(if ($S.ChatMix) { 23 } else { 3 }), 0, 0, 0); $sw.Child = $kn
+    $sw.Background = Brush $(if ($S.ChatMix) { $PerAppGreen.Hot } else { '#2AFFFFFF' }); $kn.Fill = Brush $(if ($S.ChatMix) { '#06200F' } else { '#D9D7E2' })
+    $sw.Add_MouseLeftButtonDown({ param($src, $e) Do-PerApp 'chatmix'; $e.Handled = $true })
+    [void]$row.Children.Add($sw)
+    [void]$in.Children.Add($row)
+    if (-not $S.ChatMix) {
+        $tip = New-GreenText 'Uses two virtual cables (they''re separate from the Spotify / Browser ones). VB-CABLE A+B gives you two.' '#8FA597' 10.5 $false
+        $tip.Margin = New-Object Windows.Thickness(0, 6, 0, 0); [void]$in.Children.Add($tip); return
+    }
+    if (-not (Load-Router)) { [void]$in.Children.Add((New-GreenText ('The audio engine couldn''t start: ' + $RouteFail) '#FF8A8A' 11 $false)); return }
+    $cables = @(Get-Cables)
+    if ($cables.Count -lt 1) { $nc = New-GreenText 'No virtual cables found yet. Install VB-CABLE (A+B gives two), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false; $nc.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$in.Children.Add($nc); return }
+    foreach ($cn in $ChanNames) {
+        $dv = New-Object Windows.Controls.Border; $dv.Height = 1; $dv.Background = Brush '#203DDC84'; $dv.Margin = New-Object Windows.Thickness(0, 10, 0, 8); [void]$in.Children.Add($dv)
+        $hg = New-Object Windows.Controls.Grid
+        $tl = New-Object Windows.Controls.StackPanel; $tl.Orientation = 'Horizontal'
+        $ic = New-GreenText $(if ($cn -eq 'Game') { [string][char]0xE7FC } else { [string][char]0xE8BD }) $PerAppGreen.Hot 13 $false; $ic.FontFamily = $window.FindResource('Icons'); $ic.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
+        [void]$tl.Children.Add($ic); [void]$tl.Children.Add((New-GreenText ('Unmusique ' + $cn) '#ECECF2' 13 $true))
+        [void]$hg.Children.Add($tl)
+        $pct = New-GreenText '' $PerAppGreen.Soft 11.5 $true; $pct.HorizontalAlignment = 'Right'; $pct.VerticalAlignment = 'Center'; $ChanUI[$cn + 'Pct'] = $pct; [void]$hg.Children.Add($pct)
+        [void]$in.Children.Add($hg)
+        $sl2 = New-ChanSlider $cn; $sl2.Margin = New-Object Windows.Thickness(0, 6, 0, 2); [void]$in.Children.Add($sl2)
+        $cur = [string]$S[('Route' + $cn)]
+        $cw = New-Object Windows.Controls.WrapPanel; $cw.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
+        [void]$cw.Children.Add((New-GreenChip 'Off' ('chan|' + $cn + '|') (-not $cur)))
+        $taken = @{}; foreach ($on in 'Spotify', 'Browser', 'Game', 'Chat') { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
+        foreach ($cb in $cables) {
+            $lbl = ($cb.Name -replace '\s*\(VB-Audio[^)]*\)', '')
+            if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
+            [void]$cw.Children.Add((New-GreenChip $lbl ('chan|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
+        }
+        [void]$in.Children.Add($cw)
+        if ($cur) {
+            $nm = Get-CableName $cur
+            $apps = @(Get-ChannelApps $cn)
+            $st = New-GreenText $(if ($apps.Count) { [string][char]0x2713 + ' Playing here: ' + (($apps | Select-Object -First 4) -join ', ') } else { 'Nothing playing into it yet: pick it as the output in your ' + $(if ($cn -eq 'Game') { 'game' } else { 'chat app (Discord: Settings > Voice & Video > Output Device)' }) }) $(if ($apps.Count) { $PerAppGreen.Hot } else { '#8FA597' }) 10.5 $false
+            $st.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($st)
+            if ($nm -notmatch ('Unmusique ' + $cn)) {
+                $rn = New-GreenChip ('Name it "Unmusique ' + $cn + '"') ('rename|' + $cn) $true; $rn.HorizontalAlignment = 'Left'; $rn.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
+                $rn.ToolTip = 'So it shows up as Unmusique ' + $cn + ' in every app''s output list (Windows asks for permission once)'
+                [void]$in.Children.Add($rn)
+            }
+        }
+    }
+    $note = New-GreenText 'Both play to your speakers, so All audio''s EQ still applies to them.' '#7E9587' 10.5 $false; $note.Margin = New-Object Windows.Thickness(0, 12, 0, 0)
+    [void]$in.Children.Add($note)
+    foreach ($cn in $ChanNames) { Draw-ChanSlider $cn }
 }
 # the Per-app EQ page: a simple explanation first, then the switch and setup
 function Build-AppEq {
@@ -4622,6 +4772,7 @@ function Build-AppEq {
     [void]$isp.Children.Add($need)
     [void]$UI.AppEqList.Children.Add($intro)
     Add-PerAppSection $UI.AppEqList
+    try { Add-ChannelSection $UI.AppEqList } catch { Write-Log 'eq' ('game/chat: ' + $_.Exception.Message) }
 }
 function Refresh-PerApp { if ($S.View -eq 'AppEq') { Build-AppEq } else { Build-SetMore }; try { Update-EqStatus } catch {} }
 function Add-PerAppSection($into) {
@@ -4712,6 +4863,15 @@ function Do-PerApp([string]$act) {
             try { Update-Routes } catch {}
             Queue-Save; Refresh-PerApp
         }
+        '^chatmix$' {
+            $S.ChatMix = -not $S.ChatMix
+            if ($S.ChatMix -and -not (Load-Router)) { Set-Note 'The audio engine couldn''t start on this PC' }
+            if (-not $S.ChatMix -and $RouteOk) { foreach ($cn0 in $ChanNames) { try { [UmRoute]::Stop($cn0) } catch {}; $RouteIds[$cn0] = '' } }
+            try { Update-Routes } catch {}
+            Queue-Save; Refresh-PerApp
+        }
+        '^chan\|' { $pp = $act.Split('|', 3); $S[('Route' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
+        '^rename\|' { Rename-Channel ($act.Split('|', 2)[1]) }
         '^download$' { Open-Url $CableUrl }
         '^appsound$' { try { Start-Process 'ms-settings:apps-volume' } catch {} }
         '^refresh$' { Refresh-PerApp }
@@ -4726,7 +4886,7 @@ $routeTimer = New-Object Windows.Threading.DispatcherTimer
 $routeTimer.Interval = [TimeSpan]::FromSeconds(2)
 $routeTimer.Add_Tick({ try { if ($S.PerApp -and $PerAppUI.Count -and $S.View -eq 'AppEq') { Update-PerAppStatus } } catch {} })
 $routeTimer.Start()
-if ($S.PerApp) { try { Update-Routes } catch {} }
+if ($S.PerApp -or $S.ChatMix) { try { Update-Routes } catch {} }
 
 # ------------------------------------------------------------------ community presets
 # Presets other listeners published. They live in community/presets.json in the Unmusique repo; "Publish" opens a
@@ -6223,6 +6383,9 @@ $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
 foreach ($n in 'OrbRoot','OrbHost','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbShadow','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm','OrbSheen','OrbEdge','OrbRing','OrbRingRot','OrbRingGlow','OrbRingBody','OrbRingLine','OrbLine') { $OrbUI[$n] = $OrbWin.FindName($n) }
 $OrbUI.OrbLine.RenderTransform = $OrbUI.OrbLogo.RenderTransform
+foreach ($tw in $OrbUI.OrbEdge, $OrbUI.OrbSheen) { $tw.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5); $tw.RenderTransform = $OrbUI.OrbLogo.RenderTransform }
+$shTg = New-Object Windows.Media.TransformGroup; $shTg.Children.Add($OrbUI.OrbLogo.RenderTransform); $shTg.Children.Add((New-Object Windows.Media.TranslateTransform 0, 1.5))
+$OrbUI.OrbShadow.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5); $OrbUI.OrbShadow.RenderTransform = $shTg
 if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash, $OrbUI.OrbShadow, $OrbUI.OrbSheen) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
 $OrbGlowP = [Windows.Media.Effects.DropShadowEffect]::OpacityProperty
 # ---- logo designs (Settings > Minimized logo > Design): the Unmusique symbol, Mi amor, Fete de la vanille and Ciao.
@@ -6840,12 +7003,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.7'
+$AppVersion = '1.11.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Per-app EQ now has its own green page that explains simply what it does. A green prompt shows up over the EQ when the Spotify or Browser EQ can't play on its own yet, and the full EQ's status turns into a green link to it.
-New Buttons section in Settings: make the buttons Dark, Light, Outline or the album's colour, choose how strong they are and add a shadow, so they're easy to see on any cover.
-Fixed the dotted black box that sometimes showed around buttons.
+New Game & Chat outputs (on the Per-app EQ page): two outputs called "Unmusique Game" and "Unmusique Chat" that you can pick in any app - your game on one, Discord on the other - each with its own volume slider in Unmusique. They use free virtual cables (VB-CABLE A+B gives two), and Unmusique can name them for you.
+Fete de la vanille: the white sticker edge, the shadow and the shine now move together with the logo on every beat.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
