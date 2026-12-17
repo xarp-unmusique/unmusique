@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.17.1",
+  "date": "2026-12-17",
+  "tags": "channels",
+  "notes": [
+   "Chat gets its cable by itself when Unmusique starts, no button needed."
+  ]
+ },
+ {
   "version": "1.17.0",
   "date": "2026-12-17",
   "tags": "channels",

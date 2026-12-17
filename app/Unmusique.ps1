@@ -5455,7 +5455,7 @@ $chanTimer.Add_Tick({ try {
     # a new cable showed up: give it to its empty channel (a channel you switched Off stays off)
     $ids0 = (@(Get-Cables | ForEach-Object { $_.Id }) | Sort-Object) -join ','
     if ($ids0 -ne $CableIdsSeen) {
-        $newOnes = ($CableIdsSeen -ne $null); $script:CableIdsSeen = $ids0
+        $newOnes = $true; $script:CableIdsSeen = $ids0   # first look this session counts too (channels you switched Off stay off)
         if ($newOnes -and @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { try { [void](Auto-AssignCables) } catch {} }
         # first look this session, or the cables changed: make sure they carry their channel names
         $chanTimer.Stop(); try { Auto-NameCables } catch {} finally { $chanTimer.Start() }
@@ -8894,11 +8894,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.17.0'
+$AppVersion = '1.17.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New Chat channel for Discord and other voice chat. It runs on Voicemeeter's third cable (Game, Chat and Spotify each have their own), with its own EQ and volume.
-Discord moves to Chat by itself, even if it had ended up on Spotify. Download all and Set up channels now set up all four channels: Game, Chat, Spotify and Mic.
+Chat gets its cable by itself when Unmusique starts, no button needed.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
