@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.12.5",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "Fixed another \"couldn't start\" error (\"Token is not valid\" in Brush): a missing colour can no longer stop Unmusique, it just shows grey and notes where it happened in the log."
+  ]
+ },
+ {
   "version": "1.12.4",
   "date": "2026-12-17",
   "tags": "Bug fixes",

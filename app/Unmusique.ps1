@@ -1389,11 +1389,18 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
 }
 
 $bc = New-Object Windows.Media.BrushConverter
-function Brush($hex) { $bc.ConvertFromString($hex) }
+# a brush from "#RRGGBB" / "#AARRGGBB"; a missing or broken value gives soft grey (and a note in the log) instead of stopping the app
+function Brush($hex) {
+    try { return $bc.ConvertFromString([string]$hex) }
+    catch {
+        try { $cs0 = @(Get-PSCallStack); Write-Log 'colour' ('bad brush "' + [string]$hex + '" from ' + (($cs0 | Select-Object -Skip 1 -First 3 | ForEach-Object { [string]$_.Command + ':' + [string]$_.ScriptLineNumber }) -join ' < ')) } catch {}
+        return (New-Object Windows.Media.SolidColorBrush ([Windows.Media.Color]::FromRgb(200, 200, 210)))
+    }
+}
 # a colour from "#RRGGBB" / "#AARRGGBB"; a missing or broken value gives a soft grey instead of stopping the app
 function Col($hex) {
     try { return [Windows.Media.ColorConverter]::ConvertFromString([string]$hex) }
-    catch { try { Write-Log 'colour' ('bad colour "' + [string]$hex + '" from ' + ((Get-PSCallStack)[1].Command)) } catch {}; return [Windows.Media.Color]::FromRgb(200, 200, 210) }
+    catch { try { $cs1 = @(Get-PSCallStack); Write-Log 'colour' ('bad colour "' + [string]$hex + '" from ' + (($cs1 | Select-Object -Skip 1 -First 3 | ForEach-Object { [string]$_.Command + ':' + [string]$_.ScriptLineNumber }) -join ' < ')) } catch {}; return [Windows.Media.Color]::FromRgb(200, 200, 210) }
 }
 function Acc([string]$alpha = '') {
     $hex = $S.Accent
@@ -7550,11 +7557,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.4'
+$AppVersion = '1.12.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Unmusique can now repair itself: if an update ever leaves it unable to start, it downloads the newest version from GitHub, checks it, and starts again on its own.
-(Same fix as 1.12.3 for the start-up error from the Smart Shuffle button.)
+Fixed another "couldn't start" error ("Token is not valid" in Brush): a missing colour can no longer stop Unmusique, it just shows grey and notes where it happened in the log.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

@@ -1,3 +1,2 @@
 tags: Bug fixes
-Unmusique can now repair itself: if an update ever leaves it unable to start, it downloads the newest version from GitHub, checks it, and starts again on its own.
-(Same fix as 1.12.3 for the start-up error from the Smart Shuffle button.)
+Fixed another "couldn't start" error ("Token is not valid" in Brush): a missing colour can no longer stop Unmusique, it just shows grey and notes where it happened in the log.
