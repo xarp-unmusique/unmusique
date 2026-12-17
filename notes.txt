@@ -1,5 +1,3 @@
-tags: channels, cables
-The Channels page now has one Download all button that does everything inside Unmusique: it installs only the cables you're missing, sets up Game, Spotify and Mic, and names the cables.
-When Windows needs a restart to switch new cables on, an orange "Restart your PC to finish your channels" prompt appears (like the update prompt). Click it twice to restart; when you're back, Unmusique finishes the setup by itself.
-VB-Audio Hi-Fi Cable now works for Mic too.
-The cable list shows ready, needs restart or not installed, based on what Windows really has switched on.
+tags: fixes, volume
+Fixed no sound: the volume slider now goes down to 0%, and a channel left at the very bottom stayed silent. Unmusique now never starts silent: any channel left at 0% comes back at 100%.
+At 0% the slider now says Muted, so it's obvious.

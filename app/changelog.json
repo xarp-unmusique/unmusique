@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.16.1",
+  "date": "2026-12-17",
+  "tags": "fixes, volume",
+  "notes": [
+   "Fixed no sound: the volume slider now goes down to 0%, and a channel left at the very bottom stayed silent. Unmusique now never starts silent: any channel left at 0% comes back at 100%.",
+   "At 0% the slider now says Muted, so it's obvious."
+  ]
+ },
+ {
   "version": "1.16.0",
   "date": "2026-12-17",
   "tags": "channels, cables",

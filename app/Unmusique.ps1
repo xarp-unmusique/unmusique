@@ -742,6 +742,9 @@ function New-ChanProfile { return @{ Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 
 if (-not $S.Profiles) { $S.Profiles = @{} }
 if (-not $S.Profiles['Master']) { $S.Profiles['Master'] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp; Vol = 1.0; Mute = $false; On = [bool]$S.Enabled } }
 foreach ($pn in 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic') { if (-not $S.Profiles[$pn]) { $S.Profiles[$pn] = New-ChanProfile } }
+# 0% means silent, but only for now: Unmusique never starts up silent, a channel left at 0% comes back at 100%
+foreach ($pk0 in @($S.Profiles.Keys)) { try { if ([double]$S.Profiles[$pk0].Preamp -le -99) { $S.Profiles[$pk0].Preamp = 0.0 } } catch {} }
+if ([double]$S.Preamp -le -99) { $S.Preamp = 0.0 }
 # the editor starts on the channel you picked last time
 $S.Gains = [double[]]$S.Profiles[$S.Edit].Gains.Clone(); $S.Bass = $S.Profiles[$S.Edit].Bass
 $S.Preset = $S.Profiles[$S.Edit].Preset; $S.Preamp = $S.Profiles[$S.Edit].Preamp; $S.Enabled = [bool]$S.Profiles[$S.Edit].On
@@ -4378,7 +4381,7 @@ $UI.SaveName.Add_KeyDown({ param($src, $e)
 function Update-Preamp {
     $Sl.Pre.Tgt = Pre-Frac ([double]$S.Preamp)
     $Sl.Pre.Fast = $M.PreDrag
-    $UI.PreText.Text = [string](Pre-Pct ([double]$S.Preamp)) + '%'
+    $UI.PreText.Text = $(if ((Pre-Pct ([double]$S.Preamp)) -le 0) { 'Muted' } else { [string](Pre-Pct ([double]$S.Preamp)) + '%' })
     $UI.PreText.ToolTip = Pre-Db ([double]$S.Preamp)
 }
 function Pre-FromX([double]$x) {
@@ -7379,7 +7382,7 @@ function Update-BigVol {
     $BU.BVolFill.Height = 9 + $frac * ($vh - 18)
     $BU.BVolThumb.Margin = New-Object Windows.Thickness(0, 0, 0, ($frac * ($vh - 18)))
     $pct = Pre-Pct ([double]$S.Preamp)
-    $BU.BVolText.Text = [string]$pct + '%'
+    $BU.BVolText.Text = $(if ($pct -le 0) { 'Muted' } else { [string]$pct + '%' })
     $BU.BVolDb.Text = Pre-Db ([double]$S.Preamp)
 }
 function Big-VolFromY([double]$y) {
@@ -8871,13 +8874,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.16.0'
+$AppVersion = '1.16.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The Channels page now has one Download all button that does everything inside Unmusique: it installs only the cables you're missing, sets up Game, Spotify and Mic, and names the cables.
-When Windows needs a restart to switch new cables on, an orange "Restart your PC to finish your channels" prompt appears (like the update prompt). Click it twice to restart; when you're back, Unmusique finishes the setup by itself.
-VB-Audio Hi-Fi Cable now works for Mic too.
-The cable list shows ready, needs restart or not installed, based on what Windows really has switched on.
+Fixed no sound: the volume slider now goes down to 0%, and a channel left at the very bottom stayed silent. Unmusique now never starts silent: any channel left at 0% comes back at 100%.
+At 0% the slider now says Muted, so it's obvious.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
