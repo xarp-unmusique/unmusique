@@ -1,0 +1,40 @@
+# Every time a new version is published (version.json changes), make a GitHub Release for it
+# with the installer attached, so the newest Unmusique is always on the Releases page.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release notes
+        run: |
+          python3 - <<'PY'
+          import json
+          c = json.load(open('app/changelog.json', encoding='utf-8'))[0]
+          body = ('**' + c['tags'] + '**\n\n' if c.get('tags') else '') + '\n'.join('- ' + n for n in c['notes'])
+          body += '\n\n**Install:** download `Unmusique-Setup.zip` below, unzip it and run `Unmusique Setup.exe`. Already have Unmusique? It updates itself.'
+          open('notes.md', 'w', encoding='utf-8').write(body)
+          open('ver.txt', 'w').write(c['version'])
+          PY
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(cat ver.txt)
+          cp "Unmusique Setup.zip" Unmusique-Setup.zip
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release edit "v$V" --notes-file notes.md --latest
+            gh release upload "v$V" Unmusique-Setup.zip --clobber
+          else
+            gh release create "v$V" Unmusique-Setup.zip --title "Unmusique $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi
