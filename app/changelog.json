@@ -1,5 +1,19 @@
 [
  {
+  "version": "1.12.0",
+  "date": "2026-12-17",
+  "tags": "New features",
+  "notes": [
+   "Channels, like SteelSeries Sonar: Master, Game, Chat, Media, Aux and Mic, each with its own EQ, presets, boost, volume, mute and EQ on/off, all saved separately. Changing one never touches another.",
+   "Real routing, not just separate screens: Game, Chat, Media and Aux each run through their own virtual cable (VB-CABLE) and their own processing in Unmusique, then out to your speakers, where Master (Equalizer APO) shapes the final mix. Mic takes your real microphone, runs the Mic EQ, and hands it to Discord through a cable.",
+   "Apps can be sent to a channel from Unmusique (or sorted automatically: games to Game, Discord to Chat, Spotify and browsers to Media), and \"Other apps go to Aux\" catches everything else.",
+   "The full EQ has a new channel sidebar with live level meters, volume and mute for every channel; the EQ page has a channel switcher with the selected channel's volume and mute.",
+   "Reset just one channel from the full EQ's Reset button, or right-click a channel on the EQ page.",
+   "Your Per-app EQ and Game & Chat settings carry over: All audio became Master, Spotify / Browser became Media.",
+   "Each minimized logo style now remembers the colour you picked for it."
+  ]
+ },
+ {
   "version": "1.11.2",
   "date": "2026-12-17",
   "tags": "New features, Visual polish",

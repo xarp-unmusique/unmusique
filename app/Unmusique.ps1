@@ -479,9 +479,9 @@ $SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'HoverOpen', 'O
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
+    Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; ChatMix = $false; RouteGame = ''; RouteChat = ''; GameVol = 1.0; ChatVol = 1.0; BtnStrength = 'normal'; BtnShadow = $false; PerApp = $false; RouteSpotify = ''; RouteBrowser = ''; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteAux = ''; RouteMic = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -503,7 +503,8 @@ try {
         if ($acc -match '^#[0-9A-Fa-f]{6}$') { $S.Accent = $acc }
         if ($null -ne $o.Lyrics) { $S.Lyrics = [bool]$o.Lyrics }
         if ($null -ne $o.Left) { $S.Left = [double]$o.Left; $S.Top = [double]$o.Top }
-        if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Edit = [string]$o.Target }
+        $tg0 = [string]$o.Target; if ($tg0 -eq 'Other') { $tg0 = 'Master' } elseif ($tg0 -in 'Spotify', 'Browser') { $tg0 = 'Media' }
+        if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Aux', 'Mic') { $S.Edit = $tg0 }
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
         if ($o.Mini) { $S.Mini = $true }
         if ($o.Font) { $S.Font = [string]$o.Font }
@@ -523,42 +524,49 @@ try {
         if ([string]$o.PulseMode -in 'tempo', 'music') { $S.PulseMode = [string]$o.PulseMode }
         if ([string]$o.LogoDesign -in 'unmusique', 'amor', 'vanille', 'ciao') { $S.LogoDesign = [string]$o.LogoDesign }
         if ([string]$o.LogoColor -eq 'design') { $S.LogoColor = 'design' }
+        if ($o.LogoColorBy) { foreach ($lc0 in $o.LogoColorBy.PSObject.Properties) { if ([string]$lc0.Value -match '^(album|accent|design|#[0-9A-Fa-f]{6})$') { $S.LogoColorBy[[string]$lc0.Name] = [string]$lc0.Value } } }
         if ($o.CommAuthor) { $S.CommAuthor = [string]$o.CommAuthor }
         if ($o.AppEqSeen) { $S.AppEqSeen = $true }
-        if ($null -ne $o.ChatMix) { $S.ChatMix = [bool]$o.ChatMix }
-        if ($o.RouteGame) { $S.RouteGame = [string]$o.RouteGame }
-        if ($o.RouteChat) { $S.RouteChat = [string]$o.RouteChat }
-        if ($null -ne $o.GameVol) { $S.GameVol = [Math]::Max(0.0, [Math]::Min(1.0, [double]$o.GameVol)) }
-        if ($null -ne $o.ChatVol) { $S.ChatVol = [Math]::Max(0.0, [Math]::Min(1.0, [double]$o.ChatVol)) }
+        # channels (older versions: per-app EQ / Game & Chat outputs carry over)
+        $S.Channels = [bool]($o.Channels -or $o.PerApp -or $o.ChatMix)
+        foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteAux', 'RouteMic', 'MicIn', 'OutId') { if ($o.$rk) { $S[$rk] = [string]$o.$rk } }
+        if (-not $S.RouteMedia) { $S.RouteMedia = $(if ($o.RouteSpotify) { [string]$o.RouteSpotify } else { [string]$o.RouteBrowser }) }
+        if ($null -ne $o.AuxDefault) { $S.AuxDefault = [bool]$o.AuxDefault }
+        if ($null -ne $o.AutoSort) { $S.AutoSort = [bool]$o.AutoSort }
+        if ($o.AppMap) { foreach ($ap in $o.AppMap.PSObject.Properties) { $S.AppMap[[string]$ap.Name] = [string]$ap.Value } }
         if ([string]$o.BtnStyle -in 'soft', 'dark', 'light', 'outline', 'accent') { $S.BtnStyle = [string]$o.BtnStyle }
         if ([string]$o.BtnStrength -in 'subtle', 'normal', 'strong') { $S.BtnStrength = [string]$o.BtnStrength }
         if ($null -ne $o.BtnShadow) { $S.BtnShadow = [bool]$o.BtnShadow }
-        if ($null -ne $o.PerApp) { $S.PerApp = [bool]$o.PerApp }
-        if ($o.RouteSpotify) { $S.RouteSpotify = [string]$o.RouteSpotify }
-        if ($o.RouteBrowser) { $S.RouteBrowser = [string]$o.RouteBrowser }
         if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
         if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
+            # each channel's own EQ, boost, preset, volume, mute and on/off; older versions had All audio / Spotify / Browser
             $S.Profiles = @{}
-            foreach ($pn in 'Spotify', 'Browser', 'Other') {
-                $po = $o.Profiles.$pn
-                if ($po -and @($po.Gains).Count -eq 10) {
-                    $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
-                                          Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$po.Preamp)) }
+            $from = @{ Master = @('Master', 'Other'); Game = @('Game'); Chat = @('Chat'); Media = @('Media', 'Spotify', 'Browser'); Aux = @('Aux'); Mic = @('Mic') }
+            foreach ($pn in $from.Keys) {
+                foreach ($src in $from[$pn]) {
+                    $po = $o.Profiles.$src
+                    if ($po -and @($po.Gains).Count -eq 10) {
+                        $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
+                                              Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$po.Preamp))
+                                              Vol = $(if ($null -ne $po.Vol) { [Math]::Max(0.0, [Math]::Min(1.0, [double]$po.Vol)) } else { 1.0 })
+                                              Mute = [bool]$po.Mute; On = $(if ($null -ne $po.On) { [bool]$po.On } elseif ($pn -eq 'Master') { [bool]$S.Enabled } else { $true }) }
+                        break
+                    }
                 }
             }
         }
     }
 } catch {}
 # first run (or an older version): every app starts with the current EQ
+function New-ChanProfile { return @{ Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Preset = 'Flat'; Preamp = 0.0; Vol = 1.0; Mute = $false; On = $true } }
 if (-not $S.Profiles) { $S.Profiles = @{} }
-foreach ($pn in 'Spotify', 'Browser', 'Other') {
-    if (-not $S.Profiles[$pn]) { $S.Profiles[$pn] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp } }
-}
-# the editor starts on the EQ you picked last time
+if (-not $S.Profiles['Master']) { $S.Profiles['Master'] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp; Vol = 1.0; Mute = $false; On = [bool]$S.Enabled } }
+foreach ($pn in 'Game', 'Chat', 'Media', 'Aux', 'Mic') { if (-not $S.Profiles[$pn]) { $S.Profiles[$pn] = New-ChanProfile } }
+# the editor starts on the channel you picked last time
 $S.Gains = [double[]]$S.Profiles[$S.Edit].Gains.Clone(); $S.Bass = $S.Profiles[$S.Edit].Bass
-$S.Preset = $S.Profiles[$S.Edit].Preset; $S.Preamp = $S.Profiles[$S.Edit].Preamp
+$S.Preset = $S.Profiles[$S.Edit].Preset; $S.Preamp = $S.Profiles[$S.Edit].Preamp; $S.Enabled = [bool]$S.Profiles[$S.Edit].On
 try {
     $j = Read-Text $PresetPath
     if ($j) { foreach ($p in @($j | ConvertFrom-Json)) {
@@ -570,17 +578,22 @@ function F([double]$x) { ([Math]::Round($x, 2)).ToString('0.##', $inv) }
 
 function Sync-Edit {
     if ($S.Tween) { return }   # mid-morph values aren't real settings yet
-    $S.Profiles[$S.Edit] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp }
+    $pr0 = $S.Profiles[$S.Edit]
+    $S.Profiles[$S.Edit] = @{ Gains = [double[]]$S.Gains.Clone(); Bass = $S.Bass; Preset = $S.Preset; Preamp = $S.Preamp; On = [bool]$S.Enabled
+                              Vol = $(if ($pr0) { [double]$pr0.Vol } else { 1.0 }); Mute = $(if ($pr0) { [bool]$pr0.Mute } else { $false }) }
 }
 
 function Save-All { Apply-Eq; Save-State }
 function Apply-Eq {
     Sync-Edit
-    $S.Active = 'Other'
-    $pr = $S.Profiles['Other']
-    $lines = @('# Unmusique - generated by the app, changes here get overwritten', '# All audio EQ (Spotify / Browser EQs run in Unmusique itself when per-app EQ is on)')
-    if ($S.Enabled) {
-        $lines += 'Preamp: ' + (F $pr.Preamp) + ' dB'
+    $S.Active = 'Master'
+    $pr = $S.Profiles['Master']
+    # Master: the final output, on your speakers. Its volume / mute ride on the preamp so channels keep their own settings.
+    $lines = @('# Unmusique - generated by the app, changes here get overwritten', '# Master channel (Game / Chat / Media / Aux / Mic run in Unmusique itself when channel audio is on)')
+    $mdb = $(if ($pr.Mute -or [double]$pr.Vol -le 0.001) { -150.0 } else { 20 * [Math]::Log10([double]$pr.Vol) })
+    if (-not $pr.On) { if ([Math]::Abs($mdb) -gt 0.01) { $lines += 'Preamp: ' + (F $mdb) + ' dB' } }
+    if ($pr.On) {
+        $lines += 'Preamp: ' + (F ([double]$pr.Preamp + $mdb)) + ' dB'
         for ($i = 0; $i -lt 10; $i++) {
             if ([Math]::Abs($pr.Gains[$i]) -gt 0.001) {
                 $lines += 'Filter: ON PK Fc ' + (F $Freqs[$i]) + ' Hz Gain ' + (F $pr.Gains[$i]) + ' dB Q ' + (F $BandQ)
@@ -589,14 +602,14 @@ function Apply-Eq {
         if ($pr.Bass) { $lines += "Filter: ON LS Fc $BassFc Hz Gain $BassGain dB" }
     }
     try { [IO.File]::WriteAllText($boostPath, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) } catch {}
-    try { Update-Routes } catch {}
+    try { Push-AllEq } catch {}
 }
 function Save-State {
     try {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.ChatMix = [bool]$S.ChatMix; $st.RouteGame = [string]$S.RouteGame; $st.RouteChat = [string]$S.RouteChat; $st.GameVol = [double]$S.GameVol; $st.ChatVol = [double]$S.ChatVol; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.PerApp = [bool]$S.PerApp; $st.RouteSpotify = [string]$S.RouteSpotify; $st.RouteBrowser = [string]$S.RouteBrowser; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteAux', 'RouteMic', 'MicIn', 'OutId') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -1028,9 +1041,11 @@ $xaml = @'
               </StackPanel>
               <!-- which EQ you're editing: all three stay saved and play at once -->
               <Border CornerRadius="15" Background="#14FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,10,0,0" Padding="3" HorizontalAlignment="Stretch">
-                <UniformGrid x:Name="EqTargets" Rows="1" Columns="3"/>
+                <UniformGrid x:Name="EqTargets" Rows="1" Columns="6"/>
               </Border>
-              <Grid Margin="0,10,0,0" Height="168">
+              <!-- the selected channel: its name, mute and volume (with a live level meter) -->
+              <Grid x:Name="EqChanRow" Margin="4,8,2,0" Height="26"/>
+              <Grid Margin="0,8,0,0" Height="132">
                 <Border CornerRadius="14" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" ClipToBounds="True">
                   <Canvas x:Name="Graph" Background="Transparent" ClipToBounds="True"/>
                 </Border>
@@ -1314,7 +1329,7 @@ $xaml = @'
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
 $UI = @{}
 foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Backdrop2','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
-               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','LyricsBtn','EqBtn',
+               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','EqChanRow','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','SmartBadge','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
                'WingHost','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','AppEqPillY','AppEqPillMark','AppEqPillGlow','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
@@ -1964,7 +1979,7 @@ function Add-LogoColours($panel) {
         else { $sw.Fill = Brush $key }
         $on = ([string]$S.LogoColor -eq $key)
         $sw.Stroke = Brush $(if ($on) { '#FFFFFF' } else { '#30FFFFFF' }); $sw.StrokeThickness = $(if ($on) { 2.5 } else { 1 })
-        $sw.Add_MouseLeftButtonDown({ param($src, $e) $S.LogoColor = [string]$src.Tag; Refresh-Logo; $e.Handled = $true })
+        $sw.Add_MouseLeftButtonDown({ param($src, $e) $S.LogoColor = [string]$src.Tag; $S.LogoColorBy[[string]$S.LogoDesign] = [string]$src.Tag; Refresh-Logo; $e.Handled = $true })
         [void]$wp.Children.Add($sw)
     }
     [void]$sp.Children.Add($wp)
@@ -2038,7 +2053,9 @@ function Set-SetChoice([string]$key, [string]$val) {
         'LogoDesign' {
             $S.LogoDesign = $val
             # designs with their own artwork colours start in them; you can still pick any colour after
-            if ($Designs[$val].Own) { $S.LogoColor = 'design' } elseif ([string]$S.LogoColor -eq 'design') { $S.LogoColor = 'album' }
+            # each style remembers the colour you picked for it; a style you haven't coloured yet keeps your current colour
+            if ($S.LogoColorBy.ContainsKey($val)) { $S.LogoColor = [string]$S.LogoColorBy[$val] }
+            if ([string]$S.LogoColor -eq 'design' -and -not $Designs[$val].Own) { $S.LogoColor = 'album' }
             try { Set-DesignLayers $OrbLayers 1.0 } catch {}
             Refresh-Logo -NoRebuild
         }
@@ -2154,7 +2171,7 @@ function Do-SetAction([string]$act) {
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
             $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; $S.LyricShift = 0.0; Resize-Lyrics; Set-LogoScale 1.0; $S.OpenDir = 'auto'; $S.EqSide = 'auto'; $S.LogoLyricSide = 'auto'
-            $S.LogoStyle = 'solid'; $S.LogoColor = 'album'; $S.LogoGrad = $false; $S.LogoOpacity = 1.0; $S.LogoGlow = 'soft'; $S.LogoShadow = $true; $S.PulseMode = 'tempo'; $S.LogoDesign = 'unmusique'; $S.BtnStyle = 'soft'; $S.BtnStrength = 'normal'; $S.BtnShadow = $false; Apply-ButtonStyle; try { Set-DesignLayers $OrbLayers 1.0 } catch {}; Set-OrbColour
+            $S.LogoStyle = 'solid'; $S.LogoColor = 'album'; $S.LogoColorBy = @{}; $S.LogoGrad = $false; $S.LogoOpacity = 1.0; $S.LogoGlow = 'soft'; $S.LogoShadow = $true; $S.PulseMode = 'tempo'; $S.LogoDesign = 'unmusique'; $S.BtnStyle = 'soft'; $S.BtnStrength = 'normal'; $S.BtnShadow = $false; Apply-ButtonStyle; try { Set-DesignLayers $OrbLayers 1.0 } catch {}; Set-OrbColour
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -4106,32 +4123,16 @@ $UI.PreTrack.Add_SizeChanged({ Draw-Slider $Sl.Pre })
 
 # the EQ you hear follows what's playing: Spotify -> Spotify EQ, a browser -> Browser EQ, anything else -> All audio
 # All audio always runs through Equalizer APO; Spotify and Browser EQs run alongside it through per-app EQ
-function Update-ActiveEq { $S.Active = 'Other' }
+function Update-ActiveEq { $S.Active = 'Master' }
 function Profile-Of([string]$app) {
     if ($app -eq 'Spotify') { return 'Spotify' }
     if ($app -in @('Chrome', 'Edge', 'Firefox', 'Opera', 'Brave', 'Vivaldi') -or ([string]$M.Proc).ToLowerInvariant() -match $BrowserIds) { return 'Browser' }
-    return 'Other'
+    return 'Master'
 }
-function Profile-Label([string]$p) { if ($p -eq 'Other') { return 'All audio' } return $p }
-$ProfileIcons = @{ Other = [string][char]0xE767; Spotify = [string][char]0xE8D6; Browser = [string][char]0xE774 }
+function Profile-Label([string]$p) { if ($ChanInfo -and $ChanInfo[$p]) { return $ChanInfo[$p].Label } return $p }
+$ProfileIcons = @{ Master = [string][char]0xE995; Game = [string][char]0xE7FC; Chat = [string][char]0xE8BD; Media = [string][char]0xE8D6; Aux = [string][char]0xE71D; Mic = [string][char]0xE720 }
 
 # corner button on the album art: which EQ you're editing (all three stay saved; the one that's ON follows the music)
-function Build-EqTargets {
-    $UI.EqTargets.Children.Clear()
-    foreach ($tn in 'Other', 'Spotify', 'Browser') {
-        $tb = New-Object Windows.Controls.Button; $tb.Style = $window.FindResource('Chip'); $tb.Tag = $tn
-        $tb.Margin = New-Object Windows.Thickness(0); $tb.HorizontalContentAlignment = 'Center'; $tb.Height = 28
-        $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
-        $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ProfileIcons[$tn]; $ic.FontFamily = $window.FindResource('Icons'); $ic.FontSize = 11; $ic.VerticalAlignment = 'Center'; $ic.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
-        $tlab = New-Object Windows.Controls.TextBlock; $tlab.Text = Profile-Label $tn; $tlab.FontSize = 12; $tlab.FontWeight = [Windows.FontWeights]::Bold; $tlab.VerticalAlignment = 'Center'
-        [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tlab); $tb.Content = $sp
-        if ($S.Edit -eq $tn) { $tb.Background = $window.FindResource('Chrome'); $tb.Foreground = Brush '#0C0B10' }
-        else { $tb.Background = Brush '#00FFFFFF'; $tb.Foreground = Brush '#C9C6D4' }
-        $tb.ToolTip = $(if ($tn -eq 'Other') { 'Edit the EQ for everything you hear' } else { 'Edit the ' + $tn + ' EQ' })
-        $tb.Add_Click({ param($src, $e) Set-Target ([string]$src.Tag) })
-        [void]$UI.EqTargets.Children.Add($tb)
-    }
-}
 function Update-Seg {
     try { Build-EqTargets } catch {}
     $UI.ProfileText.Text = Profile-Label $S.Edit
@@ -4144,10 +4145,10 @@ function Update-Seg {
 function Update-AppEqPill {
     # only on the EQ page, and only until per-app EQ is up and running
     $live = $false
-    if ($S.PerApp) { foreach ($pn in 'Spotify', 'Browser') { try { if ((Get-RouteState $pn) -eq 'live') { $live = $true } } catch {} } }
+    if ($S.Channels) { foreach ($pn in 'Game', 'Chat', 'Media', 'Aux', 'Mic') { try { if ((Get-RouteState $pn) -eq 'live') { $live = $true } } catch {} } }
     $want = ($S.View -eq 'Eq' -and -not $live)
-    $UI.AppEqPillText.Text = $(if (-not $S.PerApp) { 'Recommended download  ' + [char]0x00B7 + '  Per-app EQ' } else { 'Finish setting up per-app EQ' })
-    $UI.AppEqPill.ToolTip = 'Give Spotify and your browser their own EQ, all playing at once. Click to see how it works.'
+    $UI.AppEqPillText.Text = $(if (-not $S.Channels) { 'Recommended download  ' + [char]0x00B7 + '  Channels' } else { 'Finish setting up your channels' })
+    $UI.AppEqPill.ToolTip = 'Give Game, Chat, Media, Aux and Mic their own EQ and volume, all at once. Click to see how it works.'
     if ($want -and $UI.AppEqPill.Visibility -ne 'Visible') {
         $UI.AppEqPill.Visibility = 'Visible'
         Keys $UI.AppEqPill $OP @(@(0, 0), @(160, 0, 'Linear'), @(460, 1, 'Soft'))
@@ -4163,16 +4164,16 @@ function Update-AppEqPill {
 }
 function Update-EqStatus {
     try { Update-AppEqPill } catch {}
-    if (-not $S.Enabled) { $UI.EqDot.Fill = Brush '#77747F'; $UI.EqStatus.Text = 'Off - your audio is untouched'; return }
+    if (-not $S.Enabled) { $UI.EqDot.Fill = Brush '#77747F'; $UI.EqStatus.Text = (Profile-Label $S.Edit) + ' EQ is off'; return }
     $UI.EqDot.Fill = Brush '#7CF2A6'
     $UI.EqStatus.Text = (Edit-Status)
 }
 # "Editing the Spotify EQ", plus which one you're hearing if it's a different one
 function Edit-Status {
-    $t = $(if ($S.Edit -eq 'Other') { 'Editing the EQ for all audio' } else { 'Editing the ' + $S.Edit + ' EQ' })
-    if ($S.Edit -ne 'Other') {
+    $t = 'Editing ' + (Profile-Label $S.Edit) + $(if ($S.Edit -eq 'Master') { ' (everything, last)' } else { '' })
+    if ($S.Edit -ne 'Master') {
         $rs = 'off'; try { $rs = Get-RouteState $S.Edit } catch {}
-        $t += $(switch ($rs) { 'live' { '  ·  on' } 'waiting' { '  ·  waiting for ' + $S.Edit } default { '  ·  per-app EQ is off' } })
+        $t += $(switch ($rs) { 'live' { '  ·  playing' } 'waiting' { '  ·  quiet right now' } 'off' { '  ·  channels are off' } 'none' { '  ·  no cable yet' } default { '  ·  ' + $rs } })
     }
     return $t
 }
@@ -4184,8 +4185,9 @@ function Load-Edit([string]$name) {
     Sync-Edit
     $S.Edit = $name
     $pr = $S.Profiles[$name]
-    $S.Bass = [bool]$pr.Bass; $S.Preset = [string]$pr.Preset; $S.Preamp = [double]$pr.Preamp
+    $S.Bass = [bool]$pr.Bass; $S.Preset = [string]$pr.Preset; $S.Preamp = [double]$pr.Preamp; $S.Enabled = [bool]$pr.On
     Tween-To $pr.Gains 360
+    try { Update-EqSwitch } catch {}
     if ($S.View -eq 'Eq') { Build-Chips }
     Update-Preamp
 }
@@ -4194,7 +4196,7 @@ function Load-Edit([string]$name) {
 function Set-Target([string]$name) {
     Sync-Edit
     Load-Edit $name
-    if ($name -ne 'Other' -and -not $S.PerApp -and -not $S.AppEqSeen) { $S.AppEqSeen = $true; Show-View 'AppEq' }
+    if ($name -ne 'Master' -and -not $S.Channels -and -not $S.AppEqSeen) { $S.AppEqSeen = $true; Show-View 'AppEq' }
     Update-Seg; Update-EqStatus; Queue-Save
     Keys $UI.ProfileText $OP @(@(0, 0), @(380, 1, 'Soft'))
     Keys $UI.ProfileTextY $TY @(@(0, 8), @(420, 0, 'Out'))
@@ -4202,7 +4204,7 @@ function Set-Target([string]$name) {
     Keys $UI.ProfileIconY $TY @(@(0, 8), @(60, 8, 'Linear'), @(460, 0, 'Out'))
 }
 $UI.ProfileBtn.Add_Click({
-    $next = switch ($S.Edit) { 'Other' { 'Spotify' } 'Spotify' { 'Browser' } default { 'Other' } }
+    $next = $ChanList[($ChanList.IndexOf([string]$S.Edit) + 1) % $ChanList.Count]
     Set-Target $next })
 
 
@@ -4219,14 +4221,25 @@ function Update-EqSwitch {
 }
 $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enabled; Update-EqSwitch; Update-TrayItems; Queue-Save; $e.Handled = $true })
 
-# ------------------------------------------------------------------ per-app EQ: Spotify, Browser and All audio, all at once
-# Windows mixes every app's sound into one stream before any EQ can touch it, so Equalizer APO on its own can only
-# shape everything together (that's "All audio"). With a virtual audio cable, an app gets its own private output:
-# Unmusique picks that up, applies that app's EQ, and plays it to your speakers. So each app keeps its own EQ at once.
-# The engine (UmRoute) is compiled only when per-app EQ is switched on, so a problem there can never stop Unmusique.
+# ------------------------------------------------------------------ channels: Master, Game, Chat, Media, Aux, Mic (like SteelSeries Sonar)
+# Windows mixes every app's sound together before an EQ can touch it, so real per-channel EQ needs each channel to have
+# its own path. Each of Game, Chat, Media and Aux is a virtual audio cable (VB-CABLE): apps are sent to a cable, Unmusique
+# picks the cable's sound up, runs that channel's EQ / volume / mute on it and plays it to your real speakers.
+# Master is Equalizer APO on those speakers, so it shapes everything last without touching the channels' own settings.
+# Mic goes the other way: your real microphone -> Mic EQ -> a cable whose recording end Discord uses as its mic.
+# The audio engine (UmRoute) is compiled only when channels are switched on, so a problem there can't stop Unmusique.
 $RouteOk = $false; $RouteFail = ''
-$RouteIds = @{ Spotify = ''; Browser = ''; Game = ''; Chat = '' }
-$RouteProcs = @{ Spotify = @('spotify'); Browser = @('chrome', 'msedge', 'firefox', 'opera', 'brave', 'vivaldi', 'arc', 'librewolf', 'waterfox', 'zen', 'thorium', 'yandex') }
+$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Aux', 'Mic')
+$ChanRouted = @('Game', 'Chat', 'Media', 'Aux', 'Mic')
+$ChanInfo = @{
+    Master = @{ Label = 'Master'; Icon = [string][char]0xE995; Tip = 'Everything you hear, shaped last (on your speakers)' }
+    Game   = @{ Label = 'Game';   Icon = [string][char]0xE7FC; Tip = 'Your games' }
+    Chat   = @{ Label = 'Chat';   Icon = [string][char]0xE8BD; Tip = 'Discord and other voice chat' }
+    Media  = @{ Label = 'Media';  Icon = [string][char]0xE8D6; Tip = 'Spotify, YouTube and browsers' }
+    Aux    = @{ Label = 'Aux';    Icon = [string][char]0xE71D; Tip = 'Every other app' }
+    Mic    = @{ Label = 'Mic';    Icon = [string][char]0xE720; Tip = 'Your microphone, before Discord hears it' }
+}
+$RouteIds = @{ Game = ''; Chat = ''; Media = ''; Aux = ''; Mic = '' }
 $PerAppGreen = @{ Hot = '#3DDC84'; Soft = '#9BF0BE'; Bg = '#143DDC84'; Bd = '#383DDC84'; Text = '#CFF7DE' }
 $routeCs = @'
 using System;
@@ -4390,6 +4403,128 @@ public static class UmRoute
         return list.ToArray();
     }
 
+    // every recording device (microphones, and the cables' recording ends) as "id|name"
+    public static string[] Inputs() {
+        var list = new List<string>();
+        IMMDeviceCollection col;
+        if (Enum().EnumAudioEndpoints(1 /* eCapture */, DEVICE_STATE_ACTIVE, out col) != 0) return list.ToArray();
+        int n; col.GetCount(out n);
+        for (int i = 0; i < n; i++) {
+            IMMDevice d; if (col.Item(i, out d) != 0) continue;
+            string id; d.GetId(out id);
+            list.Add(id + "|" + NameOf(d));
+        }
+        return list.ToArray();
+    }
+    public static string DefaultInputId() {
+        IMMDevice d;
+        if (Enum().GetDefaultAudioEndpoint(1, 0, out d) != 0 || d == null) return "";
+        string id; d.GetId(out id); return id ?? "";
+    }
+    // a device's name from its id ("" if it's gone)
+    public static string NameOfId(string id) {
+        try { IMMDevice d; if (Enum().GetDevice(id, out d) != 0 || d == null) return ""; return NameOf(d); } catch { return ""; }
+    }
+
+    // ---- make a device the Windows default (the same thing the Sound panel's "Set Default" does)
+    [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")] class PolicyConfigCo { }
+    [ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPolicyConfig {
+        [PreserveSig] int GetMixFormat(); [PreserveSig] int GetDeviceFormat(); [PreserveSig] int ResetDeviceFormat(); [PreserveSig] int SetDeviceFormat();
+        [PreserveSig] int GetProcessingPeriod(); [PreserveSig] int SetProcessingPeriod(); [PreserveSig] int GetShareMode(); [PreserveSig] int SetShareMode();
+        [PreserveSig] int GetPropertyValue(); [PreserveSig] int SetPropertyValue();
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, int role);
+    }
+    public static bool SetDefaultOutput(string deviceId) {
+        try {
+            var pc = (IPolicyConfig)new PolicyConfigCo();
+            bool ok = true;
+            for (int role = 0; role < 3; role++) ok &= pc.SetDefaultEndpoint(deviceId, role) == 0;
+            return ok;
+        } catch { return false; }
+    }
+
+    // ---- send one app to a device (what Windows' "App volume and device preferences" page does)
+    [DllImport("combase.dll")] static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string s, int len, out IntPtr h);
+    [DllImport("combase.dll")] static extern int WindowsDeleteString(IntPtr h);
+    [DllImport("combase.dll")] static extern IntPtr WindowsGetStringRawBuffer(IntPtr h, out uint len);
+    [DllImport("combase.dll")] static extern int RoGetActivationFactory(IntPtr classId, ref Guid iid, out IntPtr factory);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int SetPersistedFn(IntPtr self, uint pid, int flow, int role, IntPtr deviceId);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int GetPersistedFn(IntPtr self, uint pid, int flow, int role, out IntPtr deviceId);
+    const string MMDEV = @"\\?\SWD#MMDEVAPI#", RENDER_IF = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+    static IntPtr policyFactory = IntPtr.Zero;
+    static IntPtr PolicyFactory() {
+        if (policyFactory != IntPtr.Zero) return policyFactory;
+        IntPtr cls; WindowsCreateString("Windows.Media.Internal.AudioPolicyConfig", 40, out cls);
+        try {
+            // the interface id changed in Windows 10 21H2; try the newer one first
+            foreach (var iid in new[] { "ab3d4648-e242-459f-b02f-541c70306324", "2a59116d-6c4f-45e0-a74f-707e3fef9258" }) {
+                Guid g = new Guid(iid); IntPtr f;
+                if (RoGetActivationFactory(cls, ref g, out f) == 0 && f != IntPtr.Zero) { policyFactory = f; break; }
+            }
+        } finally { WindowsDeleteString(cls); }
+        return policyFactory;
+    }
+    static IntPtr Slot(IntPtr obj, int i) { return Marshal.ReadIntPtr(Marshal.ReadIntPtr(obj), i * IntPtr.Size); }
+    // deviceId "" puts the app back on the default device. Returns how many of its processes were set.
+    public static int SetAppOutput(string procName, string deviceId) {
+        int done = 0;
+        try {
+            IntPtr f = PolicyFactory(); if (f == IntPtr.Zero) return -1;
+            var set = (SetPersistedFn)Marshal.GetDelegateForFunctionPointer(Slot(f, 25), typeof(SetPersistedFn));
+            IntPtr h = IntPtr.Zero;
+            if (!string.IsNullOrEmpty(deviceId)) { string full = MMDEV + deviceId + RENDER_IF; WindowsCreateString(full, full.Length, out h); }
+            try {
+                foreach (var p in Process.GetProcessesByName(procName)) {
+                    bool ok = set(f, (uint)p.Id, 0 /* eRender */, 0 /* console */, h) == 0;
+                    ok &= set(f, (uint)p.Id, 0, 1 /* multimedia */, h) == 0;
+                    if (ok) done++;
+                }
+            } finally { if (h != IntPtr.Zero) WindowsDeleteString(h); }
+        } catch { return -1; }
+        return done;
+    }
+    // where Windows sends an app ("" = the default device)
+    public static string AppOutput(string procName) {
+        try {
+            IntPtr f = PolicyFactory(); if (f == IntPtr.Zero) return "";
+            var get = (GetPersistedFn)Marshal.GetDelegateForFunctionPointer(Slot(f, 26), typeof(GetPersistedFn));
+            foreach (var p in Process.GetProcessesByName(procName)) {
+                IntPtr h; if (get(f, (uint)p.Id, 0, 1, out h) != 0 || h == IntPtr.Zero) continue;
+                uint len; string s = Marshal.PtrToStringUni(WindowsGetStringRawBuffer(h, out len), (int)len); WindowsDeleteString(h);
+                if (string.IsNullOrEmpty(s)) continue;
+                int a = s.IndexOf("MMDEVAPI#", StringComparison.OrdinalIgnoreCase), b = s.LastIndexOf("#{", StringComparison.Ordinal);
+                if (a >= 0 && b > a) return s.Substring(a + 9, b - a - 9);
+                return s;
+            }
+        } catch { }
+        return "";
+    }
+    // every app that has sound open on any output: "process|deviceId" (one line per app and device)
+    public static string[] Sessions() {
+        var seen = new HashSet<string>(); var list = new List<string>();
+        int self = Process.GetCurrentProcess().Id;
+        try {
+            IMMDeviceCollection col;
+            if (Enum().EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out col) != 0) return list.ToArray();
+            int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++) {
+                IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                string did; d.GetId(out did);
+                object o; Guid g = IID_SessMgr2;
+                if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
+                IAudioSessionEnumerator en; if (((IAudioSessionManager2)o).GetSessionEnumerator(out en) != 0) continue;
+                int m; en.GetCount(out m);
+                for (int j = 0; j < m; j++) {
+                    IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
+                    uint pid; s.GetProcessId(out pid); if (pid == 0 || pid == self) continue;
+                    try { string pn = Process.GetProcessById((int)pid).ProcessName; string key = pn.ToLowerInvariant() + "|" + did; if (seen.Add(key)) list.Add(pn + "|" + did); } catch { }
+                }
+            }
+        } catch { }
+        return list.ToArray();
+    }
+
     public static string DefaultOutputId() {
         IMMDevice d;
         if (Enum().GetDefaultAudioEndpoint(eRender, 1, out d) != 0 || d == null) return "";
@@ -4465,7 +4600,9 @@ public static class UmRoute
 
     // ---------------------------------------------------------------- one app's path: its cable -> EQ -> speakers
     class Route {
-        public string Name, CableId;
+        public string Name, CableId, OutId = "";
+        public bool Loopback = true;
+        public volatile float Level = 1f, Peak;
         public volatile string Status = "starting";
         public volatile bool Stop;
         public Thread T;
@@ -4485,9 +4622,18 @@ public static class UmRoute
     public static string Status(string name) { lock (Routes) { Route r; return Routes.TryGetValue(name, out r) ? r.Status : "off"; } }
     public static bool IsOn(string name) { lock (Routes) { return Routes.ContainsKey(name); } }
 
-    public static void Start(string name, string cableId) {
+    // volume 0..1 and mute for a route (smoothly applied, no clicks)
+    public static void SetLevel(string name, double vol, bool mute) {
+        lock (Routes) { Route r; if (Routes.TryGetValue(name, out r)) r.Level = mute ? 0f : (float)Math.Max(0, Math.Min(1, vol)); }
+    }
+    // how loud a route is right now (0..1), for the channel meters
+    public static float Peak(string name) { lock (Routes) { Route r; return Routes.TryGetValue(name, out r) ? r.Peak : 0f; } }
+    public static void Start(string name, string cableId) { Start(name, cableId, "", true); }
+    // srcId: a playback device to listen to (loopback = true) or a recording device (loopback = false).
+    // outId: where to play it ("" = the default output).
+    public static void Start(string name, string srcId, string outId, bool loopback) {
         Stop(name);
-        var r = new Route { Name = name, CableId = cableId };
+        var r = new Route { Name = name, CableId = srcId, OutId = outId ?? "", Loopback = loopback };
         lock (Routes) { Routes[name] = r; }
         r.T = new Thread(() => Run(r)) { IsBackground = true, Name = "Unmusique route " + name, Priority = ThreadPriority.AboveNormal };
         r.T.SetApartmentState(ApartmentState.MTA);
@@ -4516,7 +4662,9 @@ public static class UmRoute
     static void Pump(Route r) {
         var en = Enum();
         IMMDevice cable; if (en.GetDevice(r.CableId, out cable) != 0 || cable == null) { r.Status = "cable missing"; return; }
-        IMMDevice spk; if (en.GetDefaultAudioEndpoint(eRender, 1, out spk) != 0 || spk == null) { r.Status = "no speakers"; return; }
+        IMMDevice spk;
+        if (r.OutId != "") { if (en.GetDevice(r.OutId, out spk) != 0 || spk == null) { r.Status = "output missing"; return; } }
+        else if (en.GetDefaultAudioEndpoint(eRender, 1, out spk) != 0 || spk == null) { r.Status = "no speakers"; return; }
         string spkId; spk.GetId(out spkId);
         if (spkId == r.CableId) { r.Status = "cable is the default output"; return; }
 
@@ -4527,7 +4675,7 @@ public static class UmRoute
         int tag = Marshal.ReadInt16(fmt, 0), ch = Marshal.ReadInt16(fmt, 2), rate = Marshal.ReadInt32(fmt, 4), bits = Marshal.ReadInt16(fmt, 14);
         bool isFloat = tag == 3 || (tag == unchecked((short)0xFFFE) && bits == 32 && new Guid(ReadBytes(fmt, 24, 16)) == FLOAT_SUB);
         if (!isFloat && bits != 16) { r.Status = "unsupported cable format"; Marshal.FreeCoTaskMem(fmt); return; }
-        Marshal.ThrowExceptionForHR(capC.Initialize(SHARED, LOOPBACK, 2000000, 0, fmt, IntPtr.Zero));
+        Marshal.ThrowExceptionForHR(capC.Initialize(SHARED, r.Loopback ? LOOPBACK : 0, 2000000, 0, fmt, IntPtr.Zero));
         g = IID_Capture; Marshal.ThrowExceptionForHR(capC.GetService(ref g, out o));
         var cap = (IAudioCaptureClient)o;
 
@@ -4549,6 +4697,7 @@ public static class UmRoute
         int lowWater = rate * ch * 25 / 1000, highWater = rate * ch * 120 / 1000;
         float[] tmp = new float[0];
         bool started = false;
+        float lvl = r.Level, peak = 0f;
 
         capC.Start();
         r.Status = "running";
@@ -4569,10 +4718,12 @@ public static class UmRoute
                     else if (isFloat) Marshal.Copy(data, tmp, 0, n);
                     else { for (int i = 0; i < n; i++) tmp[i] = Marshal.ReadInt16(data, i * 2) / 32768f; }
                     cap.ReleaseBuffer(frames);
-                    // 2) EQ it
+                    // 2) EQ it, at the channel's volume
+                    float tgt = r.Level;
                     for (int f = 0; f < (int)frames; f++) {
+                        lvl += (tgt - lvl) * 0.002f;
                         for (int c = 0; c < ch; c++) {
-                            double x = tmp[f * ch + c] * cf.gain;
+                            double x = tmp[f * ch + c] * cf.gain * lvl;
                             for (int b = 0; b < cf.n; b++) {
                                 double y = cf.b0[b] * x + z1[b, c];
                                 z1[b, c] = cf.b1[b] * x - cf.a1[b] * y + z2[b, c];
@@ -4583,8 +4734,10 @@ public static class UmRoute
                             double ax = Math.Abs(x);
                             if (ax > 0.9) x = Math.Sign(x) * (0.9 + 0.1 * Math.Tanh((ax - 0.9) / 0.1));
                             tmp[f * ch + c] = (float)x;
+                            float ap = (float)Math.Abs(x); if (ap > peak) peak = ap;
                         }
                     }
+                    r.Peak = peak; peak *= 0.6f;
                     // 3) queue it for the speakers (keep the delay short: drop the oldest if it piles up)
                     for (int i = 0; i < n; i++) {
                         ring[(rHead + rCount) % ring.Length] = tmp[i];
@@ -4610,8 +4763,9 @@ public static class UmRoute
                     }
                 }
                 Thread.Sleep(4);
-                // the speakers changed (e.g. headphones plugged in): rebuild
-                IMMDevice now; if (en.GetDefaultAudioEndpoint(eRender, 1, out now) == 0 && now != null) {
+                if (pk == 0) r.Peak *= 0.9f;
+                // following the default output and it changed (e.g. headphones plugged in): rebuild
+                IMMDevice now; if (r.OutId == "" && en.GetDefaultAudioEndpoint(eRender, 1, out now) == 0 && now != null) {
                     string nid; now.GetId(out nid);
                     if (nid != spkId) { r.Status = "switching output"; break; }
                 }
@@ -4630,60 +4784,215 @@ function Load-Router {
     if ($RouteOk) { return $true }
     if ($RouteFail) { return $false }
     try { Add-Type -TypeDefinition $routeCs -Language CSharp -ErrorAction Stop; $script:RouteOk = $true }
-    catch { $script:RouteFail = $_.Exception.Message; Write-Log 'eq' ('per-app EQ engine failed to load: ' + $RouteFail) }
+    catch { $script:RouteFail = $_.Exception.Message; Write-Log 'eq' ('channel audio engine failed to load: ' + $RouteFail) }
     return $RouteOk
 }
-# virtual cables Windows knows about: @{ Id; Name }
-function Get-Cables {
-    $list = @()
-    if (-not (Load-Router)) { return $list }
-    $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
-    foreach ($ln in @([UmRoute]::Outputs())) {
-        $parts = ([string]$ln).Split('|', 2); if ($parts.Count -lt 2) { continue }
-        if ($parts[1] -match 'CABLE|Virtual|VB-Audio|Voicemeeter|VAC|Unmusique') { $list += @{ Id = $parts[0]; Name = $parts[1]; IsDefault = ($parts[0] -eq $def) } }
-    }
+function Is-CableName([string]$n) { return ($n -match 'CABLE|VB-Audio|Virtual|Voicemeeter|VAC|Unmusique') }
+# playback devices: @{ Id; Name; Cable }
+function Get-Outputs {
+    $list = @(); if (-not (Load-Router)) { return $list }
+    foreach ($ln in @([UmRoute]::Outputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $list += @{ Id = $pp[0]; Name = $pp[1]; Cable = (Is-CableName $pp[1]) } } }
     return $list
 }
-# each app's EQ is played as the difference from All audio, because the speakers still apply All audio on top
+function Get-Inputs {
+    $list = @(); if (-not (Load-Router)) { return $list }
+    foreach ($ln in @([UmRoute]::Inputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $list += @{ Id = $pp[0]; Name = $pp[1]; Cable = (Is-CableName $pp[1]) } } }
+    return $list
+}
+function Get-Cables { return @(Get-Outputs | Where-Object { $_.Cable }) }
+function Short-Name([string]$n) { return ($n -replace '\s*\((VB-Audio|Voicemeeter)[^)]*\)', '').Trim() }
+# your real speakers / headphones: the one you picked, else Windows' default if it isn't a cable, else the first real one
+$PhysCache = @{ Id = ''; At = [DateTime]::MinValue }
+function Get-Physical([switch]$Fresh) {
+    if (-not $Fresh -and $PhysCache.Id -and ([DateTime]::Now - $PhysCache.At).TotalSeconds -lt 3) { return $PhysCache.Id }
+    $outs = @(Get-Outputs); $id = ''
+    if ($S.OutId) { foreach ($o2 in $outs) { if ($o2.Id -eq $S.OutId -and -not $o2.Cable) { $id = $o2.Id } } }
+    if (-not $id) { $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}; foreach ($o2 in $outs) { if ($o2.Id -eq $def -and -not $o2.Cable) { $id = $def } } }
+    if (-not $id) { foreach ($o2 in $outs) { if (-not $o2.Cable) { $id = $o2.Id; break } } }
+    $PhysCache.Id = $id; $PhysCache.At = [DateTime]::Now
+    return $id
+}
+function Get-MicIn {
+    $ins = @(Get-Inputs)
+    if ($S.MicIn) { foreach ($i2 in $ins) { if ($i2.Id -eq $S.MicIn) { return $i2.Id } } }
+    $def = ''; try { $def = [UmRoute]::DefaultInputId() } catch {}
+    foreach ($i2 in $ins) { if ($i2.Id -eq $def -and -not $i2.Cable) { return $def } }
+    foreach ($i2 in $ins) { if (-not $i2.Cable) { return $i2.Id } }
+    return ''
+}
+# a channel's EQ, volume and mute into its running path (cheap, called on every EQ change)
+function Push-ChanEq([string]$cn) {
+    if (-not $RouteOk -or -not [UmRoute]::IsOn($cn)) { return }
+    $pr = $S.Profiles[$cn]; $gd = New-Object double[] 10; $pre = 0.0; $sh = 0.0
+    if ($pr.On) { for ($i = 0; $i -lt 10; $i++) { $gd[$i] = [double]$pr.Gains[$i] }; $pre = [double]$pr.Preamp; if ($pr.Bass) { $sh = [double]$BassGain } }
+    [UmRoute]::SetEq($cn, $Freqs, $gd, [double]$BandQ, $pre, [double]$BassFc, $sh)
+    [UmRoute]::SetLevel($cn, [double]$pr.Vol, [bool]$pr.Mute)
+}
+function Push-AllEq { foreach ($cn in $ChanRouted) { try { Push-ChanEq $cn } catch {} } }
+# starts / stops each channel's path to match the settings
 function Update-Routes {
-    if ($S.ChatMix -and (Load-Router)) { try { Update-Channels } catch {} }
-    if (-not $S.PerApp) { if ($RouteOk) { foreach ($pn0 in 'Spotify', 'Browser') { try { [UmRoute]::Stop($pn0) } catch {}; $RouteIds[$pn0] = '' } }; return }
-    if (-not (Load-Router)) { return }
-    $base = $S.Profiles['Other']
-    foreach ($pn in 'Spotify', 'Browser') {
-        $id = [string]$S[('Route' + $pn)]
-        if (-not $id) { if ($RouteIds[$pn]) { [UmRoute]::Stop($pn); $RouteIds[$pn] = '' }; continue }
-        if ($RouteIds[$pn] -ne $id -or -not [UmRoute]::IsOn($pn)) { [UmRoute]::Start($pn, $id); $RouteIds[$pn] = $id }
-        $pr = $S.Profiles[$pn]
-        $gd = New-Object double[] 10; $pre = 0.0; $sh = 0.0
-        if ($S.Enabled -and $pr -and $base) {
-            for ($i = 0; $i -lt 10; $i++) { $gd[$i] = [double]$pr.Gains[$i] - [double]$base.Gains[$i] }
-            $pre = [double]$pr.Preamp - [double]$base.Preamp
-            $sh = $(if ($pr.Bass) { [double]$BassGain } else { 0.0 }) - $(if ($base.Bass) { [double]$BassGain } else { 0.0 })
-        }
-        [UmRoute]::SetEq($pn, $Freqs, $gd, [double]$BandQ, $pre, [double]$BassFc, $sh)
+    if (-not $S.Channels) {
+        if ($RouteOk) { try { [UmRoute]::StopAll() } catch {} }
+        foreach ($k in @($RouteIds.Keys)) { $RouteIds[$k] = '' }
+        Restore-Default; return
     }
+    if (-not (Load-Router)) { return }
+    $phys = Get-Physical
+    foreach ($cn in $ChanRouted) {
+        $cab = [string]$S[('Route' + $cn)]
+        if ($cn -eq 'Mic') { $src = $(if ($cab) { Get-MicIn } else { '' }); $dst = $cab; $loop = $false }
+        else { $src = $cab; $dst = $phys; $loop = $true }
+        if (-not $cab -or -not $src -or -not $dst) { if ($RouteIds[$cn]) { [UmRoute]::Stop($cn); $RouteIds[$cn] = '' }; continue }
+        $key = $src + '>' + $dst
+        if ($RouteIds[$cn] -ne $key -or -not [UmRoute]::IsOn($cn)) { [UmRoute]::Start($cn, $src, $dst, $loop); $RouteIds[$cn] = $key }
+        Push-ChanEq $cn
+    }
+    Ensure-AuxDefault
 }
-# is the app actually playing into its cable? (that's the one step Windows makes you do yourself)
-function Get-RouteState([string]$pn) {
-    $id = [string]$S[('Route' + $pn)]
-    if (-not $S.PerApp) { return 'off' }
-    if (-not $id) { return 'none' }
+# "Other apps go to Aux": the Aux cable becomes Windows' default output while Unmusique runs (put back when it closes)
+$AuxSet = $false
+function Ensure-AuxDefault {
+    $aux = [string]$S.RouteAux; $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
+    if ($S.Channels -and $S.AuxDefault -and $aux) {
+        if (-not $S.OutId) { $S.OutId = Get-Physical -Fresh; Queue-Save }
+        if ($def -ne $aux) { if ([UmRoute]::SetDefaultOutput($aux)) { $script:AuxSet = $true; $PhysCache.At = [DateTime]::MinValue } }
+        else { $script:AuxSet = $true }
+    } else { Restore-Default }
+}
+function Restore-Default {
+    if (-not $RouteOk) { return }
+    $aux = [string]$S.RouteAux; $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
+    if ($aux -and $def -eq $aux) { $ph = Get-Physical -Fresh; if ($ph) { [void][UmRoute]::SetDefaultOutput($ph) } }
+    $script:AuxSet = $false
+}
+# is something actually coming through a channel?
+function Get-RouteState([string]$cn) {
+    if ($cn -eq 'Master') { return 'live' }
+    if (-not $S.Channels) { return 'off' }
+    $cab = [string]$S[('Route' + $cn)]
+    if (-not $cab) { return 'none' }
     if (-not $RouteOk) { return 'engine' }
-    $st = [string][UmRoute]::Status($pn)
-    if ($st -like 'error*' -or $st -in 'cable missing', 'cable is the default output', 'unsupported cable format') { return $st }
-    $apps = @(); try { $apps = @([UmRoute]::AppsOn($id)) } catch {}
-    foreach ($pc in $RouteProcs[$pn]) { if ($apps -contains $pc) { return 'live' } }
-    return 'waiting'
+    $st = [string][UmRoute]::Status($cn)
+    if ($st -like 'error*' -or $st -in 'cable missing', 'output missing', 'cable is the default output', 'unsupported cable format', 'no speakers') { return $st }
+    if ($cn -eq 'Mic') { return $(if ($st -eq 'running') { 'live' } else { 'waiting' }) }
+    $apps = @(); try { $apps = @([UmRoute]::AppsOn($cab) | Where-Object { $_ -notin 'powershell', 'unmusique', 'audiodg' }) } catch {}
+    return $(if ($apps.Count) { 'live' } else { 'waiting' })
 }
-# app volume that still works once an app plays into its cable
+# app volume that still works once an app plays into a cable
 function Set-AppVol([float]$lv) {
     if (-not $AudioOk) { return }
     if ($RouteOk -and $M.Proc -and -not [UmAudio]::HasApp($M.Proc)) { if ([UmRoute]::SetAppVolume($M.Proc, $lv)) { return } }
     [void][UmAudio]::SetVolume($M.Proc, $lv)
 }
+# a channel's volume / mute changed (Master lives in Equalizer APO, the rest in their paths)
+function Set-ChanLevel([string]$cn, [double]$vol, $mute) {
+    $pr = $S.Profiles[$cn]
+    if ($null -ne $vol -and $vol -ge 0) { $pr.Vol = [Math]::Max(0.0, [Math]::Min(1.0, $vol)) }
+    if ($null -ne $mute) { $pr.Mute = [bool]$mute }
+    if ($cn -eq 'Master') { $chanApply.Stop(); $chanApply.Start() } else { try { if ($RouteOk -and [UmRoute]::IsOn($cn)) { [UmRoute]::SetLevel($cn, [double]$pr.Vol, [bool]$pr.Mute) } } catch {} }
+    Queue-Save
+}
+$chanApply = New-Object Windows.Threading.DispatcherTimer
+$chanApply.Interval = [TimeSpan]::FromMilliseconds(90)
+$chanApply.Add_Tick({ $chanApply.Stop(); try { Apply-Eq } catch {} })
 
-# ---- Settings > PER-APP EQ (green, so it reads as its own add-on rather than part of the red / blue Unmusique bits)
+# ---- which app goes where
+$ChanApps = @{
+    Media = @('spotify', 'chrome', 'msedge', 'firefox', 'opera', 'brave', 'vivaldi', 'arc', 'librewolf', 'waterfox', 'zen', 'thorium', 'yandex', 'itunes', 'applemusic', 'amazon music', 'deezer', 'tidal', 'vlc', 'foobar2000', 'musicbee', 'aimp', 'winamp', 'cider', 'microsoft.media.player', 'qobuz', 'plexamp', 'soundcloud', 'youtube music')
+    Chat  = @('discord', 'discordptb', 'discordcanary', 'teamspeak3', 'ts3client_win64', 'teamspeak', 'zoom', 'slack', 'teams', 'ms-teams', 'skype', 'mumble', 'element', 'guilded', 'whatsapp', 'telegram', 'signal', 'vesktop', 'webcord')
+}
+function Guess-Channel([string]$proc) {
+    $pl = $proc.ToLowerInvariant()
+    foreach ($cn in 'Chat', 'Media') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
+    try {
+        $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
+        if ($path -match '(?i)steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
+    } catch {}
+    if ($pl -match 'robloxplayer|javaw|minecraft|valorant|cs2|fortnite|overwatch|r5apex|league of legends|dota2|gta5|eldenring|cod') { return 'Game' }
+    return ''
+}
+function Chan-OfDevice([string]$dev) {
+    foreach ($cn in 'Game', 'Chat', 'Media', 'Aux') { if ($dev -and $dev -eq [string]$S[('Route' + $cn)]) { return $cn } }
+    return ''
+}
+function Assign-App([string]$proc, [string]$cn) {
+    if (-not (Load-Router)) { return $false }
+    $dev = $(if ($cn) { [string]$S[('Route' + $cn)] } else { '' })
+    if ($cn -and -not $dev) { Set-Note ('Pick a cable for ' + $cn + ' first'); return $false }
+    $n = [UmRoute]::SetAppOutput($proc, $dev)
+    if ($n -lt 0) { Set-Note 'Windows didn''t let Unmusique move that app. Use App volume settings instead.'; try { Start-Process 'ms-settings:apps-volume' } catch {}; return $false }
+    if ($n -eq 0) { Set-Note ($proc + ' isn''t running right now'); return $false }
+    $S.AppMap[$proc.ToLowerInvariant()] = $cn; Queue-Save
+    return $true
+}
+# apps with sound open right now: @{ Proc; Chan } (Chan '' = straight to your speakers / default)
+function Get-ChanSessions {
+    $list = @(); $seen = @{}
+    if (-not (Load-Router)) { return $list }
+    foreach ($ln in @([UmRoute]::Sessions())) {
+        $pp = ([string]$ln).Split('|', 2); if ($pp.Count -ne 2) { continue }
+        $pn = $pp[0]; if ($pn -in 'audiodg', 'powershell', 'Unmusique', 'svchost', 'explorer', 'ShellExperienceHost', 'SystemSettings') { continue }
+        $cn = Chan-OfDevice $pp[1]
+        if ($seen.ContainsKey($pn.ToLowerInvariant())) { if ($cn) { $seen[$pn.ToLowerInvariant()].Chan = $cn }; continue }
+        $it = @{ Proc = $pn; Chan = $cn }; $seen[$pn.ToLowerInvariant()] = $it; $list += $it
+    }
+    return $list
+}
+# new apps get sorted into their channel automatically (games -> Game, Discord -> Chat, Spotify / browsers -> Media)
+$AutoSorted = @{}
+function Auto-SortApps([switch]$All) {
+    if (-not $S.Channels -or -not $RouteOk) { return 0 }
+    $nSorted = 0
+    foreach ($it in @(Get-ChanSessions)) {
+        $key = $it.Proc.ToLowerInvariant()
+        if ($it.Chan -or (-not $All -and $AutoSorted.ContainsKey($key))) { continue }
+        $AutoSorted[$key] = $true
+        $want = $(if ($S.AppMap.ContainsKey($key)) { [string]$S.AppMap[$key] } else { Guess-Channel $it.Proc })
+        if ($want -and [string]$S[('Route' + $want)]) { if (Assign-App $it.Proc $want) { $nSorted++ } }
+    }
+    return $nSorted
+}
+# put Discord's mic on the processed Mic: name the cable's recording end so it's easy to find
+function Find-CableInput([string]$renderId) {
+    $rn = Short-Name ([string][UmRoute]::NameOfId($renderId))
+    $tok = ($rn -replace '\s+Input$', '').Trim()
+    foreach ($i2 in @(Get-Inputs)) { $cn2 = (Short-Name $i2.Name) -replace '\s+Output$', ''; if ($cn2.Trim() -eq $tok) { return $i2.Id } }
+    return ''
+}
+function Rename-Channel([string]$cn) {
+    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not (Load-Router)) { return }
+    $nm = 'Unmusique ' + $cn
+    $jobs = @(@($id, $nm)); if ($cn -eq 'Mic') { $cin = Find-CableInput $id; if ($cin) { $jobs += ,@($cin, $nm) } }
+    $res = @(); foreach ($jb in $jobs) { $res += [string][UmRoute]::Rename($jb[0], $jb[1]) }
+    if ($res -contains 'denied') {
+        # Windows only lets an administrator rename sound devices: one permission prompt does it
+        try {
+            $csf = Join-Path $env:TEMP 'unmusique-route.cs'; [IO.File]::WriteAllText($csf, $routeCs)
+            $outf = Join-Path $env:TEMP 'unmusique-rename.txt'; Remove-Item -LiteralPath $outf -ErrorAction SilentlyContinue
+            $code = "Add-Type -Path '" + $csf + "'`r`n`$r = @()`r`n"
+            foreach ($jb in $jobs) { $code += "`$r += [UmRoute]::Rename('" + ($jb[0] -replace "'", "''") + "', '" + $jb[1] + "')`r`n" }
+            $code += "`$r -join ',' | Set-Content -Path '" + $outf + "'"
+            $ps1 = Join-Path $env:TEMP 'unmusique-rename.ps1'; [IO.File]::WriteAllText($ps1, $code)
+            [void](Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $ps1 + '"')) -Verb RunAs -PassThru -Wait)
+            $res = @(([string](Get-Content -Path $outf -ErrorAction SilentlyContinue)).Split(','))
+        } catch { $res = @('cancelled') }
+    }
+    $ok = (@($res | Where-Object { $_ -ne 'ok' }).Count -eq 0)
+    Set-Note $(if ($ok) { 'Renamed to "' + $nm + '". Apps may need a restart to show the new name.' } elseif ($res -contains 'cancelled') { 'Renaming was cancelled' } else { 'Couldn''t rename it (' + ($res -join ', ') + '). You can rename it in Windows sound settings.' })
+    Refresh-PerApp
+}
+# every few seconds: keep paths running, follow device changes, sort new apps
+$chanTimer = New-Object Windows.Threading.DispatcherTimer
+$chanTimer.Interval = [TimeSpan]::FromSeconds(3)
+$chanTimer.Add_Tick({ try {
+    if (-not $S.Channels) { return }
+    Update-Routes
+    if ($S.AutoSort) { [void](Auto-SortApps) }
+    if ($S.View -eq 'AppEq' -and $PerAppUI.Count) { Update-PerAppStatus }
+} catch {} })
+$chanTimer.Start()
+
+# ---- the green bits: Settings entry and the Channels page
 $PerAppUI = @{}
 $CableUrl = 'https://vb-audio.com/Cable/'
 function New-GreenMark([double]$sz) {
@@ -4709,188 +5018,66 @@ function New-GreenText([string]$text, [string]$col, [double]$fs, [bool]$bold) {
     if ($bold) { $tb.FontWeight = [Windows.FontWeights]::SemiBold }
     return $tb
 }
-# Settings only keeps a short green entry that opens the Per-app EQ page
-function Add-PerAppEntry {
-    $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 20, 0, 8)
-    $gm = New-GreenMark 14; $gm.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$hd.Children.Add($gm)
-    $ht = New-GreenText 'PER-APP EQ' $PerAppGreen.Hot 10.5 $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
-    [void]$UI.SetMore.Children.Add($hd)
-    $card = New-Object Windows.Controls.Border; $card.Cursor = [Windows.Input.Cursors]::Hand
-    $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 11, 14, 11)
-    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
-    $gr = New-Object Windows.Controls.Grid
-    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 0, 26, 0)
-    [void]$sp.Children.Add((New-GreenText 'Per-app EQ and Game & Chat outputs' '#ECECF2' 13 $true))
-    [void]$sp.Children.Add((New-GreenText $(if ($S.PerApp) { 'On. Tap to see how it''s going.' } else { 'Off. Tap to see what it does and turn it on.' }) '#8FA597' 11 $false))
-    [void]$gr.Children.Add($sp)
-    $ar = New-GreenText ([string][char]0xE76C) $PerAppGreen.Hot 12 $false; $ar.FontFamily = $window.FindResource('Icons'); $ar.HorizontalAlignment = 'Right'; $ar.VerticalAlignment = 'Center'
-    [void]$gr.Children.Add($ar); $card.Child = $gr
-    $card.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-View 'AppEq' })
-    [void]$UI.SetMore.Children.Add($card)
+function New-GreenSwitch([bool]$on, [string]$tag) {
+    $sw = New-Object Windows.Controls.Border; $sw.Width = 44; $sw.Height = 24; $sw.CornerRadius = New-Object Windows.CornerRadius(12); $sw.HorizontalAlignment = 'Right'; $sw.VerticalAlignment = 'Center'; $sw.Cursor = [Windows.Input.Cursors]::Hand; $sw.Tag = $tag
+    $kn = New-Object Windows.Shapes.Ellipse; $kn.Width = 18; $kn.Height = 18; $kn.HorizontalAlignment = 'Left'; $kn.Margin = New-Object Windows.Thickness($(if ($on) { 23 } else { 3 }), 0, 0, 0); $sw.Child = $kn
+    $sw.Background = Brush $(if ($on) { $PerAppGreen.Hot } else { '#2AFFFFFF' }); $kn.Fill = Brush $(if ($on) { '#06200F' } else { '#D9D7E2' })
+    $sw.Add_MouseLeftButtonDown({ param($src, $e) Do-PerApp ([string]$src.Tag); $e.Handled = $true })
+    return $sw
 }
-# ---- Game & Chat: two outputs called "Unmusique Game" and "Unmusique Chat" that you pick in any app (game, Discord...),
-# each with its own volume here, like a mixer. Each one is a virtual cable that Unmusique plays to your speakers.
-$ChanNames = @('Game', 'Chat')
-$ChanUI = @{}
-function Update-Channels {
-    if (-not $RouteOk) { return }
-    foreach ($cn in $ChanNames) {
-        $id = $(if ($S.ChatMix) { [string]$S[('Route' + $cn)] } else { '' })
-        if (-not $id) { if ($RouteIds[$cn]) { [UmRoute]::Stop($cn); $RouteIds[$cn] = '' }; continue }
-        if ($RouteIds[$cn] -ne $id -or -not [UmRoute]::IsOn($cn)) { [UmRoute]::Start($cn, $id); $RouteIds[$cn] = $id }
-        $vol = [Math]::Max(0.0, [Math]::Min(1.0, [double]$S[($cn + 'Vol')]))
-        $db = $(if ($vol -le 0.001) { -90.0 } else { 20 * [Math]::Log10($vol) })
-        [UmRoute]::SetEq($cn, $Freqs, (New-Object double[] 10), [double]$BandQ, $db, [double]$BassFc, 0.0)
+function New-GreenCard($into, [string]$title) {
+    if ($title) {
+        $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 16, 0, 8)
+        $gm = New-GreenMark 13; $gm.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$hd.Children.Add($gm)
+        $ht = New-GreenText $title $PerAppGreen.Hot 10.5 $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
+        [void]$into.Children.Add($hd)
     }
-}
-function Get-CableName([string]$id) { foreach ($cb in @(Get-Cables)) { if ($cb.Id -eq $id) { return [string]$cb.Name } }; return '' }
-# what's playing into a channel right now (e.g. "Discord, valorant")
-function Get-ChannelApps([string]$cn) {
-    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not $RouteOk) { return @() }
-    try { return @([UmRoute]::AppsOn($id) | Where-Object { $_ -and $_ -ne 'unmusique' -and $_ -ne 'powershell' }) } catch { return @() }
-}
-function Rename-Channel([string]$cn) {
-    $id = [string]$S[('Route' + $cn)]; if (-not $id -or -not (Load-Router)) { return }
-    $nm = 'Unmusique ' + $cn
-    $r = [string][UmRoute]::Rename($id, $nm)
-    if ($r -eq 'denied') {
-        # Windows only lets an administrator rename sound devices: one permission prompt does it
-        try {
-            $cs = Join-Path $env:TEMP 'unmusique-route.cs'; [IO.File]::WriteAllText($cs, $routeCs)
-            $ps1 = Join-Path $env:TEMP 'unmusique-rename.ps1'
-            $code = "Add-Type -Path '" + $cs + "'`r`n[UmRoute]::Rename('" + ($id -replace "'", "''") + "', '" + $nm + "') | Set-Content -Path '" + (Join-Path $env:TEMP 'unmusique-rename.txt') + "'"
-            [IO.File]::WriteAllText($ps1, $code)
-            $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $ps1 + '"')) -Verb RunAs -PassThru -Wait
-            $r = [string](Get-Content -Path (Join-Path $env:TEMP 'unmusique-rename.txt') -ErrorAction SilentlyContinue)
-        } catch { $r = 'cancelled' }
-    }
-    Set-Note $(if ($r -eq 'ok') { 'Renamed to "' + $nm + '". Apps may need a restart to show the new name.' } elseif ($r -eq 'cancelled') { 'Renaming was cancelled' } else { 'Couldn''t rename it (' + $r + '). You can rename it in Windows sound settings.' })
-    Refresh-PerApp
-}
-function New-ChanSlider([string]$cn) {
-    $slg = New-Object Windows.Controls.Grid; $slg.Height = 22; $slg.Background = Brush '#01000000'; $slg.Cursor = [Windows.Input.Cursors]::Hand; $slg.Tag = $cn
-    $tr = New-Object Windows.Controls.Border; $tr.Height = 5; $tr.CornerRadius = New-Object Windows.CornerRadius(2.5); $tr.Background = Brush '#26FFFFFF'; $tr.VerticalAlignment = 'Center'
-    $fl = New-Object Windows.Controls.Border; $fl.Height = 5; $fl.CornerRadius = New-Object Windows.CornerRadius(2.5); $fl.Background = Brush $PerAppGreen.Hot; $fl.VerticalAlignment = 'Center'; $fl.HorizontalAlignment = 'Left'
-    [void]$slg.Children.Add($tr); [void]$slg.Children.Add($fl)
-    $ChanUI[$cn + 'Fill'] = $fl
-    $slg.Add_SizeChanged({ param($src, $e) Draw-ChanSlider ([string]$src.Tag) })
-    $script:ChanSet = { param($src, $e) $w = [Math]::Max(1.0, $src.ActualWidth); $S[([string]$src.Tag + 'Vol')] = [Math]::Max(0.0, [Math]::Min(1.0, $e.GetPosition($src).X / $w)); Draw-ChanSlider ([string]$src.Tag); try { Update-Channels } catch {} }
-    $slg.Add_MouseLeftButtonDown({ param($src, $e) [void]$src.CaptureMouse(); & $ChanSet $src $e; $e.Handled = $true })
-    $slg.Add_MouseMove({ param($src, $e) if ($src.IsMouseCaptured) { & $ChanSet $src $e } })
-    $slg.Add_MouseLeftButtonUp({ param($src, $e) $src.ReleaseMouseCapture(); Queue-Save; $e.Handled = $true })
-    return $slg
-}
-function Draw-ChanSlider([string]$cn) {
-    $fl = $ChanUI[$cn + 'Fill']; if (-not $fl -or -not $fl.Parent) { return }
-    $fl.Width = [Math]::Max(5.0, $fl.Parent.ActualWidth * [double]$S[($cn + 'Vol')])
-    $lb = $ChanUI[$cn + 'Pct']; if ($lb) { $lb.Text = [string][int][Math]::Round(100 * [double]$S[($cn + 'Vol')]) + '%' }
-}
-function Add-ChannelSection($into) {
-    $ChanUI.Clear()
-    $hd = New-Object Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = New-Object Windows.Thickness(4, 18, 0, 8)
-    $gm = New-GreenMark 14; $gm.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$hd.Children.Add($gm)
-    $ht = New-GreenText 'GAME & CHAT' $PerAppGreen.Hot 10.5 $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
-    [void]$into.Children.Add($hd)
     $card = New-Object Windows.Controls.Border
     $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 10, 14, 12)
     $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
     $in = New-Object Windows.Controls.StackPanel; $card.Child = $in
     [void]$into.Children.Add($card)
-    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 42
-    [void]$row.Children.Add((New-SetLabel 'Game & Chat outputs' 'Pick "Unmusique Game" in your game and "Unmusique Chat" in Discord, then balance them here'))
-    $sw = New-Object Windows.Controls.Border; $sw.Width = 44; $sw.Height = 24; $sw.CornerRadius = New-Object Windows.CornerRadius(12); $sw.HorizontalAlignment = 'Right'; $sw.VerticalAlignment = 'Center'; $sw.Cursor = [Windows.Input.Cursors]::Hand
-    $kn = New-Object Windows.Shapes.Ellipse; $kn.Width = 18; $kn.Height = 18; $kn.HorizontalAlignment = 'Left'; $kn.Margin = New-Object Windows.Thickness($(if ($S.ChatMix) { 23 } else { 3 }), 0, 0, 0); $sw.Child = $kn
-    $sw.Background = Brush $(if ($S.ChatMix) { $PerAppGreen.Hot } else { '#2AFFFFFF' }); $kn.Fill = Brush $(if ($S.ChatMix) { '#06200F' } else { '#D9D7E2' })
-    $sw.Add_MouseLeftButtonDown({ param($src, $e) Do-PerApp 'chatmix'; $e.Handled = $true })
-    [void]$row.Children.Add($sw)
-    [void]$in.Children.Add($row)
-    if (-not $S.ChatMix) {
-        $tip = New-GreenText 'Uses two virtual cables (they''re separate from the Spotify / Browser ones). VB-CABLE A+B gives you two.' '#8FA597' 10.5 $false
-        $tip.Margin = New-Object Windows.Thickness(0, 6, 0, 0); [void]$in.Children.Add($tip); return
-    }
-    if (-not (Load-Router)) { [void]$in.Children.Add((New-GreenText ('The audio engine couldn''t start: ' + $RouteFail) '#FF8A8A' 11 $false)); return }
-    $cables = @(Get-Cables)
-    if ($cables.Count -lt 1) { $nc = New-GreenText 'No virtual cables found yet. Install VB-CABLE (A+B gives two), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false; $nc.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$in.Children.Add($nc); return }
-    foreach ($cn in $ChanNames) {
-        $dv = New-Object Windows.Controls.Border; $dv.Height = 1; $dv.Background = Brush '#203DDC84'; $dv.Margin = New-Object Windows.Thickness(0, 10, 0, 8); [void]$in.Children.Add($dv)
-        $hg = New-Object Windows.Controls.Grid
-        $tl = New-Object Windows.Controls.StackPanel; $tl.Orientation = 'Horizontal'
-        $ic = New-GreenText $(if ($cn -eq 'Game') { [string][char]0xE7FC } else { [string][char]0xE8BD }) $PerAppGreen.Hot 13 $false; $ic.FontFamily = $window.FindResource('Icons'); $ic.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
-        [void]$tl.Children.Add($ic); [void]$tl.Children.Add((New-GreenText ('Unmusique ' + $cn) '#ECECF2' 13 $true))
-        [void]$hg.Children.Add($tl)
-        $pct = New-GreenText '' $PerAppGreen.Soft 11.5 $true; $pct.HorizontalAlignment = 'Right'; $pct.VerticalAlignment = 'Center'; $ChanUI[$cn + 'Pct'] = $pct; [void]$hg.Children.Add($pct)
-        [void]$in.Children.Add($hg)
-        $sl2 = New-ChanSlider $cn; $sl2.Margin = New-Object Windows.Thickness(0, 6, 0, 2); [void]$in.Children.Add($sl2)
-        $cur = [string]$S[('Route' + $cn)]
-        $cw = New-Object Windows.Controls.WrapPanel; $cw.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
-        [void]$cw.Children.Add((New-GreenChip 'Off' ('chan|' + $cn + '|') (-not $cur)))
-        $taken = @{}; foreach ($on in 'Spotify', 'Browser', 'Game', 'Chat') { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
-        foreach ($cb in $cables) {
-            $lbl = ($cb.Name -replace '\s*\(VB-Audio[^)]*\)', '')
-            if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
-            [void]$cw.Children.Add((New-GreenChip $lbl ('chan|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
-        }
-        [void]$in.Children.Add($cw)
-        if ($cur) {
-            $nm = Get-CableName $cur
-            $apps = @(Get-ChannelApps $cn)
-            $st = New-GreenText $(if ($apps.Count) { [string][char]0x2713 + ' Playing here: ' + (($apps | Select-Object -First 4) -join ', ') } else { 'Nothing playing into it yet: pick it as the output in your ' + $(if ($cn -eq 'Game') { 'game' } else { 'chat app (Discord: Settings > Voice & Video > Output Device)' }) }) $(if ($apps.Count) { $PerAppGreen.Hot } else { '#8FA597' }) 10.5 $false
-            $st.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($st)
-            if ($nm -notmatch ('Unmusique ' + $cn)) {
-                $rn = New-GreenChip ('Name it "Unmusique ' + $cn + '"') ('rename|' + $cn) $true; $rn.HorizontalAlignment = 'Left'; $rn.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
-                $rn.ToolTip = 'So it shows up as Unmusique ' + $cn + ' in every app''s output list (Windows asks for permission once)'
-                [void]$in.Children.Add($rn)
-            }
-        }
-    }
-    $note = New-GreenText 'Both play to your speakers, so All audio''s EQ still applies to them.' '#7E9587' 10.5 $false; $note.Margin = New-Object Windows.Thickness(0, 12, 0, 0)
-    [void]$in.Children.Add($note)
-    foreach ($cn in $ChanNames) { Draw-ChanSlider $cn }
+    return $in
 }
-# the Per-app EQ page: a simple explanation first, then the switch and setup
+function Add-GreenDivider($in) { $dv = New-Object Windows.Controls.Border; $dv.Height = 1; $dv.Background = Brush '#203DDC84'; $dv.Margin = New-Object Windows.Thickness(0, 10, 0, 8); [void]$in.Children.Add($dv) }
+# Settings only keeps a short green entry that opens the Channels page
+function Add-PerAppEntry {
+    $in = New-GreenCard $UI.SetMore 'CHANNELS'
+    $in.Parent.Cursor = [Windows.Input.Cursors]::Hand
+    $gr = New-Object Windows.Controls.Grid
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 0, 26, 0)
+    [void]$sp.Children.Add((New-GreenText 'Game, Chat, Media, Aux and Mic channels' '#ECECF2' 13 $true))
+    [void]$sp.Children.Add((New-GreenText $(if ($S.Channels) { 'On. Each channel has its own EQ and volume.' } else { 'Off. Tap to see what it does and turn it on.' }) '#8FA597' 11 $false))
+    [void]$gr.Children.Add($sp)
+    $ar = New-GreenText ([string][char]0xE76C) $PerAppGreen.Hot 12 $false; $ar.FontFamily = $window.FindResource('Icons'); $ar.HorizontalAlignment = 'Right'; $ar.VerticalAlignment = 'Center'
+    [void]$gr.Children.Add($ar); [void]$in.Children.Add($gr)
+    $in.Parent.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-View 'AppEq' })
+}
+$PerAppWhyOpen = $false
 function Build-AppEq {
-    $UI.AppEqList.Children.Clear()
+    $UI.AppEqList.Children.Clear(); $PerAppUI.Clear()
+    # what it is, simply
     $intro = New-Object Windows.Controls.Border; $intro.CornerRadius = New-Object Windows.CornerRadius(14); $intro.Padding = New-Object Windows.Thickness(14, 12, 14, 12)
-    $intro.BorderThickness = New-Object Windows.Thickness(1); $intro.BorderBrush = Brush '#553DDC84'; $intro.Margin = New-Object Windows.Thickness(0, 0, 0, 10)
+    $intro.BorderThickness = New-Object Windows.Thickness(1); $intro.BorderBrush = Brush '#553DDC84'
     $intro.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#2A3DDC84'), 0), @((Col '#0C3DDC84'), 1))
     $isp = New-Object Windows.Controls.StackPanel; $intro.Child = $isp
-    [void]$isp.Children.Add((New-GreenText 'One EQ for each app, all at once' '#F4F4F8' 14 $true))
-    $simple = @(
-        @([string][char]0xE767, 'Right now one EQ shapes everything you hear.'),
-        @([string][char]0xE8D6, 'With per-app EQ, Spotify plays with the Spotify EQ...'),
-        @([string][char]0xE774, '...your browser with the Browser EQ...'),
-        @([string][char]0xE9E9, '...and everything else with All audio. At the same time.'))
-    foreach ($sline in $simple) {
-        $rw = New-Object Windows.Controls.Grid; $rw.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
-        $ic = New-GreenText $sline[0] $PerAppGreen.Hot 12 $false; $ic.FontFamily = $window.FindResource('Icons'); $ic.Width = 20; $ic.HorizontalAlignment = 'Left'; $ic.VerticalAlignment = 'Top'; $ic.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
-        $tx2 = New-GreenText $sline[1] '#CFE7D8' 12 $false; $tx2.Margin = New-Object Windows.Thickness(24, 0, 0, 0)
-        [void]$rw.Children.Add($ic); [void]$rw.Children.Add($tx2); [void]$isp.Children.Add($rw)
+    [void]$isp.Children.Add((New-GreenText 'Every kind of sound gets its own EQ' '#F4F4F8' 14 $true))
+    foreach ($cn in $ChanList) {
+        $rw = New-Object Windows.Controls.Grid; $rw.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
+        $ic = New-GreenText $ChanInfo[$cn].Icon $PerAppGreen.Hot 12 $false; $ic.FontFamily = $window.FindResource('Icons'); $ic.Width = 20; $ic.HorizontalAlignment = 'Left'; $ic.Margin = New-Object Windows.Thickness(0, 2, 0, 0)
+        $tt = New-GreenText ($ChanInfo[$cn].Label + '  ' + [char]0x00B7 + '  ' + $ChanInfo[$cn].Tip) '#CFE7D8' 11.5 $false; $tt.Margin = New-Object Windows.Thickness(24, 0, 0, 0)
+        [void]$rw.Children.Add($ic); [void]$rw.Children.Add($tt); [void]$isp.Children.Add($rw)
     }
-    $need = New-GreenText 'It needs one free extra: a virtual audio cable (VB-CABLE). It takes a minute to install.' '#8FA597' 11 $false; $need.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
-    [void]$isp.Children.Add($need)
+    $need = New-GreenText 'Each one has its own EQ, presets, volume and mute, and changing one never touches another. It needs free virtual audio cables (VB-CABLE): one per channel you want to use.' '#8FA597' 11 $false
+    $need.Margin = New-Object Windows.Thickness(0, 10, 0, 0); [void]$isp.Children.Add($need)
     [void]$UI.AppEqList.Children.Add($intro)
-    Add-PerAppSection $UI.AppEqList
-    try { Add-ChannelSection $UI.AppEqList } catch { Write-Log 'eq' ('game/chat: ' + $_.Exception.Message) }
-}
-function Refresh-PerApp { if ($S.View -eq 'AppEq') { Build-AppEq } else { Build-SetMore }; try { Update-EqStatus } catch {} }
-function Add-PerAppSection($into) {
-    $PerAppUI.Clear()
-    $card = New-Object Windows.Controls.Border
-    $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 10, 14, 10)
-    $card.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#1C3DDC84'), 0), @((Col '#0A3DDC84'), 1)); $card.BorderBrush = Brush '#403DDC84'
-    $in = New-Object Windows.Controls.StackPanel; $card.Child = $in
-    [void]$into.Children.Add($card)
-    # master switch
+    # master switch + why
+    $in = New-GreenCard $UI.AppEqList ''
+    $in.Parent.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
     $row = New-Object Windows.Controls.Grid; $row.MinHeight = 42
-    $lb = New-SetLabel 'Per-app EQ' $(if ($S.PerApp) { 'On: each app plays with its own EQ' } else { 'Off: one EQ for everything' })
-    [void]$row.Children.Add($lb)
-    $sw = New-Object Windows.Controls.Border; $sw.Width = 44; $sw.Height = 24; $sw.CornerRadius = New-Object Windows.CornerRadius(12); $sw.HorizontalAlignment = 'Right'; $sw.VerticalAlignment = 'Center'; $sw.Cursor = [Windows.Input.Cursors]::Hand
-    $kn = New-Object Windows.Shapes.Ellipse; $kn.Width = 18; $kn.Height = 18; $kn.HorizontalAlignment = 'Left'; $kn.Margin = New-Object Windows.Thickness($(if ($S.PerApp) { 23 } else { 3 }), 0, 0, 0); $sw.Child = $kn
-    $sw.Background = Brush $(if ($S.PerApp) { $PerAppGreen.Hot } else { '#2AFFFFFF' }); $kn.Fill = Brush $(if ($S.PerApp) { '#06200F' } else { '#D9D7E2' })
-    $sw.Add_MouseLeftButtonDown({ param($src, $e) Do-PerApp 'toggle'; $e.Handled = $true })
-    [void]$row.Children.Add($sw)
+    [void]$row.Children.Add((New-SetLabel 'Channel audio' $(if ($S.Channels) { 'On: each channel plays through its own EQ' } else { 'Off: Master (one EQ) for everything' })))
+    [void]$row.Children.Add((New-GreenSwitch ([bool]$S.Channels) 'toggle'))
     [void]$in.Children.Add($row)
-    # why a download is needed (folds open)
     $why = New-Object Windows.Controls.StackPanel; $why.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
     $wh = New-Object Windows.Controls.StackPanel; $wh.Orientation = 'Horizontal'; $wh.Cursor = [Windows.Input.Cursors]::Hand; $wh.Background = Brush '#01000000'
     $wa = New-GreenText $(if ($PerAppWhyOpen) { [string][char]0x25BE } else { [string][char]0x25B8 }) $PerAppGreen.Hot 12 $true; $wa.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
@@ -4899,92 +5086,283 @@ function Add-PerAppSection($into) {
     [void]$why.Children.Add($wh)
     if ($PerAppWhyOpen) {
         $body = @(
-            'Windows mixes every app''s sound into one stream before an EQ ever sees it. That''s why Equalizer APO can only shape everything together - it''s your All audio EQ.',
-            'A virtual audio cable is a free, tiny driver that acts like an extra pair of speakers. Send Spotify (or your browser) to it in Windows, and that app''s sound arrives separately.',
-            'Unmusique then picks it up, applies that app''s own EQ, and plays it to your real speakers - so Spotify, Browser and All audio each sound the way you set them, all at once.',
-            'VB-CABLE by VB-Audio is free (donationware). Run its setup as administrator, then restart your PC. One cable covers Spotify; for Browser too you need a second cable (VB-CABLE A+B).',
-            'Routed apps can be a few hundredths of a second behind, which you won''t notice in music.')
+            'Windows mixes every app''s sound into one stream before an EQ ever sees it, so on its own only one EQ can shape everything. That''s Master.',
+            'A virtual audio cable is a free, tiny driver that looks like an extra pair of speakers. An app sent to it is kept apart from everything else.',
+            'Unmusique picks each cable up, runs that channel''s EQ, volume and mute on it, and plays it to your real speakers, where Master shapes the final mix. This is how SteelSeries Sonar works too.',
+            'VB-CABLE is free (donationware); VB-CABLE A+B and C+D add two more each, for up to five channels. Run each setup as administrator, then restart your PC.',
+            'Channels add a few hundredths of a second of delay, which you won''t notice. Unmusique has to be running for routed channels to play.')
         foreach ($ln in $body) { $tb = New-GreenText ([string][char]0x2022 + '  ' + $ln) '#B9C9BF' 11 $false; $tb.Margin = New-Object Windows.Thickness(4, 6, 0, 0); [void]$why.Children.Add($tb) }
     }
     [void]$in.Children.Add($why)
     $bw = New-Object Windows.Controls.WrapPanel; $bw.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
     [void]$bw.Children.Add((New-GreenChip 'Get VB-CABLE (free)' 'download' $false))
-    [void]$bw.Children.Add((New-GreenChip 'Open app sound settings' 'appsound' $false))
+    [void]$bw.Children.Add((New-GreenChip 'App volume settings' 'appsound' $false))
     [void]$bw.Children.Add((New-GreenChip 'Refresh' 'refresh' $false))
     [void]$in.Children.Add($bw)
-    if (-not $S.PerApp) { return }
-    if (-not (Load-Router)) {
-        $er = New-GreenText ('The per-app engine couldn''t start on this PC: ' + $RouteFail) '#FF8A8A' 11 $false; $er.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$in.Children.Add($er); return
-    }
-    $cables = @(Get-Cables)
-    if (-not $cables.Count) {
-        $nc = New-GreenText 'No virtual cable found yet. Install VB-CABLE (button above), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false
-        $nc.Margin = New-Object Windows.Thickness(0, 10, 0, 0); [void]$in.Children.Add($nc); return
-    }
-    foreach ($pn in 'Spotify', 'Browser') {
-        $dv = New-Object Windows.Controls.Border; $dv.Height = 1; $dv.Background = Brush '#203DDC84'; $dv.Margin = New-Object Windows.Thickness(0, 10, 0, 8); [void]$in.Children.Add($dv)
+    if (-not $S.Channels) { return }
+    if (-not (Load-Router)) { $er = New-GreenText ('The channel audio engine couldn''t start on this PC: ' + $RouteFail) '#FF8A8A' 11 $false; $er.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$in.Children.Add($er); return }
+    $outs = @(Get-Outputs); $cables = @($outs | Where-Object { $_.Cable })
+    # your speakers
+    $in = New-GreenCard $UI.AppEqList 'YOUR SPEAKERS / HEADPHONES'
+    [void]$in.Children.Add((New-GreenText 'Where every channel ends up (and where Master''s EQ runs).' '#8FA597' 10.5 $false))
+    $ow = New-Object Windows.Controls.WrapPanel; $ow.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+    $ph = Get-Physical -Fresh
+    foreach ($o2 in $outs) { if (-not $o2.Cable) { [void]$ow.Children.Add((New-GreenChip (Short-Name $o2.Name) ('out|' + $o2.Id) ($o2.Id -eq $ph))) } }
+    [void]$in.Children.Add($ow)
+    # the channels and their cables
+    $in = New-GreenCard $UI.AppEqList 'CHANNELS'
+    if (-not $cables.Count) { [void]$in.Children.Add((New-GreenText 'No virtual cables found yet. Install VB-CABLE (button above), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false)); return }
+    $first = $true
+    foreach ($cn in $ChanRouted) {
+        if (-not $first) { Add-GreenDivider $in }; $first = $false
         $hg = New-Object Windows.Controls.Grid
-        [void]$hg.Children.Add((New-GreenText ($pn + ' EQ through') '#ECECF2' 13 $true))
-        $st = New-GreenText '' $PerAppGreen.Soft 11 $true; $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Center'; [void]$hg.Children.Add($st)
-        $PerAppUI[$pn] = $st
+        $tl = New-Object Windows.Controls.StackPanel; $tl.Orientation = 'Horizontal'
+        $ic = New-GreenText $ChanInfo[$cn].Icon $PerAppGreen.Hot 13 $false; $ic.FontFamily = $window.FindResource('Icons'); $ic.Margin = New-Object Windows.Thickness(0, 2, 8, 0)
+        [void]$tl.Children.Add($ic); [void]$tl.Children.Add((New-GreenText $ChanInfo[$cn].Label '#ECECF2' 13 $true)); [void]$hg.Children.Add($tl)
+        $st = New-GreenText '' $PerAppGreen.Soft 10.5 $true; $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Center'; [void]$hg.Children.Add($st)
+        $PerAppUI[$cn] = $st
         [void]$in.Children.Add($hg)
+        $cur = [string]$S[('Route' + $cn)]
         $cw = New-Object Windows.Controls.WrapPanel; $cw.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
-        $cur = [string]$S[('Route' + $pn)]
-        [void]$cw.Children.Add((New-GreenChip 'Off' ($pn + '|') (-not $cur)))
-        foreach ($cb in $cables) { [void]$cw.Children.Add((New-GreenChip ($cb.Name -replace '\s*\(VB-Audio[^)]*\)', '') ($pn + '|' + $cb.Id) ($cur -eq $cb.Id))) }
+        [void]$cw.Children.Add((New-GreenChip 'Off' ('cable|' + $cn + '|') (-not $cur)))
+        $taken = @{}; foreach ($on in $ChanRouted) { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
+        foreach ($cb in $cables) {
+            $lbl = Short-Name $cb.Name; if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
+            [void]$cw.Children.Add((New-GreenChip $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
+        }
         [void]$in.Children.Add($cw)
-        $hint = New-GreenText ('In app sound settings, set ' + $(if ($pn -eq 'Spotify') { 'Spotify' } else { 'your browser' }) + '''s output to this cable. Keep your speakers as the default device.') '#8FA597' 10.5 $false
-        [void]$in.Children.Add($hint)
+        if ($cn -eq 'Mic' -and $cur) {
+            [void]$in.Children.Add((New-GreenText 'Your microphone:' '#8FA597' 10.5 $false))
+            $mw = New-Object Windows.Controls.WrapPanel; $mw.Margin = New-Object Windows.Thickness(0, 5, 0, 0)
+            $mi = Get-MicIn
+            foreach ($i2 in @(Get-Inputs)) { if (-not $i2.Cable) { [void]$mw.Children.Add((New-GreenChip (Short-Name $i2.Name) ('mic|' + $i2.Id) ($i2.Id -eq $mi))) } }
+            [void]$in.Children.Add($mw)
+        }
+        if ($cur) {
+            $hint = $(switch ($cn) {
+                'Game' { 'Pick "Unmusique Game" as the output in your games (or let Unmusique sort apps below).' }
+                'Chat' { 'In Discord: Settings > Voice & Video > Output Device > Unmusique Chat.' }
+                'Media' { 'Spotify, browsers and music players go here.' }
+                'Aux' { 'Everything else. Turn on "Other apps go to Aux" below to send every unsorted app here.' }
+                'Mic' { 'In Discord: Settings > Voice & Video > Input Device > Unmusique Mic (the cable''s recording end).' } })
+            $ht2 = New-GreenText $hint '#7E9587' 10.5 $false; $ht2.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($ht2)
+            if ((Short-Name ([string][UmRoute]::NameOfId($cur))) -notmatch ('Unmusique ' + $cn)) {
+                $rn = New-GreenChip ('Name it "Unmusique ' + $cn + '"') ('rename|' + $cn) $true; $rn.HorizontalAlignment = 'Left'; $rn.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
+                $rn.ToolTip = 'So it shows up as Unmusique ' + $cn + ' in every app (Windows asks for permission once)'
+                [void]$in.Children.Add($rn)
+            }
+        }
     }
+    # other apps -> Aux, and automatic sorting
+    $in = New-GreenCard $UI.AppEqList 'SORTING APPS'
+    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
+    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Discord to Chat, Spotify and browsers to Media'))
+    [void]$row.Children.Add((New-GreenSwitch ([bool]$S.AutoSort) 'autosort'))
+    [void]$in.Children.Add($row)
+    Add-GreenDivider $in
+    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
+    [void]$row.Children.Add((New-SetLabel 'Other apps go to Aux' 'Makes Unmusique Aux your default output while Unmusique runs, and puts your speakers back when it closes'))
+    [void]$row.Children.Add((New-GreenSwitch ([bool]$S.AuxDefault) 'auxdefault'))
+    [void]$in.Children.Add($row)
+    Add-GreenDivider $in
+    [void]$in.Children.Add((New-GreenText 'Playing right now' '#ECECF2' 12.5 $true))
+    $apps = @(Get-ChanSessions)
+    if (-not $apps.Count) { $na = New-GreenText 'No apps are playing sound right now.' '#8FA597' 10.5 $false; $na.Margin = New-Object Windows.Thickness(0, 4, 0, 0); [void]$in.Children.Add($na) }
+    foreach ($it in ($apps | Select-Object -First 14)) {
+        $ar = New-Object Windows.Controls.StackPanel; $ar.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+        [void]$ar.Children.Add((New-GreenText $it.Proc '#DCEFE3' 12 $true))
+        $aw = New-Object Windows.Controls.WrapPanel; $aw.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
+        foreach ($cn in 'Game', 'Chat', 'Media', 'Aux') { if ($S[('Route' + $cn)]) { [void]$aw.Children.Add((New-GreenChip $cn ('app|' + $it.Proc + '|' + $cn) ($it.Chan -eq $cn))) } }
+        [void]$aw.Children.Add((New-GreenChip 'Speakers' ('app|' + $it.Proc + '|') (-not $it.Chan)))
+        [void]$ar.Children.Add($aw); [void]$in.Children.Add($ar)
+    }
+    $sb = New-GreenChip 'Sort everything now' 'sortall' $true; $sb.HorizontalAlignment = 'Left'; $sb.Margin = New-Object Windows.Thickness(0, 10, 0, 0); [void]$in.Children.Add($sb)
     Update-PerAppStatus
 }
-$PerAppWhyOpen = $false
+function Refresh-PerApp { if ($S.View -eq 'AppEq') { Build-AppEq } else { Build-SetMore }; try { Update-EqStatus } catch {}; try { Refresh-Big -Force } catch {} }
 function Update-PerAppStatus {
-    foreach ($pn in 'Spotify', 'Browser') {
-        $tb = $PerAppUI[$pn]; if (-not $tb) { continue }
-        $rs = Get-RouteState $pn
+    foreach ($cn in $ChanRouted) {
+        $tb = $PerAppUI[$cn]; if (-not $tb) { continue }
+        $rs = Get-RouteState $cn
         $tb.Text = $(switch ($rs) {
-            'live' { [string][char]0x2713 + ' its own EQ is on' }
-            'waiting' { 'waiting for ' + $(if ($pn -eq 'Spotify') { 'Spotify' } else { 'the browser' }) + ' on this cable' }
+            'live' { [string][char]0x2713 + $(if ($cn -eq 'Mic') { ' processing your mic' } else { ' playing' }) }
+            'waiting' { $(if ($cn -eq 'Mic') { 'starting' } else { 'ready, nothing playing' }) }
             'none' { 'off' }
-            'cable is the default output' { 'make your speakers the default output' }
-            default { $rs }
-        })
-        $tb.Foreground = Brush $(if ($rs -eq 'live') { $PerAppGreen.Hot } elseif ($rs -eq 'none') { '#77747F' } else { '#F2C46B' })
+            'cable is the default output' { 'pick your speakers above' }
+            default { $rs } })
+        $tb.Foreground = Brush $(if ($rs -eq 'live') { $PerAppGreen.Hot } elseif ($rs -in 'none', 'waiting') { '#77747F' } else { '#F2C46B' })
     }
 }
 function Do-PerApp([string]$act) {
-    switch -Regex ($act) {
-        '^toggle$' {
-            $S.PerApp = -not $S.PerApp
-            if ($S.PerApp -and -not (Load-Router)) { Set-Note 'Per-app EQ couldn''t start on this PC' }
+    $pp = $act.Split('|')
+    switch ($pp[0]) {
+        'toggle' {
+            $S.Channels = -not $S.Channels
+            if ($S.Channels -and -not (Load-Router)) { Set-Note 'The channel audio engine couldn''t start on this PC' }
             try { Update-Routes } catch {}
             Queue-Save; Refresh-PerApp
         }
-        '^chatmix$' {
-            $S.ChatMix = -not $S.ChatMix
-            if ($S.ChatMix -and -not (Load-Router)) { Set-Note 'The audio engine couldn''t start on this PC' }
-            if (-not $S.ChatMix -and $RouteOk) { foreach ($cn0 in $ChanNames) { try { [UmRoute]::Stop($cn0) } catch {}; $RouteIds[$cn0] = '' } }
-            try { Update-Routes } catch {}
-            Queue-Save; Refresh-PerApp
-        }
-        '^chan\|' { $pp = $act.Split('|', 3); $S[('Route' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
-        '^rename\|' { Rename-Channel ($act.Split('|', 2)[1]) }
-        '^download$' { Open-Url $CableUrl }
-        '^appsound$' { try { Start-Process 'ms-settings:apps-volume' } catch {} }
-        '^refresh$' { Refresh-PerApp }
-        '^(Spotify|Browser)\|' {
-            $pp = $act.Split('|', 2); $S[('Route' + $pp[0])] = $pp[1]
-            try { Update-Routes } catch {}
-            Queue-Save; Refresh-PerApp
-        }
+        'download' { Open-Url $CableUrl }
+        'appsound' { try { Start-Process 'ms-settings:apps-volume' } catch {} }
+        'refresh' { $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Refresh-PerApp }
+        'cable' { $S[('Route' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
+        'out' { $S.OutId = $pp[1]; $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
+        'mic' { $S.MicIn = $pp[1]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
+        'rename' { Rename-Channel $pp[1] }
+        'autosort' { $S.AutoSort = -not $S.AutoSort; Queue-Save; Refresh-PerApp }
+        'auxdefault' { $S.AuxDefault = -not $S.AuxDefault; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
+        'app' { [void](Assign-App $pp[1] $pp[2]); Refresh-PerApp }
+        'sortall' { $AutoSorted.Clear(); $n = Auto-SortApps -All; Set-Note $(if ($n) { 'Sorted ' + $n + ' app' + $(if ($n -ne 1) { 's' } else { '' }) } else { 'Nothing to sort right now' }); Refresh-PerApp }
     }
 }
-$routeTimer = New-Object Windows.Threading.DispatcherTimer
-$routeTimer.Interval = [TimeSpan]::FromSeconds(2)
-$routeTimer.Add_Tick({ try { if ($S.PerApp -and $PerAppUI.Count -and $S.View -eq 'AppEq') { Update-PerAppStatus } } catch {} })
-$routeTimer.Start()
-if ($S.PerApp -or $S.ChatMix) { try { Update-Routes } catch {} }
+if ($S.Channels) { try { Update-Routes } catch {} }
+
+# ---- channel picker + volume / mute, shared by the EQ page and the full EQ's sidebar
+function Chan-Vol([string]$cn) { $pr = $S.Profiles[$cn]; return $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol }) }
+# a slim volume bar with a live level meter behind it; drag or scroll to change
+function New-ChanVolBar([string]$cn, [double]$h) {
+    $bar = New-Object Windows.Controls.Grid; $bar.Height = [Math]::Max(14.0, $h + 10); $bar.Background = Brush '#01000000'; $bar.Cursor = [Windows.Input.Cursors]::Hand; $bar.Tag = $cn
+    $trk = New-Object Windows.Controls.Border; $trk.Height = $h; $trk.CornerRadius = New-Object Windows.CornerRadius($h / 2); $trk.Background = Brush '#22FFFFFF'; $trk.VerticalAlignment = 'Center'
+    $mtr = New-Object Windows.Controls.Border; $mtr.Height = $h; $mtr.CornerRadius = New-Object Windows.CornerRadius($h / 2); $mtr.Background = Brush '#30FFFFFF'; $mtr.VerticalAlignment = 'Center'; $mtr.HorizontalAlignment = 'Left'; $mtr.Width = 0
+    $fil = New-Object Windows.Controls.Border; $fil.Height = $h; $fil.CornerRadius = New-Object Windows.CornerRadius($h / 2); $fil.VerticalAlignment = 'Center'; $fil.HorizontalAlignment = 'Left'
+    [void]$bar.Children.Add($trk); [void]$bar.Children.Add($mtr); [void]$bar.Children.Add($fil)
+    $ChanBars.Add(@{ Cn = $cn; Bar = $bar; Fill = $fil; Meter = $mtr })
+    $bar.Add_SizeChanged({ param($src, $e) Draw-ChanBars })
+    $bar.Add_MouseLeftButtonDown({ param($src, $e) [void]$src.CaptureMouse(); Set-ChanFromBar $src $e; $e.Handled = $true })
+    $bar.Add_MouseMove({ param($src, $e) if ($src.IsMouseCaptured) { Set-ChanFromBar $src $e } })
+    $bar.Add_MouseLeftButtonUp({ param($src, $e) $src.ReleaseMouseCapture(); $e.Handled = $true })
+    $bar.Add_MouseWheel({ param($src, $e) $cn2 = [string]$src.Tag; Set-ChanLevel $cn2 ([double]$S.Profiles[$cn2].Vol + 0.05 * [Math]::Sign($e.Delta)) $null; Draw-ChanBars; $e.Handled = $true })
+    return $bar
+}
+$ChanBars = New-Object System.Collections.ArrayList
+function Set-ChanFromBar($src, $e) {
+    $w = [Math]::Max(1.0, $src.ActualWidth); $cn2 = [string]$src.Tag
+    Set-ChanLevel $cn2 ($e.GetPosition($src).X / $w) $null
+    Draw-ChanBars
+}
+function Draw-ChanBars {
+    $acc = Acc
+    foreach ($cb in @($ChanBars)) {
+        if (-not $cb.Bar.IsLoaded -and -not $cb.Bar.Parent) { continue }
+        $pr = $S.Profiles[$cb.Cn]
+        $cb.Fill.Width = [Math]::Max($cb.Fill.Height, $cb.Bar.ActualWidth * [double]$pr.Vol)
+        $cb.Fill.Background = Brush $(if ($pr.Mute) { '#55FFFFFF' } elseif ($cb.Cn -eq $S.Edit) { $acc } else { '#C9C6D4' })
+        $cb.Fill.Opacity = $(if ($pr.Mute) { 0.5 } else { 1.0 })
+    }
+    foreach ($lb in @($ChanPct)) { if ($lb.Tag) { $lb.Text = $(if ($S.Profiles[[string]$lb.Tag].Mute) { 'Muted' } else { [string][int][Math]::Round(100 * [double]$S.Profiles[[string]$lb.Tag].Vol) + '%' }) } }
+}
+$ChanPct = New-Object System.Collections.ArrayList
+# live meters (how loud each channel is right now) while a channel view is showing
+$chanMeter = New-Object Windows.Threading.DispatcherTimer
+$chanMeter.Interval = [TimeSpan]::FromMilliseconds(70)
+$chanMeter.Add_Tick({ try {
+    if (-not $S.Expanded -or ($S.View -ne 'Eq' -and -not $BigEq)) { return }
+    foreach ($cb in @($ChanBars)) {
+        if (-not $cb.Bar.Parent) { continue }
+        $pk = 0.0
+        if ($cb.Cn -eq 'Master') { if ($AudioOk) { $pk = [double][UmAudio]::Peak() } }
+        elseif ($RouteOk) { $pk = [double][UmRoute]::Peak($cb.Cn) }
+        $tw = $cb.Bar.ActualWidth * [Math]::Min(1.0, [Math]::Sqrt($pk))
+        $cb.Meter.Width = $cb.Meter.Width + ($tw - $cb.Meter.Width) * $(if ($tw -gt $cb.Meter.Width) { 0.7 } else { 0.18 })
+    }
+} catch {} })
+$chanMeter.Start()
+function New-MuteBtn([string]$cn, [double]$sz) {
+    $mb = New-Object Windows.Controls.Button; $mb.Style = $window.FindResource('Round'); $mb.Width = $sz; $mb.Height = $sz; $mb.FontSize = [Math]::Round($sz * 0.42)
+    $mb.Tag = $cn; $mb.Background = Brush '#00FFFFFF'
+    $pr = $S.Profiles[$cn]
+    $mb.Content = $(if ($pr.Mute) { [string][char]0xE74F } elseif ($cn -eq 'Mic') { [string][char]0xE720 } else { [string][char]0xE767 })
+    $mb.Foreground = Brush $(if ($pr.Mute) { '#FF6B6B' } else { '#C9C6D4' })
+    $mb.ToolTip = $(if ($pr.Mute) { 'Unmute ' + $ChanInfo[$cn].Label } else { 'Mute ' + $ChanInfo[$cn].Label })
+    $mb.Add_Click({ param($src, $e) $cn2 = [string]$src.Tag; Set-ChanLevel $cn2 -1 (-not $S.Profiles[$cn2].Mute); Refresh-Channels })
+    return $mb
+}
+# the EQ page (small card): six channel buttons, then the selected channel's volume and mute
+function Build-EqTargets {
+    $UI.EqTargets.Children.Clear()
+    $UI.EqTargets.Columns = $ChanList.Count
+    foreach ($tn in $ChanList) {
+        $tb = New-Object Windows.Controls.Button; $tb.Style = $window.FindResource('Chip'); $tb.Tag = $tn
+        $tb.Margin = New-Object Windows.Thickness(1, 0, 1, 0); $tb.HorizontalContentAlignment = 'Center'; $tb.Height = 30; $tb.Padding = New-Object Windows.Thickness(0)
+        $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ChanInfo[$tn].Icon; $ic.FontFamily = $window.FindResource('Icons'); $ic.FontSize = 13; $ic.HorizontalAlignment = 'Center'; $ic.VerticalAlignment = 'Center'
+        $tb.Content = $ic
+        $pr = $S.Profiles[$tn]
+        if ($S.Edit -eq $tn) { $tb.Background = $window.FindResource('Chrome'); $tb.Foreground = Brush '#0C0B10' }
+        else { $tb.Background = Brush '#00FFFFFF'; $tb.Foreground = Brush $(if ($pr.Mute) { '#FF6B6B' } elseif (-not $pr.On) { '#6E6B78' } else { '#C9C6D4' }) }
+        $tb.ToolTip = $ChanInfo[$tn].Label + '  ' + [char]0x00B7 + '  ' + $ChanInfo[$tn].Tip
+        $tb.ToolTip = $tb.ToolTip + "`nRight-click to reset this channel"
+        $tb.Add_Click({ param($src, $e) Set-Target ([string]$src.Tag) })
+        $tb.Add_MouseRightButtonUp({ param($src, $e)
+            $cn3 = [string]$src.Tag
+            $r = [System.Windows.MessageBox]::Show(('Reset the ' + (Profile-Label $cn3) + ' channel (EQ, preset, boost, volume and mute)? Other channels stay as they are.'), 'Unmusique', 'YesNo', 'Question')
+            if ($r -eq 'Yes') { Reset-Channel $cn3 }
+            $e.Handled = $true })
+        [void]$UI.EqTargets.Children.Add($tb)
+    }
+    # the selected channel's volume row
+    $UI.EqChanRow.Children.Clear()
+    foreach ($cb in @($ChanBars)) { if ($cb.Bar.Parent -eq $UI.EqChanRow) { $ChanBars.Remove($cb) } }
+    $ChanPct.Clear()
+    $cn = [string]$S.Edit
+    $nm = New-Object Windows.Controls.TextBlock; $nm.Text = $ChanInfo[$cn].Label; $nm.Foreground = Brush '#F4F4F8'; $nm.FontSize = 12.5; $nm.FontWeight = [Windows.FontWeights]::Bold; $nm.VerticalAlignment = 'Center'; $nm.Width = 52
+    [void]$UI.EqChanRow.Children.Add($nm)
+    $mb = New-MuteBtn $cn 26; $mb.HorizontalAlignment = 'Left'; $mb.Margin = New-Object Windows.Thickness(52, 0, 0, 0); [void]$UI.EqChanRow.Children.Add($mb)
+    $vb = New-ChanVolBar $cn 5; $vb.Margin = New-Object Windows.Thickness(84, 0, 52, 0); [void]$UI.EqChanRow.Children.Add($vb)
+    $pc = New-Object Windows.Controls.TextBlock; $pc.Tag = $cn; $pc.Foreground = Brush '#D9D7E2'; $pc.FontSize = 12; $pc.FontWeight = [Windows.FontWeights]::SemiBold; $pc.HorizontalAlignment = 'Right'; $pc.VerticalAlignment = 'Center'; $pc.Width = 48; $pc.TextAlignment = 'Right'
+    [void]$ChanPct.Add($pc); [void]$UI.EqChanRow.Children.Add($pc)
+    $UI.EqChanRow.ToolTip = $ChanInfo[$cn].Label + ' volume (scroll to fine-tune). Master is the overall output.'
+    Draw-ChanBars
+}
+function Refresh-Channels { try { Build-EqTargets } catch {}; try { if ($BigEq) { Build-BigTargets } } catch {}; try { Update-EqStatus } catch {} }
+# the full EQ: a Sonar-style sidebar with every channel, its volume, meter, mute and on/off
+function Build-BigTargets {
+    if (-not $BigEq -or -not $BU.BChanList) { return }
+    $BU.BChanList.Children.Clear()
+    foreach ($cb in @($ChanBars)) { if ($cb.Bar.Tag -and $cb.Big) { $ChanBars.Remove($cb) } }
+    $acc = Acc
+    foreach ($tn in $ChanList) {
+        $pr = $S.Profiles[$tn]; $sel = ($S.Edit -eq $tn)
+        $row = New-Object Windows.Controls.Border; $row.CornerRadius = New-Object Windows.CornerRadius(12); $row.Padding = New-Object Windows.Thickness(9, 6, 6, 5); $row.Margin = New-Object Windows.Thickness(0, 0, 0, 4)
+        $row.BorderThickness = New-Object Windows.Thickness(1); $row.Cursor = [Windows.Input.Cursors]::Hand; $row.Tag = $tn
+        $row.Background = Brush $(if ($sel) { Acc '30' } else { '#08FFFFFF' }); $row.BorderBrush = Brush $(if ($sel) { Acc 'AA' } else { '#0EFFFFFF' })
+        if ($sel) { $gl = New-Object Windows.Media.Effects.DropShadowEffect; $gl.ShadowDepth = 0; $gl.BlurRadius = 14; $gl.Color = Col $acc; $gl.Opacity = 0.45; $row.Effect = $gl }
+        $sp = New-Object Windows.Controls.StackPanel; $row.Child = $sp
+        $top = New-Object Windows.Controls.Grid
+        $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ChanInfo[$tn].Icon; $ic.FontFamily = $BigEq.FindResource('Icons'); $ic.FontSize = 12.5; $ic.VerticalAlignment = 'Center'
+        $ic.Foreground = Brush $(if ($sel) { $acc } elseif ($pr.Mute) { '#FF6B6B' } else { '#C9C6D4' })
+        $nm = New-Object Windows.Controls.TextBlock; $nm.Text = $ChanInfo[$tn].Label; $nm.FontSize = 12.5; $nm.FontWeight = [Windows.FontWeights]::Bold; $nm.VerticalAlignment = 'Center'; $nm.Margin = New-Object Windows.Thickness(22, 0, 0, 0)
+        $nm.Foreground = Brush $(if ($sel) { '#FFFFFF' } else { '#D9D7E2' })
+        # a dot: green = sound coming through, grey = set up but quiet / EQ off, amber = not set up
+        $rs = 'live'; try { $rs = Get-RouteState $tn } catch {}
+        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 6; $dot.Height = 6; $dot.VerticalAlignment = 'Center'; $dot.HorizontalAlignment = 'Left'
+        $dot.Margin = New-Object Windows.Thickness((26 + 7.2 * $ChanInfo[$tn].Label.Length), 1, 0, 0)
+        $dot.Fill = Brush $(if (-not $pr.On) { '#55FFFFFF' } elseif ($rs -eq 'live') { '#3DDC84' } elseif ($rs -in 'waiting') { '#77747F' } else { '#F2C46B' })
+        $dot.ToolTip = $(if (-not $pr.On) { 'EQ off for this channel' } elseif ($rs -eq 'live') { 'Sound is coming through' } elseif ($rs -eq 'waiting') { 'Ready, nothing playing' } elseif ($rs -eq 'off') { 'Channel audio is off (green Channels page)' } elseif ($rs -eq 'none') { 'No cable picked for this channel yet' } else { $rs })
+        $mb = New-MuteBtn $tn 22; $mb.HorizontalAlignment = 'Right'
+        [void]$top.Children.Add($ic); [void]$top.Children.Add($nm); [void]$top.Children.Add($dot); [void]$top.Children.Add($mb)
+        [void]$sp.Children.Add($top)
+        $vb = New-ChanVolBar $tn 4; $vb.Margin = New-Object Windows.Thickness(0, 1, 3, 0)
+        $ChanBars[$ChanBars.Count - 1].Big = $true
+        [void]$sp.Children.Add($vb)
+        $row.Add_MouseLeftButtonDown({ param($src, $e) if (-not $e.Handled) { Set-Target ([string]$src.Tag); $e.Handled = $true } })
+        [void]$BU.BChanList.Children.Add($row)
+    }
+    $su = New-Object Windows.Controls.TextBlock; $su.Text = 'Set up channels  ' + [char]0x203A; $su.FontSize = 11; $su.FontWeight = [Windows.FontWeights]::SemiBold
+    $su.Foreground = Brush '#3DDC84'; $su.Cursor = [Windows.Input.Cursors]::Hand; $su.Margin = New-Object Windows.Thickness(6, 4, 0, 0)
+    $su.ToolTip = 'Cables, your speakers, which app goes where'
+    $su.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-View 'AppEq' })
+    [void]$BU.BChanList.Children.Add($su)
+    Draw-ChanBars
+}
+# reset just this channel (EQ, preset, boost, volume, mute)
+function Reset-Channel([string]$cn) {
+    $S.Profiles[$cn] = New-ChanProfile
+    if ($S.Edit -eq $cn) {
+        $S.Bass = $false; $S.Preset = 'Flat'; $S.Preamp = 0.0; $S.Enabled = $true
+        Tween-To @(0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Update-Preamp; Update-EqSwitch; Build-Chips
+    }
+    Apply-Eq; Queue-Save; Refresh-Channels
+}
 
 # ------------------------------------------------------------------ community presets
 # Presets other listeners published. They live in community/presets.json in the Unmusique repo; "Publish" opens a
@@ -5106,7 +5484,7 @@ function Build-Community {
     $pub.Background = New-Grad @(0, 0) @(1, 1) @(@((Col '#26FFC65C'), 0), @((Col '#14FF7A59'), 1))
     $ps = New-Object Windows.Controls.StackPanel; $pub.Child = $ps
     [void]$ps.Children.Add((New-CommText 'Share your EQ' '#FFE2A8' 13 ([Windows.FontWeights]::Bold)))
-    $edName = $(if ($S.Edit -eq 'Other') { 'All audio' } else { [string]$S.Edit })
+    $edName = (Profile-Label $S.Edit)
     [void]$ps.Children.Add((New-CommText ('Publish the ' + $edName + ' EQ you have now, so everyone using Unmusique can try it.') '#C9B89A' 11 $null))
     if ($Comm.PubOpen) {
         $fr = New-Object Windows.Controls.StackPanel; $fr.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
@@ -5201,7 +5579,7 @@ function Do-Comm([string]$act) {
             $S.Preamp = [double]$it.Preamp; $S.Bass = [bool]$it.Bass; $S.Preset = 'Custom'
             Tween-To $it.Gains; try { Update-Preamp } catch {}; Build-Chips; Queue-Save
             try { Refresh-Big -Force } catch {}
-            Set-Note ('Now using "' + $it.Name + '" on the ' + $(if ($S.Edit -eq 'Other') { 'All audio' } else { [string]$S.Edit }) + ' EQ')
+            Set-Note ('Now using "' + $it.Name + '" on the ' + (Profile-Label $S.Edit) + ' EQ')
             if ($BigEq) { Big-Note ('Using "' + $it.Name + '" by ' + $it.Author) }
         }
         'save' {
@@ -5232,7 +5610,7 @@ function Do-Comm([string]$act) {
 $bigEqXaml = @'
 <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      x:Name="EqWing" Width="724" Height="468" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0">
+      x:Name="EqWing" Width="884" Height="468" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0">
   <Grid.Resources>
     <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
     <Style TargetType="ToolTip">
@@ -5392,7 +5770,7 @@ $bigEqXaml = @'
             </Ellipse>
             <TextBlock x:Name="BLive" Text="" Foreground="#A9A6B4" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
-          <Border Grid.Column="2" x:Name="BRow1" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Padding="3"
+          <Border Grid.Column="2" x:Name="BRow1" Visibility="Collapsed" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Padding="3"
                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,12,0">
             <StackPanel x:Name="BTargets" Orientation="Horizontal"/>
           </Border>
@@ -5403,8 +5781,14 @@ $bigEqXaml = @'
 
         <!-- mixer -->
         <Grid Grid.Row="1" x:Name="BMixer">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Grid.Column="0" Style="{StaticResource Glass}" x:Name="BVolPanel">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="148"/><ColumnDefinition Width="12"/><ColumnDefinition Width="116"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <!-- channels: pick one to edit; each has its own volume, live meter and mute -->
+          <Border Grid.Column="0" Style="{StaticResource Glass}" x:Name="BChanPanel" Padding="6,8,6,6">
+            <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="BChanList"/>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource Glass}" x:Name="BVolPanel">
             <Grid Margin="0,14,0,12">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <TextBlock Text="Boost" Foreground="#D9D7E2" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
@@ -5423,7 +5807,7 @@ $bigEqXaml = @'
               </StackPanel>
             </Grid>
           </Border>
-          <Border Grid.Column="2" Style="{StaticResource Glass}" x:Name="BGraphPanel" ClipToBounds="True"
+          <Border Grid.Column="4" Style="{StaticResource Glass}" x:Name="BGraphPanel" ClipToBounds="True"
                   ToolTip="Drag a point  ·  double-click to reset it  ·  scroll a point for fine steps, anywhere else for boost">
             <Grid>
               <Canvas x:Name="BGraph" Background="Transparent" Margin="6" ClipToBounds="True"/>
@@ -5648,23 +6032,6 @@ function Big-VolFromY([double]$y) {
     Update-Preamp; Update-BigVol; Queue-Save
 }
 
-function Build-BigTargets {
-    $BU.BTargets.Children.Clear()
-    foreach ($tn in 'Other', 'Spotify', 'Browser') {
-        $tb = New-Object Windows.Controls.Button
-        $tb.Style = $BigEq.FindResource('BBtn'); $tb.Margin = New-Object Windows.Thickness(0); $tb.Padding = New-Object Windows.Thickness(14, 6, 14, 6)
-        $tsp = New-Object Windows.Controls.StackPanel; $tsp.Orientation = 'Horizontal'
-        $tic = New-Object Windows.Controls.TextBlock; $tic.Text = $ProfileIcons[$tn]; $tic.FontFamily = $BigEq.FindResource('Icons'); $tic.FontSize = 12
-        $tic.VerticalAlignment = 'Center'; $tic.Margin = New-Object Windows.Thickness(0, 0, 7, 0)
-        $ttx = New-Object Windows.Controls.TextBlock; $ttx.Text = Profile-Label $tn; $ttx.VerticalAlignment = 'Center'
-        [void]$tsp.Children.Add($tic); [void]$tsp.Children.Add($ttx); $tb.Content = $tsp
-        $tb.Tag = $tn
-        if ($S.Edit -eq $tn) { $tb.Background = $BigEq.FindResource('Chrome'); $tb.Foreground = Brush '#0C0B10' } else { $tb.Background = Brush '#00FFFFFF' }
-        $tb.ToolTip = $(if ($tn -eq 'Other') { 'Everything you hear, through Equalizer APO' } else { $rs2 = 'off'; try { $rs2 = Get-RouteState $tn } catch {}; $(if ($rs2 -eq 'live') { $tn + ' is playing through its own EQ' } else { 'Turn on per-app EQ in Settings to hear this one on ' + $tn + ' alone' }) })
-        $tb.Add_Click({ param($src, $e) Set-Target ([string]$src.Tag); Refresh-Big -Force })
-        [void]$BU.BTargets.Children.Add($tb)
-    }
-}
 function Build-BigPresets {
     # a clean list: a section for the built-in presets and one for yours; each row shows a tiny preview of
     # its curve, and the one in use is lit in the album colour with a check
@@ -5769,14 +6136,14 @@ function Refresh-Big([switch]$Force) {
     if ($S.Enabled) {
         $BU.BSwitch.Background = $BigEq.FindResource('Chrome'); $BU.BKnob.Fill = Brush '#0C0B10'; $BU.BKnob.Margin = New-Object Windows.Thickness(23, 0, 0, 0)
         $BU.BLive.Text = (Edit-Status)
-        $bl = 'off'; if ($S.Edit -ne 'Other') { try { $bl = Get-RouteState $S.Edit } catch {} }
-        if ($S.Edit -ne 'Other' -and $bl -ne 'live') {
-            $BU.BLive.Text = 'Editing the ' + $S.Edit + ' EQ  ·  make it play on ' + $(if ($S.Edit -eq 'Spotify') { 'Spotify' } else { 'the browser' }) + ' only'
+        $bl = 'live'; if ($S.Edit -ne 'Master') { try { $bl = Get-RouteState $S.Edit } catch {} }
+        if ($S.Edit -ne 'Master' -and $bl -in 'off', 'none', 'engine') {
+            $BU.BLive.Text = 'Editing ' + (Profile-Label $S.Edit) + '  ' + [char]0x00B7 + '  set up channels to hear it'
             $BU.BLive.Foreground = Brush '#3DDC84'; $BU.BLive.Cursor = [Windows.Input.Cursors]::Hand; $BU.BLive.TextDecorations = [Windows.TextDecorations]::Underline
-            $BU.BLive.ToolTip = 'Open Per-app EQ: what it does and how to turn it on'
+            $BU.BLive.ToolTip = 'Open Channels: what it does and how to turn it on'
         } else {
             $BU.BLive.Foreground = Brush '#A9A6B4'; $BU.BLive.Cursor = $null; $BU.BLive.TextDecorations = $null
-            $BU.BLive.ToolTip = $(if ($S.Edit -eq 'Other') { 'All audio runs through Equalizer APO' } else { $S.Edit + ' is playing through its own EQ' })
+            $BU.BLive.ToolTip = $(if ($S.Edit -eq 'Master') { 'Master runs through Equalizer APO on your speakers' } else { (Profile-Label $S.Edit) + ' has its own EQ, volume and mute' })
         }
         $BU.BDot.Fill = Brush '#7CF2A6'; $BU.BDotGlow.Color = Col '#7CF2A6'
     } else {
@@ -5835,7 +6202,7 @@ function Finish-CloseEq {
     $leaveTimer.Stop(); $leaveTimer.Start()
 }
 
-$BIG_CW = 724; $BIG_CH = $CARD_H
+$BIG_CW = 884; $BIG_CH = $CARD_H
 # a rounded rectangle where each corner can have its own radius (the seam side gets square corners)
 function New-RoundGeo([double]$w, [double]$h, [double]$tl, [double]$tr, [double]$br, [double]$bl) {
     $geo = New-Object Windows.Media.StreamGeometry
@@ -5919,7 +6286,7 @@ function Open-BigEq {
     $script:BU = @{}
     foreach ($bn in 'BHeader','BDot','BDotGlow','BLive','BClose','BSwitch','BKnob',
                     'BRow1','BTargets','BMixer','BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
-                    'BPresetBtn','BPresetName','BPresetChevRot','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BCommunity','BPresetPopup','BPresetList',
+                    'BChanList','BChanPanel','BPresetBtn','BPresetName','BPresetChevRot','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BCommunity','BPresetPopup','BPresetList',
                     'BStatus') { $BU[$bn] = $wg.FindName($bn) }
     $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null
     # the card opens fully on the player first
@@ -5975,7 +6342,7 @@ function Open-BigEq {
     # presets and tools
     try { Set-CommLook $BU.BCommunity } catch {}
     $BU.BCommunity.Add_Click({ Go-Community })
-    $BU.BLive.Add_MouseLeftButtonDown({ param($src, $e) if ($S.Edit -ne 'Other' -and $src.Cursor) { $e.Handled = $true; Show-View 'AppEq' } })
+    $BU.BLive.Add_MouseLeftButtonDown({ param($src, $e) if ($S.Edit -ne 'Master' -and $src.Cursor) { $e.Handled = $true; Show-View 'AppEq' } })
     $BU.BPresetBtn.Add_Click({ if ($BU.BPresetPopup.IsOpen) { Close-BigPresets } else { Open-BigPresets } })
     $BU.BPresetPopup.Add_Closed({ Anim $BU.BPresetChevRot ([Windows.Media.RotateTransform]::AngleProperty) 0 220 })
     $BU.BNameBox.Add_TextChanged({ $BU.BNameHint.Visibility = $(if ($BU.BNameBox.Text) { 'Collapsed' } else { 'Visible' }) })
@@ -5997,9 +6364,10 @@ function Open-BigEq {
         $UserPresets.Remove($pn); Save-Presets
         $S.Preset = 'Custom'; Build-Chips; Queue-Save
         Big-Note ('Deleted "' + $pn + '"'); Refresh-Big -Force })
+    $BU.BReset.ToolTip = 'Reset this channel only: EQ, preset, boost, volume and mute'
     $BU.BReset.Add_Click({
-        $S.Bass = $false; $S.Preset = 'Flat'; $S.Preamp = 0.0
-        Tween-To @(0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Update-Preamp; Build-Chips; Queue-Save; Big-Note 'Back to flat'; Refresh-Big -Force })
+        Reset-Channel ([string]$S.Edit)
+        Big-Note ((Profile-Label $S.Edit) + ' is back to default'); Refresh-Big -Force })
     $BU.BExport.Add_Click({
         $dlg = New-Object Microsoft.Win32.SaveFileDialog
         $dlg.Filter = 'Unmusique EQ (*.json)|*.json'; $dlg.FileName = $(if ($S.Preset -and $S.Preset -ne 'Custom') { [string]$S.Preset } else { 'My EQ' }) + '.json'
@@ -7088,7 +7456,7 @@ $UI.MiniBtn.Add_Click({ Minimize-ToLogo })
 
 $window.Add_Closed({
     Release-SingleInstance
-    try { if ($RouteOk) { [UmRoute]::StopAll() } } catch {}
+    try { if ($RouteOk) { Restore-Default; [UmRoute]::StopAll() } } catch {}
     try { if ($BigEq) { Close-BigEq -Instant } } catch {}
     try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
     try { $Smart.Stop = $true } catch {}
@@ -7102,13 +7470,16 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.11.2'
+$AppVersion = '1.12.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Smart Shuffle for Spotify: the shuffle button now goes off, shuffle, Smart Shuffle - just like in Spotify - and shows a little sparkle when Smart Shuffle is on.
-The EQ page now has a green "Recommended download" pill at the bottom (like the update pill) that opens Per-app EQ and explains what it does. It goes away once it's set up.
-The button style preview in Settings has more room: a bright cover and a dark cover side by side.
-The previous / next buttons stay see-through with every button style.
+Channels, like SteelSeries Sonar: Master, Game, Chat, Media, Aux and Mic, each with its own EQ, presets, boost, volume, mute and EQ on/off, all saved separately. Changing one never touches another.
+Real routing, not just separate screens: Game, Chat, Media and Aux each run through their own virtual cable (VB-CABLE) and their own processing in Unmusique, then out to your speakers, where Master (Equalizer APO) shapes the final mix. Mic takes your real microphone, runs the Mic EQ, and hands it to Discord through a cable.
+Apps can be sent to a channel from Unmusique (or sorted automatically: games to Game, Discord to Chat, Spotify and browsers to Media), and "Other apps go to Aux" catches everything else.
+The full EQ has a new channel sidebar with live level meters, volume and mute for every channel; the EQ page has a channel switcher with the selected channel's volume and mute.
+Reset just one channel from the full EQ's Reset button, or right-click a channel on the EQ page.
+Your Per-app EQ and Game & Chat settings carry over: All audio became Master, Spotify / Browser became Media.
+Each minimized logo style now remembers the colour you picked for it.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
