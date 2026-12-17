@@ -1,2 +1,2 @@
-tags: New features
-New Logs page: click the version number in the bottom-left corner of the card to see every update and what changed in it.
+tags: Bug fixes
+Fixed the full EQ's top bar getting pushed out of the panel when the status text was long. The status now shortens itself instead (hover it for the full explanation).

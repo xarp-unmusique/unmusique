@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.10.3",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "Fixed the full EQ's top bar getting pushed out of the panel when the status text was long. The status now shortens itself instead (hover it for the full explanation)."
+  ]
+ },
+ {
   "version": "1.10.2",
   "date": "2026-12-17",
   "tags": "New features",

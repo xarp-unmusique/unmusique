@@ -3908,7 +3908,7 @@ function Edit-Status {
     $t = $(if ($S.Edit -eq 'Other') { 'Editing the EQ for all audio' } else { 'Editing the ' + $S.Edit + ' EQ' })
     if ($S.Edit -ne 'Other') {
         $rs = 'off'; try { $rs = Get-RouteState $S.Edit } catch {}
-        $t += $(switch ($rs) { 'live' { '  ·  playing through its own EQ' } 'waiting' { '  ·  ready, waiting for ' + $S.Edit } default { '  ·  needs per-app EQ (Settings)' } })
+        $t += $(switch ($rs) { 'live' { '  ·  on' } 'waiting' { '  ·  waiting for ' + $S.Edit } default { '  ·  per-app EQ is off' } })
     }
     return $t
 }
@@ -4916,18 +4916,19 @@ $bigEqXaml = @'
         <!-- header: same as the widget's EQ page -->
         <Grid Grid.Row="0" x:Name="BHeader" Background="Transparent" Margin="0,0,0,12">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <Button x:Name="BClose" Style="{StaticResource BRound}" Content="&#xE76B;" ToolTip="Fold the EQ back in"/>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False">
-            <TextBlock Text="Equalizer" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
-            <Ellipse x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" VerticalAlignment="Center" Margin="14,1,7,0">
+          <!-- the status shrinks (with ...) before anything else gets pushed out -->
+          <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,12,0" LastChildFill="True" Background="#01000000">
+            <TextBlock DockPanel.Dock="Left" Text="Equalizer" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Ellipse DockPanel.Dock="Left" x:Name="BDot" Width="7" Height="7" Fill="#7CF2A6" VerticalAlignment="Center" Margin="14,1,7,0">
               <Ellipse.Effect><DropShadowEffect x:Name="BDotGlow" BlurRadius="8" ShadowDepth="0" Color="#7CF2A6" Opacity="0.9"/></Ellipse.Effect>
             </Ellipse>
-            <TextBlock x:Name="BLive" Text="" Foreground="#A9A6B4" FontSize="12" VerticalAlignment="Center"/>
-          </StackPanel>
+            <TextBlock x:Name="BLive" Text="" Foreground="#A9A6B4" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
           <Border Grid.Column="2" x:Name="BRow1" CornerRadius="16" Background="#12FFFFFF" BorderBrush="#10FFFFFF" BorderThickness="1" Padding="3"
-                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,12,0">
             <StackPanel x:Name="BTargets" Orientation="Horizontal"/>
           </Border>
           <Border Grid.Column="3" x:Name="BSwitch" Width="44" Height="24" CornerRadius="12" Cursor="Hand" VerticalAlignment="Center" ToolTip="EQ on / off">
@@ -5302,6 +5303,7 @@ function Refresh-Big([switch]$Force) {
     if ($S.Enabled) {
         $BU.BSwitch.Background = $BigEq.FindResource('Chrome'); $BU.BKnob.Fill = Brush '#0C0B10'; $BU.BKnob.Margin = New-Object Windows.Thickness(23, 0, 0, 0)
         $BU.BLive.Text = (Edit-Status)
+        $BU.BLive.ToolTip = $(if ($S.Edit -eq 'Other') { 'All audio runs through Equalizer APO' } else { 'For the ' + $S.Edit + ' EQ to play on its own, turn on per-app EQ in Settings' })
         $BU.BDot.Fill = Brush '#7CF2A6'; $BU.BDotGlow.Color = Col '#7CF2A6'
     } else {
         $BU.BSwitch.Background = Brush '#2AFFFFFF'; $BU.BKnob.Fill = Brush '#D9D7E2'; $BU.BKnob.Margin = New-Object Windows.Thickness(3, 0, 0, 0)
@@ -6594,10 +6596,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.2'
+$AppVersion = '1.10.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New Logs page: click the version number in the bottom-left corner of the card to see every update and what changed in it.
+Fixed the full EQ's top bar getting pushed out of the panel when the status text was long. The status now shortens itself instead (hover it for the full explanation).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
