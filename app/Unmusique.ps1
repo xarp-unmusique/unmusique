@@ -2010,6 +2010,7 @@ function Set-LyricText([string]$text, [switch]$Message) {
 
 # the line under the pill: the new one rises in while the old one drifts up and fades out
 function Update-FloatLyric([switch]$Force) {
+    Update-OrbLyric $Force
     $show = ($S.Lyrics -and -not $S.Expanded -and $Ly.Shown)
     if (-not $show) { Anim $UI.FloatLyric $OP 0 260 0 'Soft'; $Ly.FloatText = ''; return }
     Anim $UI.FloatLyric $OP 1 260 0 'Soft'
@@ -2918,7 +2919,7 @@ $mediaTimer.Add_Tick({ if ($window.IsVisible -or $MiniOn) { Poll-Media } })
 $frameTimer = New-Object Windows.Threading.DispatcherTimer
 $frameTimer.Interval = [TimeSpan]::FromMilliseconds(33)
 $frameTimer.Add_Tick({
-    if (-not $window.IsVisible) { if ($VizFast) { [UmViz]::ShowCard = $false; [UmViz]::ShowPill = $false }; return }
+    if (-not $window.IsVisible) { if ($VizFast) { [UmViz]::ShowCard = $false; [UmViz]::ShowPill = $false }; if ($MiniOn) { Tick-Lyrics }; return }
     if ($VizFast) {
         [UmViz]::Playing = [bool]$M.Playing
         [UmViz]::ShowCard = [bool]($S.Expanded -and $S.View -eq 'Player')
@@ -3070,13 +3071,26 @@ $window.Add_PreviewKeyDown({ param($src, $e)
 # A small floating Unmusique mark. Drag it anywhere; click it to bring the full widget back.
 # It glows in the accent colour while something is playing.
 $MiniOn = $false
+$ORB_W = 412; $ORB_CX = 356
 $orbXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unmusique" Width="112" Height="112" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Title="Unmusique" Width="412" Height="112" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize" Opacity="0">
-  <Grid x:Name="OrbRoot">
-    <Grid x:Name="Orb" Width="64" Height="64" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
+  <Grid x:Name="OrbRoot" Width="412" Height="112">
+    <!-- the current lyric line, to the left of the logo -->
+    <Grid x:Name="OrbLyric" Width="290" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0" ClipToBounds="False">
+      <Grid.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.95" Color="#000000"/></Grid.Effect>
+      <TextBlock x:Name="OrbLyA" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15.5" FontWeight="Bold"
+                 TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" Opacity="0">
+        <TextBlock.RenderTransform><TranslateTransform x:Name="OrbLyAY"/></TextBlock.RenderTransform>
+      </TextBlock>
+      <TextBlock x:Name="OrbLyB" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15.5" FontWeight="Bold"
+                 TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" Opacity="0">
+        <TextBlock.RenderTransform><TranslateTransform x:Name="OrbLyBY"/></TextBlock.RenderTransform>
+      </TextBlock>
+    </Grid>
+    <Grid x:Name="Orb" Width="64" Height="64" HorizontalAlignment="Right" Margin="0,0,24,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
       <Grid.RenderTransform><ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
       <Ellipse x:Name="OrbGlow" Margin="-6" Opacity="0" IsHitTestVisible="False">
         <Ellipse.Fill><SolidColorBrush x:Name="OrbGlowBrush" Color="#7AA2FF"/></Ellipse.Fill>
@@ -3102,7 +3116,7 @@ $orbXaml = @'
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo') { $OrbUI[$n] = $OrbWin.FindName($n) }
+foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY') { $OrbUI[$n] = $OrbWin.FindName($n) }
 $OrbUI.OrbLogo.Source = $markBmp
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
 $OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
@@ -3163,9 +3177,9 @@ function Minimize-ToLogo {
     $script:MiniOn = $true
     $k = [double]$S.Scale
     $OrbScaleT.ScaleX = $k; $OrbScaleT.ScaleY = $k
-    $OrbWin.Width = 112 * $k; $OrbWin.Height = 112 * $k
+    $OrbWin.Width = $ORB_W * $k; $OrbWin.Height = 112 * $k
     $spot = Get-LogoSpot
-    $OrbWin.Left = $window.Left + $spot.X - 56 * $k
+    $OrbWin.Left = $window.Left + $spot.X - $ORB_CX * $k
     $OrbWin.Top = $window.Top + $spot.Y - 56 * $k
     if ($window.IsVisible) {
         # the card shrinks into the button while the logo pops up in its place
@@ -3185,6 +3199,7 @@ function Minimize-ToLogo {
     Anim $OrbWin $OP 1 180 90
     Pop-Orb 0.6 1 380
     Update-Orb
+    $Ly.Current = -2; Update-OrbLyric $true
     Queue-Save
 }
 function Restore-FromLogo {
@@ -3196,7 +3211,7 @@ function Restore-FromLogo {
     Expand-Now
     $spot = Get-LogoSpot
     $wa = [Windows.SystemParameters]::WorkArea
-    $nl = $OrbWin.Left + 56 * $k - $spot.X; $nt = $OrbWin.Top + 56 * $k - $spot.Y
+    $nl = $OrbWin.Left + $ORB_CX * $k - $spot.X; $nt = $OrbWin.Top + 56 * $k - $spot.Y
     $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
     $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - ($CARD_H + 30) * $k))
     $window.Left = $nl; $window.Top = $nt
@@ -3210,8 +3225,28 @@ function Restore-FromLogo {
     $orbOut.To = 0; $orbOut.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(150))
     $orbOut.Add_Completed({ if (-not $MiniOn) { $OrbWin.Hide() } })
     $OrbWin.BeginAnimation($OP, $orbOut)
+    Update-OrbLyric $false
     Pop-Orb $OrbUI.OrbScale.ScaleX 0.8 150
     Queue-Save
+}
+$OrbLy = @{ Text = ''; Flip = $false }
+function Update-OrbLyric([bool]$force) {
+    if (-not $OrbUI) { return }
+    $show = ($MiniOn -and $S.Lyrics -and $Ly.Shown)
+    if (-not $show) { Anim $OrbUI.OrbLyric $OP 0 260 0 'Soft'; $OrbLy.Text = ''; return }
+    Anim $OrbUI.OrbLyric $OP 1 260 0 'Soft'
+    if ($OrbLy.Text -eq $Ly.Shown -and -not $force) { return }
+    $OrbLy.Text = $Ly.Shown
+    if ($OrbLy.Flip) { $inTb = $OrbUI.OrbLyA; $inT = $OrbUI.OrbLyAY; $outTb = $OrbUI.OrbLyB; $outT = $OrbUI.OrbLyBY }
+    else             { $inTb = $OrbUI.OrbLyB; $inT = $OrbUI.OrbLyBY; $outTb = $OrbUI.OrbLyA; $outT = $OrbUI.OrbLyAY }
+    $OrbLy.Flip = -not $OrbLy.Flip
+    $inTb.Text = $Ly.Shown
+    $inTb.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { '#F4F4F8' })
+    $inTb.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 })
+    Keys $inTb $OP @(@(0, 0), @(120, 0, 'Linear'), @(600, 1, 'Soft'))
+    Keys $inT $TY @(@(0, 14), @(120, 14, 'Linear'), @(700, 0, 'Out'))
+    Keys $outTb $OP @(@(0, $outTb.Opacity), @(380, 0, 'Soft'))
+    Keys $outT $TY @(@(0, $outT.Y), @(480, -12, 'Out'))
 }
 $OrbWasPlaying = $null
 function Update-Orb {
@@ -3245,16 +3280,18 @@ $OrbUI.Orb.Add_MouseLeftButtonDown({ param($src, $e)
     else {
         # remember the spot: the widget comes back (and starts next time) right where the logo is
         $k = [double]$S.Scale; $spot = Get-LogoSpot
-        $window.Left = $OrbWin.Left + 56 * $k - $spot.X; $window.Top = $OrbWin.Top + 56 * $k - $spot.Y
+        $window.Left = $OrbWin.Left + $ORB_CX * $k - $spot.X; $window.Top = $OrbWin.Top + 56 * $k - $spot.Y
         Queue-Save
     }
     $e.Handled = $true })
 $OrbWin.Add_PreviewMouseWheel({ param($src, $e)
     if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
+        $oldK = [double]$S.Scale
+        $cx = $OrbWin.Left + $ORB_CX * $oldK; $cy = $OrbWin.Top + 56 * $oldK
         Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 }))
-        $OrbScaleT.ScaleX = $S.Scale; $OrbScaleT.ScaleY = $S.Scale
-        $ow = 112 * $S.Scale; $cx = $OrbWin.Left + $OrbWin.Width / 2; $cy = $OrbWin.Top + $OrbWin.Height / 2
-        $OrbWin.Width = $ow; $OrbWin.Height = $ow; $OrbWin.Left = $cx - $ow / 2; $OrbWin.Top = $cy - $ow / 2
+        $k = [double]$S.Scale
+        $OrbScaleT.ScaleX = $k; $OrbScaleT.ScaleY = $k
+        $OrbWin.Width = $ORB_W * $k; $OrbWin.Height = 112 * $k; $OrbWin.Left = $cx - $ORB_CX * $k; $OrbWin.Top = $cy - 56 * $k
         $e.Handled = $true } })
 $UI.MiniBtn.Add_Click({ Minimize-ToLogo })
 
@@ -3271,10 +3308,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.11'
+$AppVersion = '1.4.12'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- fortypiece
+- When Unmusique is minimized to the logo with lyrics on, the current lyric line now shows right next to it, on the left
+- Lyrics keep following the song while minimized and fade from line to line like the pill does
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

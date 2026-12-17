@@ -1,2 +1,3 @@
-tags: fortypiece
-- fortypiece
+tags: New features
+- When Unmusique is minimized to the logo with lyrics on, the current lyric line now shows right next to it, on the left
+- Lyrics keep following the song while minimized and fade from line to line like the pill does
