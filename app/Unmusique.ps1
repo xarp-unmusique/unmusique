@@ -481,7 +481,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -513,6 +513,7 @@ try {
         foreach ($sk in $SetBools) { if ($null -ne $o.$sk) { $S[$sk] = [bool]$o.$sk } }
         if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
         foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right') { $S[$dk] = [string]$o.$dk } }
+        if ($null -ne $o.LyricShift) { $S.LyricShift = [Math]::Min(2.0, [Math]::Max(-2.0, [double]$o.LyricShift)) }
         if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
         if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
@@ -571,7 +572,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -1677,6 +1678,7 @@ function Set-SetChoice([string]$key, [string]$val) {
         'Size' { Set-WinScale ([double]::Parse($val, $inv)) }
         'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
         'LyricSize' { $S.LyricSize = [double]::Parse($val, $inv); Resize-Lyrics; Queue-Save }
+        'LyricShift' { $S.LyricShift = [double]::Parse($val, $inv); $Ly.Current = -2; Queue-Save }
         'LogoSize' { Set-LogoScale ([double]::Parse($val, $inv)) }
         'OpenDir' { $S.OpenDir = $val; Queue-Save }
         'EqSide' { $S.EqSide = $val; Queue-Save }
@@ -1705,7 +1707,7 @@ function Do-SetAction([string]$act) {
             if (([DateTime]::Now - $SetResetArm).TotalSeconds -gt 4) { $script:SetResetArm = [DateTime]::Now; Set-Note 'Press Reset again to put every setting on this page back to default'; return }
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
-            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; Resize-Lyrics; Set-LogoScale 1.0; $S.OpenDir = 'auto'; $S.EqSide = 'auto'; $S.LogoLyricSide = 'auto'
+            $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; $S.LyricShift = 0.0; Resize-Lyrics; Set-LogoScale 1.0; $S.OpenDir = 'auto'; $S.EqSide = 'auto'; $S.LogoLyricSide = 'auto'
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -1735,6 +1737,7 @@ function Build-SetMore {
     $sec = New-SetSection 'PLAYBACK & LYRICS'
     Add-SetToggle $sec 'TimeLeft' 'Show time left' 'Count down the end time (-1:23) instead of the length'
     Add-SetChoice $sec 'LyricSize' 'Lyric size' 'How big the lyric lines are, everywhere they show' @(@('0.85', 'Small'), @('1', 'Normal'), @('1.2', 'Large'), @('1.4', 'Huge')) ($(@('0.85', '1', '1.2', '1.4') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricSize) } | Select-Object -First 1))
+    Add-SetChoice $sec 'LyricShift' 'Lyric timing' 'If a song''s lines come in late or early, nudge them' @(@('-1', '1s later'), @('-0.5', '0.5s later'), @('0', 'On time'), @('0.5', '0.5s earlier'), @('1', '1s earlier')) ($(@('-1', '-0.5', '0', '0.5', '1') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricShift) } | Select-Object -First 1))
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
     $sec = New-SetSection 'MINIMIZED LOGO'
@@ -1755,7 +1758,7 @@ function Build-SetMore {
 
 # ------------------------------------------------------------------ now playing (Windows media controls)
 $M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''
-        PosBase = 0.0; PosAt = [DateTime]::Now; Dur = 0.0; Playing = $false; Shuffle = $false; Repeat = 0
+        PosBase = 0.0; PosAt = [DateTime]::Now; RawPos = -1.0; RawAt = [DateTime]::MinValue; RawPlaying = $false; Dur = 0.0; Playing = $false; Shuffle = $false; Repeat = 0
         SeekDrag = $false; SeekPreview = -1.0; SeekSentAt = [DateTime]::MinValue; VolDrag = $false; PreDrag = $false; AppVol = $false; Vol = 0.5
         CanShuffle = $false; CanRepeat = $false; ModeHold = [DateTime]::MinValue; ArtTries = 0 }
 
@@ -2003,9 +2006,23 @@ function Poll-Media {
         $tl = $sess.GetTimelineProperties()
         $M.Playing = ($pb.PlaybackStatus.ToString() -eq 'Playing')
         if (-not $M.SeekDrag) {
+            # The player reports "position X, measured at time T". Spotify sometimes moves X without moving T,
+            # which made lyrics run ahead. So: only re-anchor when X or T actually changes, and if X moved but T is
+            # stale, treat X as measured just now.
+            $rawPos = $tl.Position.TotalSeconds
             $at = $tl.LastUpdatedTime.LocalDateTime
-            if ($at.Year -lt 2000) { $at = [DateTime]::Now }
-            $M.PosBase = $tl.Position.TotalSeconds; $M.PosAt = $at
+            $nowT = [DateTime]::Now
+            if ($at.Year -lt 2000 -or $at -gt $nowT.AddSeconds(1)) { $at = $nowT }
+            $changed = ($rawPos -ne $M.RawPos) -or ($at -ne $M.RawAt) -or ($M.Playing -ne $M.RawPlaying)
+            if ($changed) {
+                if ($rawPos -ne $M.RawPos -and $at -eq $M.RawAt -and ($nowT - $at).TotalSeconds -gt 1.5) { $at = $nowT }
+                $M.RawPos = $rawPos; $M.RawAt = $tl.LastUpdatedTime.LocalDateTime; $M.RawPlaying = $M.Playing
+                $M.PosBase = $rawPos; $M.PosAt = $at
+                # if the extrapolated time is clearly impossible, trust the raw position from now
+                $guess = $rawPos + $(if ($M.Playing) { ($nowT - $at).TotalSeconds } else { 0 })
+                $durNow = ($tl.EndTime - $tl.StartTime).TotalSeconds
+                if ($durNow -gt 0 -and $guess -gt $durNow + 1) { $M.PosAt = $nowT }
+            }
         }
         $M.Dur = ($tl.EndTime - $tl.StartTime).TotalSeconds
         $ctl = $pb.Controls
@@ -2655,30 +2672,45 @@ function Start-Lyrics {
             $base = 'https://lrclib.net/api/'
             function Norm([string]$x) { return ([regex]::Replace($x.ToLowerInvariant(), '[^\p{L}\p{N}]+', '')) }
             $want = Norm $title
-            function Pick($list) {
-                $hits = @($list | Where-Object { $_ -and (Norm ([string]$_.trackName)) -eq $want })
-                $best = $hits | Where-Object { $_.syncedLyrics } | Select-Object -First 1
-                if ($best) { return $best }
-                return ($hits | Where-Object { $_.plainLyrics } | Select-Object -First 1)
+            # the first artist only ("A, B & C" / "A feat. B" -> A), for matching
+            $wantArt = Norm (([regex]::Split([string]$artist, '\s*(,|&|;|\bfeat\.?|\bft\.?|\bx\b|\band\b)\s*', 'IgnoreCase'))[0])
+            # how well a lyrics entry matches the song that's playing (higher = better, below 4 = not this song)
+            function Score($c) {
+                if (-not $c -or -not ($c.syncedLyrics -or $c.plainLyrics)) { return -99 }
+                $ct = Norm ([string]$c.trackName); $ca = Norm ([string]$c.artistName)
+                $sc = 0.0
+                if ($ct -eq $want) { $sc += 3 } elseif ($want -and $ct -and ($ct.Contains($want) -or $want.Contains($ct))) { $sc += 1.5 } else { return -99 }
+                if ($wantArt) {
+                    if ($ca -eq $wantArt) { $sc += 3 } elseif ($ca -and ($ca.Contains($wantArt) -or $wantArt.Contains($ca))) { $sc += 2 } else { return -99 }
+                }
+                if ($dur -gt 0 -and $c.duration) {
+                    $dd = [Math]::Abs([double]$c.duration - $dur)
+                    if ($dd -le 2) { $sc += 3 } elseif ($dd -le 5) { $sc += 1.5 } elseif ($dd -gt 15) { return -99 } else { $sc -= 1 }
+                }
+                if ($c.syncedLyrics) { $sc += 2 }
+                return $sc
             }
-            $r = $null
+            $r = $null; $rs = -1.0
             $tries = @()
             if ($artist -and $title) {
                 $q = 'artist_name=' + [Uri]::EscapeDataString($artist) + '&track_name=' + [Uri]::EscapeDataString($title)
                 if ($dur -gt 0) { $tries += @{ Url = $base + 'get?' + $q + '&duration=' + [int][Math]::Round($dur); One = $true } }
-                $tries += @{ Url = $base + 'get?' + $q; One = $true }
                 $tries += @{ Url = $base + 'search?' + $q; One = $false }
                 $tries += @{ Url = $base + 'search?q=' + [Uri]::EscapeDataString($artist + ' ' + $title); One = $false }
             }
-            $tries += @{ Url = $base + 'search?track_name=' + [Uri]::EscapeDataString($title); One = $false }
+            if (-not $artist) { $tries += @{ Url = $base + 'search?track_name=' + [Uri]::EscapeDataString($title); One = $false } }
             foreach ($t in $tries) {
                 try {
                     $resp = Invoke-RestMethod -Uri $t.Url -Headers $h -TimeoutSec 10
-                    $cand = if ($t.One) { $resp } else { Pick @($resp) }
-                    if ($cand -and $cand.syncedLyrics) { $r = $cand; break }
-                    if ($cand -and $cand.plainLyrics -and -not $r) { $r = $cand }
+                    foreach ($cand in @($resp)) {
+                        $cs = Score $cand
+                        if ($cs -gt $rs) { $rs = $cs; $r = $cand }
+                    }
+                    # a timed, same-length, same-artist match is as good as it gets
+                    if ($r -and $rs -ge 10) { break }
                 } catch {}
             }
+            if ($rs -lt 4) { $r = $null }
             if ($r) { $sync.Result = @{ Synced = [string]$r.syncedLyrics; Plain = [string]$r.plainLyrics } }
         } catch { $sync.Error = $_.Exception.Message }
         $sync.Done = $true
@@ -2766,7 +2798,7 @@ function Show-LyricNote([string]$msg) {
 function Tick-Lyrics {
     Check-Lyrics
     if (-not $S.Lyrics -or -not $Ly.Times) { if ($Ly.Shown -and -not $Ly.Msg) { Set-LyricText '' }; return }
-    $pos = (Get-Pos) + 0.25
+    $pos = (Get-Pos) + 0.25 + [double]$S.LyricShift
     $idx = -1
     for ($i = 0; $i -lt $Ly.Times.Count; $i++) { if ($Ly.Times[$i] -le $pos) { $idx = $i } else { break } }
     if ($idx -eq $Ly.Current) { return }
@@ -5289,10 +5321,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.8.2'
+$AppVersion = '1.8.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The lyric next to the minimized logo no longer grows and shrinks with the logo: the logo size only changes the logo, and the lyric follows Settings > Lyric size
+- Lyrics stay in time with the song: Unmusique now reads Spotify's position more carefully (Spotify sometimes reports an out-of-date timestamp, which made lines run ahead)
+- No more wrong lyrics: each result is checked against the song's title, artist and length, so another artist's song with the same name (or a remix of a different length) is never used
+- New in Settings: Lyric timing, to nudge a song's lines earlier or later if they're off
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
