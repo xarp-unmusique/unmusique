@@ -1852,9 +1852,31 @@ function Set-Switch($sw, $knob, [bool]$on) {
     $ma.To = New-Object Windows.Thickness($(if ($on) { 23 } else { 3 }), 0, 0, 0); $ma.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(200)); $ma.EasingFunction = New-Ease 'Out'
     $knob.BeginAnimation([Windows.FrameworkElement]::MarginProperty, $ma)
 }
+# the "album cover's colour" choice as a clear labelled pill (with the cover in it), instead of one more dot
+function New-AlbumPick([bool]$on, $onClick) {
+    $pk = New-Object Windows.Controls.Border; $pk.CornerRadius = New-Object Windows.CornerRadius(14); $pk.Height = 30; $pk.Padding = New-Object Windows.Thickness(4, 0, 12, 0)
+    $pk.Margin = New-Object Windows.Thickness(0, 0, 8, 8); $pk.Cursor = [Windows.Input.Cursors]::Hand; $pk.BorderThickness = New-Object Windows.Thickness($(if ($on) { 2 } else { 1 }))
+    $alb = Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))
+    $pk.Background = New-Grad @(0, 0) @(1, 0) @(@((With-Alpha $alb $(if ($on) { 120 } else { 60 })), 0), @((With-Alpha $alb 20), 1))
+    $pk.BorderBrush = Brush $(if ($on) { '#FFFFFF' } else { '#40FFFFFF' })
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'; $sp.VerticalAlignment = 'Center'
+    $cov = New-Object Windows.Shapes.Ellipse; $cov.Width = 22; $cov.Height = 22; $cov.Margin = New-Object Windows.Thickness(0, 0, 8, 0)
+    if ($UI.PillArt.ImageSource -and $UI.PillArt.ImageSource -ne $markBmp) { $ib = New-Object Windows.Media.ImageBrush $UI.PillArt.ImageSource; $ib.Stretch = 'UniformToFill'; $cov.Fill = $ib }
+    else { $cov.Fill = New-Object Windows.Media.SolidColorBrush $alb }
+    $cov.Stroke = Brush '#60FFFFFF'; $cov.StrokeThickness = 1
+    $tx3 = New-Object Windows.Controls.TextBlock; $tx3.Text = 'Album cover colour'; $tx3.Foreground = Brush '#F4F4F8'; $tx3.FontSize = 12; $tx3.FontWeight = [Windows.FontWeights]::SemiBold; $tx3.VerticalAlignment = 'Center'
+    [void]$sp.Children.Add($cov); [void]$sp.Children.Add($tx3)
+    if ($on) { $ck = New-Object Windows.Controls.TextBlock; $ck.Text = [string][char]0xE73E; $ck.FontFamily = $window.FindResource('Icons'); $ck.FontSize = 10; $ck.Foreground = Brush '#FFFFFF'; $ck.VerticalAlignment = 'Center'; $ck.Margin = New-Object Windows.Thickness(8, 1, 0, 0); [void]$sp.Children.Add($ck) }
+    $pk.Child = $sp
+    $pk.ToolTip = 'Changes with every song to match its cover'
+    $pk.Add_MouseLeftButtonDown($onClick)
+    return $pk
+}
 function Build-LyricSwatches {
     $UI.LyricSwatches.Children.Clear()
-    $opts = @(@('white', 'White'), @('album', 'Same colour as the album cover')) + @($AccentList | ForEach-Object { ,@($_, $_) })
+    [void]$UI.LyricSwatches.Children.Add((New-AlbumPick ($S.LyricColor -eq 'album') { param($src, $e) $S.LyricColor = 'album'; Recolour-Lyrics; Build-LyricSwatches; Queue-Save; $e.Handled = $true }))
+    $brk = New-Object Windows.Controls.Border; $brk.Width = 250; $brk.Height = 0; [void]$UI.LyricSwatches.Children.Add($brk)
+    $opts = @(@('white', 'White')) + @($AccentList | ForEach-Object { ,@($_, $_) })
     foreach ($op2 in $opts) {
         $key = [string]$op2[0]
         $sw = New-Object Windows.Shapes.Ellipse
@@ -1965,7 +1987,9 @@ function Add-LogoColours($panel) {
     $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = New-Object Windows.Thickness(0, 9, 0, 0)
     $opts = @()
     $dzc = Get-Design; if ($dzc.Own) { $opts += ,@('design', ('The colours ' + $dzc.Label + ' was drawn in')) }
-    $opts += @(@('album', 'The album cover''s colour'), @('accent', 'Your accent colour')) + @(('#FFFFFF', '#FF3B6B', '#FF9F43', '#FFE14D', '#5BE37D', '#2EE6D6', '#4DA3FF', '#8F6BFF', '#E36BFF') | ForEach-Object { ,@($_, $_) })
+    $opts += @(,@('accent', 'Your accent colour')) + @(('#FFFFFF', '#FF3B6B', '#FF9F43', '#FFE14D', '#5BE37D', '#2EE6D6', '#4DA3FF', '#8F6BFF', '#E36BFF') | ForEach-Object { ,@($_, $_) })
+    [void]$wp.Children.Add((New-AlbumPick ([string]$S.LogoColor -eq 'album') { param($src, $e) $S.LogoColor = 'album'; $S.LogoColorBy[[string]$S.LogoDesign] = 'album'; Refresh-Logo; $e.Handled = $true }))
+    $brk = New-Object Windows.Controls.Border; $brk.Width = 250; $brk.Height = 0; [void]$wp.Children.Add($brk)
     foreach ($op4 in $opts) {
         $key = [string]$op4[0]
         $sw = New-Object Windows.Shapes.Ellipse
@@ -7470,16 +7494,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.0'
+$AppVersion = '1.12.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Channels, like SteelSeries Sonar: Master, Game, Chat, Media, Aux and Mic, each with its own EQ, presets, boost, volume, mute and EQ on/off, all saved separately. Changing one never touches another.
-Real routing, not just separate screens: Game, Chat, Media and Aux each run through their own virtual cable (VB-CABLE) and their own processing in Unmusique, then out to your speakers, where Master (Equalizer APO) shapes the final mix. Mic takes your real microphone, runs the Mic EQ, and hands it to Discord through a cable.
-Apps can be sent to a channel from Unmusique (or sorted automatically: games to Game, Discord to Chat, Spotify and browsers to Media), and "Other apps go to Aux" catches everything else.
-The full EQ has a new channel sidebar with live level meters, volume and mute for every channel; the EQ page has a channel switcher with the selected channel's volume and mute.
-Reset just one channel from the full EQ's Reset button, or right-click a channel on the EQ page.
-Your Per-app EQ and Game & Chat settings carry over: All audio became Master, Spotify / Browser became Media.
-Each minimized logo style now remembers the colour you picked for it.
+"Album cover colour" is now a clear labelled button with the song's cover in it (for lyric colours and the minimized logo's colour), instead of a tiny dot among the others.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
