@@ -1,5 +1,5 @@
-tags: New features, Visual polish
-- Brand new opening animation: energy rings pull in, the logo slams together from slices under a scan line, then flashes with a shockwave, sparks and sweeping arcs before spinning off into the pill with a motion trail, and the pill unfurls out of it
-- Brand new update screens: the mark charges up, assembles from slices, hits with a flash and shockwaves, and keeps two arcs orbiting it; the card springs up and its contents cascade in with a light sweep. Closing it implodes everything back into the mark
-- Brand new minimize: the card gets pulled into the button with a blur, and the logo forms out of collapsing rings with a spin, flash and sparks
-- Brand new restore: the logo winds up and bursts with a shockwave as the card springs back out of it, sharpening from a blur
+tags: New features
+- New full-size EQ: press the new expand button next to the EQ switch (or "Open full EQ" in the tray menu)
+- It brings back the original big EQ menu in the Unmusique look: a tall boost slider showing % and dB, a large graph you can drag, double-click and scroll, and a power button
+- Presets dropdown plus Save, Delete, Reset, Export and Import (old Thornveil exports work too) and Bass lift
+- Switch between the All audio, Spotify and Browser EQs right at the top; everything stays in sync with the widget
