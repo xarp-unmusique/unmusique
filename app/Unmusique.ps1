@@ -3230,12 +3230,12 @@ function Restore-FromLogo {
     Queue-Save
 }
 $OrbLy = @{ Text = ''; Flip = $false }
-function Update-OrbLyric([bool]$force) {
+function Update-OrbLyric([bool]$redo) {
     if (-not $OrbUI) { return }
     $show = ($MiniOn -and $S.Lyrics -and $Ly.Shown)
     if (-not $show) { Anim $OrbUI.OrbLyric $OP 0 260 0 'Soft'; $OrbLy.Text = ''; return }
     Anim $OrbUI.OrbLyric $OP 1 260 0 'Soft'
-    if ($OrbLy.Text -eq $Ly.Shown -and -not $force) { return }
+    if ($OrbLy.Text -eq $Ly.Shown -and -not $redo) { return }
     $OrbLy.Text = $Ly.Shown
     if ($OrbLy.Flip) { $inTb = $OrbUI.OrbLyA; $inT = $OrbUI.OrbLyAY; $outTb = $OrbUI.OrbLyB; $outT = $OrbUI.OrbLyBY }
     else             { $inTb = $OrbUI.OrbLyB; $inT = $OrbUI.OrbLyBY; $outTb = $OrbUI.OrbLyA; $outT = $OrbUI.OrbLyAY }
