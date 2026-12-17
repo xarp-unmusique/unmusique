@@ -4810,6 +4810,15 @@ public static class UmRoute
         [PreserveSig] int GetPropertyValue(); [PreserveSig] int SetPropertyValue();
         [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, int role);
     }
+    // one role only: 0 = games/system sounds, 1 = music & video, 2 = voice chat
+    public static bool SetDefaultOutputRole(string deviceId, int role) {
+        try { var pc = (IPolicyConfig)new PolicyConfigCo(); return pc.SetDefaultEndpoint(deviceId, role) == 0; } catch { return false; }
+    }
+    public static string DefaultOutputIdRole(int role) {
+        IMMDevice d;
+        if (Enum().GetDefaultAudioEndpoint(eRender, role, out d) != 0 || d == null) return "";
+        string id; d.GetId(out id); return id ?? "";
+    }
     public static bool SetDefaultOutput(string deviceId) {
         try {
             var pc = (IPolicyConfig)new PolicyConfigCo();
@@ -5338,8 +5347,12 @@ function Ensure-RealDefault {
     if (Browser-Default) {
         # remember your real speakers first, so everything still ends up there
         if (-not $S.OutId) { $ph1 = Get-Physical -Fresh; if ($ph1) { $S.OutId = $ph1; Queue-Save } }
-        if ($def -ne [string]$S.RouteBrowser) { if ([UmRoute]::SetDefaultOutput([string]$S.RouteBrowser)) { $script:BrowserDefSet = $true; $PhysCache.At = [DateTime]::MinValue } }
+        $rb = [string]$S.RouteBrowser
+        if ($def -ne $rb) { if ([UmRoute]::SetDefaultOutputRole($rb, 0) -and [UmRoute]::SetDefaultOutputRole($rb, 1)) { $script:BrowserDefSet = $true; $PhysCache.At = [DateTime]::MinValue } }
         else { $script:BrowserDefSet = $true }
+        # voice chat's default stays on your real speakers, so Discord & co. never fall into Browser
+        $ph3 = [string]$S.OutId; $dc = ''; try { $dc = [UmRoute]::DefaultOutputIdRole(2) } catch {}
+        if ($ph3 -and $dc -ne $ph3) { [void][UmRoute]::SetDefaultOutputRole($ph3, 2) }
         return
     }
     if (-not $def) { return }
@@ -9110,10 +9123,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.2'
+$AppVersion = '1.19.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Browser fix: a browser is now sent to Windows' default output (which is the Browser cable while Browser is on), clearing an old setting that kept Chrome pinned to the Spotify cable. If Chrome doesn't move straight away, close and reopen it once.
+Discord and other voice chat no longer fall into the Browser channel: while Browser is on, Windows' voice-chat default stays on your real speakers, so Discord set to "Default" can be sorted into Chat.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

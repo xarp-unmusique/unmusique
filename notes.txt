@@ -1,2 +1,2 @@
 tags: fixes, channels
-Browser fix: a browser is now sent to Windows' default output (which is the Browser cable while Browser is on), clearing an old setting that kept Chrome pinned to the Spotify cable. If Chrome doesn't move straight away, close and reopen it once.
+Discord and other voice chat no longer fall into the Browser channel: while Browser is on, Windows' voice-chat default stays on your real speakers, so Discord set to "Default" can be sorted into Chat.

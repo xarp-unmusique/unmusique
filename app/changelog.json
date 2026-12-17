@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.19.3",
+  "date": "2026-12-17",
+  "tags": "fixes, channels",
+  "notes": [
+   "Discord and other voice chat no longer fall into the Browser channel: while Browser is on, Windows' voice-chat default stays on your real speakers, so Discord set to \"Default\" can be sorted into Chat."
+  ]
+ },
+ {
   "version": "1.19.2",
   "date": "2026-12-17",
   "tags": "fixes, channels",
