@@ -1,15 +1,14 @@
 {
-  "version": "1.8.3",
-  "notes": "Bug fixes \u00b7 New features",
+  "version": "1.8.4",
+  "notes": "New features",
   "tags": [
-    "Bug fixes",
     "New features"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "5597cdb0f289b843a93af8237fb0ac06af4c0a98bfb30e6ae2181329bf0dc839",
+    "Unmusique.ps1": "061ecdc1a78f3ff80c260986a183edb9ac5ff69ad4c9d2ebd4a3210238e97087",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
     "logo.png": "6991aadd3672a85286caccfdef82cc3526a1bc43cf4646fbf9f563dc269da489",
     "mark.png": "66fb52992959bcf7eff10a91f2dabb67a181aa4f7020f5544bdb7dcb9f6d1444"

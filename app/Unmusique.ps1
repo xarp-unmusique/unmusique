@@ -1523,6 +1523,24 @@ $InfoGroups = @(
         @('Tray icon', 'Double-click to show or hide Unmusique'),
         @('Right-click font', 'Remove a font you added (Settings)')))
 )
+# the credit line: "Unmusique, made by xarp" - the name opens the maker's Discord profile
+$MakerName = 'xarp'
+$MakerUrl = 'https://discord.com/users/818140284470558731'
+function New-Credit {
+    $cr0 = New-Object Windows.Controls.StackPanel
+    $cr0.Orientation = 'Horizontal'; $cr0.HorizontalAlignment = 'Center'; $cr0.Margin = New-Object Windows.Thickness(0, 16, 0, 4)
+    $lead = New-Object Windows.Controls.TextBlock
+    $lead.Text = 'Unmusique v' + $AppVersion + ', made by '; $lead.Foreground = Brush '#5F5C69'; $lead.FontSize = 11
+    $who = New-Object Windows.Controls.TextBlock
+    $who.Text = $MakerName; $who.Foreground = Brush '#A9A6B4'; $who.FontSize = 11; $who.FontWeight = [Windows.FontWeights]::Bold
+    $who.TextDecorations = [Windows.TextDecorations]::Underline; $who.Cursor = [Windows.Input.Cursors]::Hand
+    $who.ToolTip = 'Open ' + $MakerName + ' on Discord'
+    $who.Add_MouseEnter({ param($src, $e) $src.Foreground = Brush '#FFFFFF' })
+    $who.Add_MouseLeave({ param($src, $e) $src.Foreground = Brush '#A9A6B4' })
+    $who.Add_MouseLeftButtonUp({ param($src, $e) try { Start-Process $MakerUrl } catch {}; $e.Handled = $true })
+    [void]$cr0.Children.Add($lead); [void]$cr0.Children.Add($who)
+    return $cr0
+}
 function Build-Info {
     $UI.InfoList.Children.Clear()
     $first = $true
@@ -1555,6 +1573,7 @@ function Build-Info {
         }
         [void]$UI.InfoList.Children.Add($card)
     }
+    [void]$UI.InfoList.Children.Add((New-Credit))
 }
 function Set-Switch($sw, $knob, [bool]$on) {
     if ($on) { $sw.Background = $window.FindResource('Chrome'); $knob.Fill = Brush '#0C0B10' } else { $sw.Background = Brush '#2AFFFFFF'; $knob.Fill = Brush '#D9D7E2' }
@@ -1750,10 +1769,7 @@ function Build-SetMore {
     $sec = New-SetSection 'UPDATES'
     Add-SetToggle $sec 'AutoUpdate' 'Check for updates' 'Look for a new version at start and every few hours'
     Add-SetButtons $sec @(@('check', 'Check now'), @('folder', 'Open settings folder'), @('reset', 'Reset settings'))
-    $ver = New-Object Windows.Controls.TextBlock
-    $ver.Text = 'Unmusique v' + $AppVersion; $ver.Foreground = Brush '#5F5C69'; $ver.FontSize = 10.5
-    $ver.HorizontalAlignment = 'Center'; $ver.Margin = New-Object Windows.Thickness(0, 14, 0, 4)
-    [void]$UI.SetMore.Children.Add($ver)
+    [void]$UI.SetMore.Children.Add((New-Credit))
 }
 
 # ------------------------------------------------------------------ now playing (Windows media controls)
@@ -5321,12 +5337,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.8.3'
+$AppVersion = '1.8.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Lyrics stay in time with the song: Unmusique now reads Spotify's position more carefully (Spotify sometimes reports an out-of-date timestamp, which made lines run ahead)
-- No more wrong lyrics: each result is checked against the song's title, artist and length, so another artist's song with the same name (or a remix of a different length) is never used
-- New in Settings: Lyric timing, to nudge a song's lines earlier or later if they're off
+- "Unmusique, made by xarp" at the bottom of Settings and Keys & tips: click the name to open xarp's Discord profile
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
