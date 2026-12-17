@@ -531,7 +531,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -671,6 +671,8 @@ try {
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($null -ne $o.AutoSort) { $S.AutoSort = [bool]$o.AutoSort }
+        if ($null -ne $o.SpareOuts) { $S.SpareOuts = [bool]$o.SpareOuts }
+        if ($o.MutedSpares) { foreach ($ms in $o.MutedSpares.PSObject.Properties) { $S.MutedSpares[[string]$ms.Name] = [int]$ms.Value } }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.AppMap) { foreach ($ap in $o.AppMap.PSObject.Properties) { $S.AppMap[[string]$ap.Name] = [string]$ap.Value } }
@@ -775,7 +777,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -4697,6 +4699,31 @@ public static class UmRoute
         catch (Exception ex) { return "error: " + ex.Message; }
     }
 
+    // ---- a spare output used as a channel: muted, so it's silent, while Unmusique still picks up what plays into it
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume {
+        [PreserveSig] int RegisterControlChangeNotify(IntPtr n); [PreserveSig] int UnregisterControlChangeNotify(IntPtr n);
+        [PreserveSig] int GetChannelCount(out uint c);
+        [PreserveSig] int SetMasterVolumeLevel(float db, ref Guid ctx); [PreserveSig] int SetMasterVolumeLevelScalar(float v, ref Guid ctx);
+        [PreserveSig] int GetMasterVolumeLevel(out float db); [PreserveSig] int GetMasterVolumeLevelScalar(out float v);
+        [PreserveSig] int SetChannelVolumeLevel(uint ch, float db, ref Guid ctx); [PreserveSig] int SetChannelVolumeLevelScalar(uint ch, float v, ref Guid ctx);
+        [PreserveSig] int GetChannelVolumeLevel(uint ch, out float db); [PreserveSig] int GetChannelVolumeLevelScalar(uint ch, out float v);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+    }
+    static IAudioEndpointVolume EndpointVol(string id) {
+        IMMDevice d; if (Enum().GetDevice(id, out d) != 0 || d == null) return null;
+        object o; Guid g = typeof(IAudioEndpointVolume).GUID;
+        if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) return null;
+        return o as IAudioEndpointVolume;
+    }
+    public static bool SetOutputMute(string id, bool mute) {
+        try { var v = EndpointVol(id); if (v == null) return false; Guid ctx = Guid.Empty; return v.SetMute(mute, ref ctx) == 0; } catch { return false; }
+    }
+    public static int OutputMuted(string id) {
+        try { var v = EndpointVol(id); if (v == null) return -1; bool m; if (v.GetMute(out m) != 0) return -1; return m ? 1 : 0; } catch { return -1; }
+    }
+
     // every playback device as "id|name" lines
     public static string[] Outputs() {
         var list = new List<string>();
@@ -5095,7 +5122,7 @@ function Load-Router {
     catch { $script:RouteFail = $_.Exception.Message; Write-Log 'eq' ('channel audio engine failed to load: ' + $RouteFail) }
     return $RouteOk
 }
-function Is-CableName([string]$n) { return ($n -match 'CABLE|VB-Audio|Virtual|Voicemeeter|VAC|Unmusique') }
+function Is-CableName([string]$n) { return ($n -match 'CABLE|VB-Audio|Virtual|Voicemeeter|VAC|Unmusique|Hi-?Fi Cable') }
 # playback devices: @{ Id; Name; Cable }
 function Get-Outputs {
     $list = @(); if (-not (Load-Router)) { return $list }
@@ -5108,6 +5135,37 @@ function Get-Inputs {
     return $list
 }
 function Get-Cables { return @(Get-Outputs | Where-Object { $_.Cable }) }
+# More cables: any spare playback device you don't listen to (a monitor's HDMI sound, a second sound card...) can carry
+# a channel too. Unmusique mutes that device, so it stays silent, and picks up what plays into it like a cable.
+function Get-ChanDevices([switch]$All) {
+    $outs = @(Get-Outputs); $ph = Get-Physical
+    $busy = @{}; foreach ($cn in $ChanApp) { $oo = [string]$S[('Out' + $cn)]; if ($oo) { $busy[$oo] = $true } }
+    $list = @()
+    foreach ($o2 in $outs) {
+        if ($o2.Cable) { $list += @{ Id = $o2.Id; Name = $o2.Name; Spare = $false } }
+        elseif (($S.SpareOuts -or $All) -and $o2.Id -ne $ph -and -not $busy[$o2.Id]) { $list += @{ Id = $o2.Id; Name = $o2.Name; Spare = $true } }
+    }
+    return $list
+}
+# mute spare outputs while they carry a channel; put them back as they were when they stop (or Unmusique closes)
+function Update-SpareMutes([switch]$ReleaseAll) {
+    if (-not $S.MutedSpares) { $S.MutedSpares = @{} }
+    if (-not $ReleaseAll -and -not (Load-Router)) { return }
+    if ($ReleaseAll -and -not $S.MutedSpares.Count) { return }
+    if ($ReleaseAll -and -not (Load-Router)) { return }
+    $cables = @{}; foreach ($o2 in @(Get-Outputs)) { if ($o2.Cable) { $cables[$o2.Id] = $true } }
+    $inUse = @{}
+    if (-not $ReleaseAll -and $S.Channels) { foreach ($cn in $ChanApp) { $id = [string]$S[('Route' + $cn)]; if ($id -and -not $cables[$id]) { $inUse[$id] = $true } } }
+    foreach ($id in @($inUse.Keys)) {
+        if (-not $S.MutedSpares.ContainsKey($id)) { $S.MutedSpares[$id] = [int][UmRoute]::OutputMuted($id); Queue-Save }
+        if ([UmRoute]::OutputMuted($id) -ne 1) { [void][UmRoute]::SetOutputMute($id, $true) }
+    }
+    foreach ($id in @($S.MutedSpares.Keys)) {
+        if ($inUse[$id]) { continue }
+        if ([int]$S.MutedSpares[$id] -ne 1) { [void][UmRoute]::SetOutputMute($id, $false) }
+        $S.MutedSpares.Remove($id); Queue-Save
+    }
+}
 function Short-Name([string]$n) { return ($n -replace '\s*\((VB-Audio|Voicemeeter)[^)]*\)', '').Trim() }
 # your real speakers / headphones: the one you picked, else Windows' default if it isn't a cable, else the first real one
 $PhysCache = @{ Id = ''; At = [DateTime]::MinValue }
@@ -5142,7 +5200,7 @@ function Update-Routes {
     if (-not $S.Channels) {
         if ($RouteOk) { try { [UmRoute]::StopAll() } catch {} }
         foreach ($k in @($RouteIds.Keys)) { $RouteIds[$k] = '' }
-        Restore-Default; return
+        Restore-Default; try { Update-SpareMutes -ReleaseAll } catch {}; return
     }
     if (-not (Load-Router)) { return }
     $phys = Get-Physical
@@ -5160,10 +5218,12 @@ function Update-Routes {
         if ($RouteIds[$cn] -ne $key -or -not [UmRoute]::IsOn($cn)) { [UmRoute]::Start($cn, $src, $dst, $loop); $RouteIds[$cn] = $key }
         Push-ChanEq $cn
     }
+    try { Update-SpareMutes } catch {}
     Ensure-AuxDefault
 }
 # "Other apps go to Aux": the Aux cable becomes Windows' default output while Unmusique runs (put back when it closes)
 $AuxSet = $false
+$SpareQuiet = @{}
 function Ensure-AuxDefault {
     $aux = [string]$S.RouteAux; $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
     if ($S.Channels -and $S.AuxDefault -and $aux) {
@@ -5189,6 +5249,7 @@ function Get-RouteState([string]$cn) {
     if ($st -like 'error*' -or $st -in 'cable missing', 'output missing', 'cable is the default output', 'unsupported cable format', 'no speakers') { return $st }
     if ($cn -eq 'Mic') { return $(if ($st -eq 'running') { 'live' } else { 'waiting' }) }
     $apps = @(); try { $apps = @([UmRoute]::AppsOn($cab) | Where-Object { $_ -notin 'powershell', 'unmusique', 'audiodg' }) } catch {}
+    if ($apps.Count -and $S.MutedSpares.ContainsKey($cab) -and $SpareQuiet[$cn] -and ([DateTime]::Now - $SpareQuiet[$cn]).TotalSeconds -gt 5) { return 'spare silent' }
     return $(if ($apps.Count) { 'live' } else { 'waiting' })
 }
 # app volume that still works once an app plays into a cable
@@ -5302,10 +5363,55 @@ $chanTimer.Add_Tick({ try {
     if (-not $S.Channels) { return }
     Update-Routes
     if ($S.AutoSort) { [void](Auto-SortApps) }
+    foreach ($cn in $ChanApp) {
+        $cab = [string]$S[('Route' + $cn)]
+        if (-not $cab -or -not $S.MutedSpares.ContainsKey($cab)) { $SpareQuiet.Remove($cn); continue }
+        $playing = $false; try { $playing = (@([UmRoute]::AppsOn($cab)).Count -gt 0) } catch {}
+        if ($playing -and [double][UmRoute]::Peak($cn) -lt 0.0005) { if (-not $SpareQuiet[$cn]) { $SpareQuiet[$cn] = [DateTime]::Now } } else { $SpareQuiet.Remove($cn) }
+    }
     if ($S.View -eq 'AppEq' -and $PerAppUI.Count) { Update-PerAppStatus }
 } catch {} })
 $chanTimer.Start()
 
+# ---- more cables: how many there are, how many channels need, and every way to get more
+$CableSources = @(
+    @('VB-CABLE', 'Free. 1 cable (works for Mic too).', 'https://vb-audio.com/Cable/', '^CABLE (Input|Output)|VB-Audio Virtual Cable'),
+    @('VB-CABLE A+B', 'Donationware, pay what you want. 2 cables.', 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html', 'CABLE-[AB]'),
+    @('VB-CABLE C+D', 'Donationware, pay what you want. 2 cables.', 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html', 'CABLE-[CD]'),
+    @('Hi-Fi Cable', 'Free from VB-Audio. 1 cable.', 'https://vb-audio.com/Cable/', 'Hi-?Fi Cable'),
+    @('Voicemeeter Banana', 'Free (donationware). 2 more outputs for channels (not Mic).', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
+function Add-MoreCables($into, $cables, $outs) {
+    $need = 6; $have = @($cables).Count
+    $spares = @(Get-ChanDevices -All | Where-Object { $_.Spare })
+    $usable = $have + $(if ($S.SpareOuts) { $spares.Count } else { 0 })
+    $in = New-GreenCard $into 'MORE CABLES'
+    $hg = New-Object Windows.Controls.Grid
+    [void]$hg.Children.Add((New-GreenText ([string]$usable + ' of ' + $need + ' channels can run') '#ECECF2' 13 $true))
+    $bar = New-Object Windows.Controls.Grid; $bar.Height = 6; $bar.Margin = New-Object Windows.Thickness(0, 26, 0, 0); $bar.VerticalAlignment = 'Top'
+    $tr = New-Object Windows.Controls.Border; $tr.CornerRadius = New-Object Windows.CornerRadius(3); $tr.Background = Brush '#203DDC84'
+    $fl = New-Object Windows.Controls.Border; $fl.CornerRadius = New-Object Windows.CornerRadius(3); $fl.Background = Brush $PerAppGreen.Hot; $fl.HorizontalAlignment = 'Left'
+    $fl.Width = 260 * [Math]::Min(1.0, $usable / [double]$need)
+    [void]$bar.Children.Add($tr); [void]$bar.Children.Add($fl); [void]$hg.Children.Add($bar)
+    [void]$in.Children.Add($hg)
+    [void]$in.Children.Add((New-GreenText 'Game, Chat, Spotify, Browser, Aux and Mic each need their own. Add any of these and press Refresh (cables need a restart after installing):' '#8FA597' 10.5 $false))
+    foreach ($src in $CableSources) {
+        $got = @($outs | Where-Object { $_.Name -match $src[3] }).Count
+        $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+        $tx2 = New-Object Windows.Controls.StackPanel; $tx2.Margin = New-Object Windows.Thickness(0, 0, 96, 0)
+        [void]$tx2.Children.Add((New-GreenText $src[0] '#DCEFE3' 12 $true)); [void]$tx2.Children.Add((New-GreenText $src[1] '#7E9587' 10.5 $false))
+        [void]$row.Children.Add($tx2)
+        if ($got) { $ok = New-GreenText ([string][char]0x2713 + ' installed') $PerAppGreen.Hot 11 $true; $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok) }
+        else { $gb = New-GreenChip 'Get it' ('url|' + $src[2]) $false; $gb.HorizontalAlignment = 'Right'; $gb.VerticalAlignment = 'Center'; $gb.Margin = New-Object Windows.Thickness(0); [void]$row.Children.Add($gb) }
+        [void]$in.Children.Add($row)
+    }
+    Add-GreenDivider $in
+    # free extra channels from hardware you already have
+    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
+    $desc = $(if ($spares.Count) { [string]$spares.Count + ' found: ' + ((@($spares | ForEach-Object { Short-Name $_.Name }) | Select-Object -First 3) -join ', ') + '. Unmusique mutes them while they carry a channel.' } else { 'None found right now (a monitor with sound over HDMI / DisplayPort, a second sound card...).' })
+    [void]$row.Children.Add((New-SetLabel 'Use spare outputs as cables' ('Free: playback devices you don''t listen to. ' + $desc)))
+    [void]$row.Children.Add((New-GreenSwitch ([bool]$S.SpareOuts) 'spareouts'))
+    [void]$in.Children.Add($row)
+}
 # ---- the green bits: Settings entry and the Channels page
 $PerAppUI = @{}
 $CableUrl = 'https://vb-audio.com/Cable/'
@@ -5424,8 +5530,10 @@ function Build-AppEq {
     foreach ($o2 in $outs) { if (-not $o2.Cable) { [void]$ow.Children.Add((New-GreenChip (Short-Name $o2.Name) ('out|' + $o2.Id) ($o2.Id -eq $ph))) } }
     [void]$in.Children.Add($ow)
     # the channels and their cables
+    $devs = @(Get-ChanDevices)
+    Add-MoreCables $UI.AppEqList $cables $outs
     $in = New-GreenCard $UI.AppEqList 'CHANNELS'
-    if (-not $cables.Count) { [void]$in.Children.Add((New-GreenText 'No virtual cables found yet. Install VB-CABLE (button above), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false)); return }
+    if (-not $devs.Count) { [void]$in.Children.Add((New-GreenText 'No virtual cables found yet. Install VB-CABLE (button above), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false)); return }
     $first = $true
     foreach ($cn in $ChanRouted) {
         if (-not $first) { Add-GreenDivider $in }; $first = $false
@@ -5440,8 +5548,9 @@ function Build-AppEq {
         $cw = New-Object Windows.Controls.WrapPanel; $cw.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
         [void]$cw.Children.Add((New-GreenChip 'Off' ('cable|' + $cn + '|') (-not $cur)))
         $taken = @{}; foreach ($on in $ChanRouted) { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
-        foreach ($cb in $cables) {
-            $lbl = Short-Name $cb.Name; if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
+        # Mic needs a real cable (Discord listens to its recording end); the others can use spare outputs too
+        foreach ($cb in @($devs | Where-Object { $cn -ne 'Mic' -or -not $_.Spare })) {
+            $lbl = Short-Name $cb.Name; if ($cb.Spare) { $lbl += ' (spare, muted)' }; if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
             [void]$cw.Children.Add((New-GreenChip $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
         }
         [void]$in.Children.Add($cw)
@@ -5512,6 +5621,7 @@ function Update-PerAppStatus {
             'waiting' { $(if ($cn -eq 'Mic') { 'starting' } else { 'ready, nothing playing' }) }
             'none' { 'off' }
             'cable is the default output' { 'pick your speakers above' }
+            'spare silent' { 'this device goes silent when muted, so it can''t be a cable: pick another' }
             default { $rs } })
         $tb.Foreground = Brush $(if ($rs -eq 'live') { $PerAppGreen.Hot } elseif ($rs -in 'none', 'waiting') { '#77747F' } else { '#F2C46B' })
     }
@@ -5534,6 +5644,13 @@ function Do-PerApp([string]$act) {
         'mic' { $S.MicIn = $pp[1]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'rename' { Rename-Channel $pp[1] }
         'autosort' { $S.AutoSort = -not $S.AutoSort; Queue-Save; Refresh-PerApp }
+        'spareouts' {
+            $S.SpareOuts = -not $S.SpareOuts
+            # turning it off frees any spare output a channel was using
+            if (-not $S.SpareOuts) { $cab0 = @{}; foreach ($o2 in @(Get-Outputs)) { if ($o2.Cable) { $cab0[$o2.Id] = $true } }; foreach ($cn in $ChanApp) { $id = [string]$S[('Route' + $cn)]; if ($id -and -not $cab0[$id]) { $S[('Route' + $cn)] = '' } } }
+            try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp
+        }
+        'url' { Open-Url ($act.Substring(4)) }
         'auxdefault' { $S.AuxDefault = -not $S.AuxDefault; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'app' { [void](Assign-App $pp[1] $pp[2]); Refresh-PerApp }
         'sortall' { $AutoSorted.Clear(); $n = Auto-SortApps -All; Set-Note $(if ($n) { 'Sorted ' + $n + ' app' + $(if ($n -ne 1) { 's' } else { '' }) } else { 'Nothing to sort right now' }); Refresh-PerApp }
@@ -8272,6 +8389,7 @@ $UI.MiniBtn.Add_Click({ Minimize-ToLogo })
 $window.Add_Closed({
     Release-SingleInstance
     try { if ($RouteOk) { Restore-Default; [UmRoute]::StopAll() } } catch {}
+    try { Update-SpareMutes -ReleaseAll } catch {}
     try { if ($BigEq) { Close-BigEq -Instant } } catch {}
     try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
     try { $Smart.Stop = $true } catch {}
@@ -8285,18 +8403,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.13.0'
+$AppVersion = '1.13.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Your settings now survive every update: each setting is read on its own (one unreadable setting can't reset the rest), saves are written safely with a backup, and a damaged settings file is restored from that backup.
-Profiles: a picture, display name, username, bio, favourite artist, link and colour. Publish it to Community, where presets show their creator's picture and name and you can open anyone's profile to see and download all their presets.
-Welcome screen instead of the opening animation: your picture and your own message ({greeting}, {name}...), with a choice of layout, background, clock and length. Settings > Welcome screen, with a Preview button.
-Settings has a search bar (it understands things like "transparency" or "startup"), and the sections are reorganized: Welcome, Profile, Look, Buttons, Lyrics, Playback & video, Channels, Minimized logo, Window, Updates.
-New Lyric opacity setting that really makes the lyrics see-through (the logo's opacity is now clearly just for the logo).
-Channels: Media is now two channels, Spotify and Browser. Each channel can play on its own output device. Channel buttons show the app that's playing in them (its real icon, with a count if there are several), and the EQ says "Editing osu!".
-Fixed the channel name overlapping its volume slider.
-Minimizing with the full EQ open, then bringing it back, reopens the full EQ. Windows' own minimize / maximize returns it with the same size and place.
-No more hover box on the minimized logo.
+More cables for channels: the Channels page has a new "More cables" guide that shows how many of the 6 channels can run, which VB-Audio cables you have, and where to get more (VB-CABLE, A+B, C+D, Hi-Fi Cable, Voicemeeter Banana).
+Free extra channels from hardware you already have: turn on "Use spare outputs as cables" and a playback device you don't listen to (like a monitor's HDMI sound) can carry a channel. Unmusique mutes it while it's in use and puts it back afterwards. If a device turns out to go silent when muted, the channel tells you so you can pick another.
+Mic still needs a real VB cable (Discord listens to its recording side); every other channel can use any of these.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

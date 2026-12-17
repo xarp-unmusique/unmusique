@@ -1,10 +1,4 @@
-tags: New features, Bug fixes
-Your settings now survive every update: each setting is read on its own (one unreadable setting can't reset the rest), saves are written safely with a backup, and a damaged settings file is restored from that backup.
-Profiles: a picture, display name, username, bio, favourite artist, link and colour. Publish it to Community, where presets show their creator's picture and name and you can open anyone's profile to see and download all their presets.
-Welcome screen instead of the opening animation: your picture and your own message ({greeting}, {name}...), with a choice of layout, background, clock and length. Settings > Welcome screen, with a Preview button.
-Settings has a search bar (it understands things like "transparency" or "startup"), and the sections are reorganized: Welcome, Profile, Look, Buttons, Lyrics, Playback & video, Channels, Minimized logo, Window, Updates.
-New Lyric opacity setting that really makes the lyrics see-through (the logo's opacity is now clearly just for the logo).
-Channels: Media is now two channels, Spotify and Browser. Each channel can play on its own output device. Channel buttons show the app that's playing in them (its real icon, with a count if there are several), and the EQ says "Editing osu!".
-Fixed the channel name overlapping its volume slider.
-Minimizing with the full EQ open, then bringing it back, reopens the full EQ. Windows' own minimize / maximize returns it with the same size and place.
-No more hover box on the minimized logo.
+tags: New features
+More cables for channels: the Channels page has a new "More cables" guide that shows how many of the 6 channels can run, which VB-Audio cables you have, and where to get more (VB-CABLE, A+B, C+D, Hi-Fi Cable, Voicemeeter Banana).
+Free extra channels from hardware you already have: turn on "Use spare outputs as cables" and a playback device you don't listen to (like a monitor's HDMI sound) can carry a channel. Unmusique mutes it while it's in use and puts it back afterwards. If a device turns out to go silent when muted, the channel tells you so you can pick another.
+Mic still needs a real VB cable (Discord listens to its recording side); every other channel can use any of these.

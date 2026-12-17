@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.13.1",
+  "date": "2026-12-17",
+  "tags": "New features",
+  "notes": [
+   "More cables for channels: the Channels page has a new \"More cables\" guide that shows how many of the 6 channels can run, which VB-Audio cables you have, and where to get more (VB-CABLE, A+B, C+D, Hi-Fi Cable, Voicemeeter Banana).",
+   "Free extra channels from hardware you already have: turn on \"Use spare outputs as cables\" and a playback device you don't listen to (like a monitor's HDMI sound) can carry a channel. Unmusique mutes it while it's in use and puts it back afterwards. If a device turns out to go silent when muted, the channel tells you so you can pick another.",
+   "Mic still needs a real VB cable (Discord listens to its recording side); every other channel can use any of these."
+  ]
+ },
+ {
   "version": "1.13.0",
   "date": "2026-12-17",
   "tags": "New features, Bug fixes",
