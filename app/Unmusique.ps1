@@ -588,7 +588,7 @@ try {
             $tg0 = [string]$o.Target; if ($tg0 -eq 'Other') { $tg0 = 'Master' } elseif ($tg0 -eq 'Spotify') { $tg0 = 'Media' }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            if ($tg0 -in 'Master', 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic') { $S.Edit = $tg0 }
+            if ($tg0 -in 'Master', 'Game', 'Media', 'Mic') { $S.Edit = $tg0 }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
@@ -670,11 +670,11 @@ try {
             if (-not $S.RouteMedia -and $o.RouteSpotify) { $S.RouteMedia = [string]$o.RouteSpotify }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            if ($null -ne $o.AuxDefault) { $S.AuxDefault = [bool]$o.AuxDefault }
+            $S.AuxDefault = $false   # the Aux channel was removed
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($null -ne $o.AutoSort) { $S.AutoSort = [bool]$o.AutoSort }
-        if ($null -ne $o.SpareOuts) { $S.SpareOuts = [bool]$o.SpareOuts }
+        $S.SpareOuts = $false   # spare outputs are no longer used as cables
         if ($o.MutedSpares) { foreach ($ms in $o.MutedSpares.PSObject.Properties) { $S.MutedSpares[[string]$ms.Name] = [int]$ms.Value } }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
@@ -4560,7 +4560,6 @@ $UI.PreTrack.Add_SizeChanged({ Draw-Slider $Sl.Pre })
 function Update-ActiveEq { $S.Active = 'Master' }
 function Profile-Of([string]$app) {
     if ($app -eq 'Spotify') { return 'Spotify' }
-    if ($app -in @('Chrome', 'Edge', 'Firefox', 'Opera', 'Brave', 'Vivaldi') -or ([string]$M.Proc).ToLowerInvariant() -match $BrowserIds) { return 'Browser' }
     return 'Master'
 }
 function Profile-Label([string]$p) { if ($ChanInfo -and $ChanInfo[$p]) { return $ChanInfo[$p].Label } return $p }
@@ -4664,9 +4663,13 @@ $UI.EqSwitch.Add_MouseLeftButtonDown({ param($src, $e) $S.Enabled = -not $S.Enab
 # Mic goes the other way: your real microphone -> Mic EQ -> a cable whose recording end Discord uses as its mic.
 # The audio engine (UmRoute) is compiled only when channels are switched on, so a problem there can't stop Unmusique.
 $RouteOk = $false; $RouteFail = ''
-$ChanList = @('Master', 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic')
-$ChanRouted = @('Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic')
-$ChanApp = @('Game', 'Chat', 'Media', 'Browser', 'Aux')
+# Master is just the overall sound (no cable). Game and Spotify each ride one of Voicemeeter's two cables, Mic rides VB-CABLE.
+$ChanList = @('Master', 'Game', 'Media', 'Mic')
+$ChanRouted = @('Game', 'Media', 'Mic')
+$ChanApp = @('Game', 'Media')
+# which cables a channel may use
+function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable') { return 'vb' }; return '' }
+function Cable-Fits([string]$cn, [string]$name) { $k0 = Cable-Kind $name; if ($cn -eq 'Mic') { return ($k0 -eq 'vb') }; return ($k0 -eq 'vm') }
 $ChanInfo = @{
     Master = @{ Label = 'Master'; Icon = [string][char]0xE995; Tip = 'Everything you hear, shaped last (on your speakers)' }
     Game   = @{ Label = 'Game';   Icon = [string][char]0xE7FC; Tip = 'Your games' }
@@ -5334,6 +5337,7 @@ function Update-Routes {
     $outsNow = @(Get-Outputs)
     foreach ($cn in $ChanRouted) {
         $cab = [string]$S[('Route' + $cn)]
+        if ($cab) { $nm0 = ''; foreach ($o3 in $outsNow) { if ($o3.Id -eq $cab) { $nm0 = $o3.Name } }; if ($nm0 -and -not (Cable-Fits $cn $nm0)) { $S[('Route' + $cn)] = ''; $cab = ''; Queue-Save } }
         if ($cn -eq 'Mic') { $src = $(if ($cab) { Get-MicIn } else { '' }); $dst = $cab; $loop = $false }
         else {
             $src = $cab; $dst = $phys; $loop = $true
@@ -5405,13 +5409,23 @@ $ChanApps = @{
 }
 function Guess-Channel([string]$proc) {
     $pl = $proc.ToLowerInvariant()
-    foreach ($cn in 'Chat', 'Media', 'Browser') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
+    if ($ChanApps['Media'] -contains $pl) { return 'Media' }
     try {
         $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
         if ($path -match '(?i)steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
     } catch {}
     if ($pl -match 'robloxplayer|javaw|minecraft|valorant|cs2|fortnite|overwatch|r5apex|league of legends|dota2|gta5|eldenring|cod') { return 'Game' }
     return ''
+}
+function Release-StrayApps {
+    $live = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $live[$rid] = $true } }
+    $cab = @{}; foreach ($c in @(Get-Cables)) { $cab[$c.Id] = $true }
+    foreach ($ln in @([UmRoute]::Sessions())) {
+        $pp = ([string]$ln).Split('|', 2); if ($pp.Count -ne 2) { continue }
+        if ($cab[$pp[1]] -and -not $live[$pp[1]] -and $pp[0] -ne 'Unmusique') {
+            try { [void][UmRoute]::SetAppOutput($pp[0], ''); $S.AppMap.Remove($pp[0].ToLowerInvariant()); $script:AutoSorted.Remove($pp[0].ToLowerInvariant()); Queue-Save } catch {}
+        }
+    }
 }
 function Chan-OfDevice([string]$dev) {
     foreach ($cn in $ChanApp) { if ($dev -and $dev -eq [string]$S[('Route' + $cn)]) { return $cn } }
@@ -5495,7 +5509,7 @@ function Get-CableRenameJobs {
     $jobs = @(); $spare = 0; $list = @()
     foreach ($c in @(Get-Cables)) {
         if ($S.MutedSpares.ContainsKey($c.Id)) { continue }   # real hardware used as a cable keeps its own name
-        if ($byId.ContainsKey($c.Id)) { $nm = Cable-NameFor $byId[$c.Id] } else { $spare++; $nm = 'Unmusique Spare Cable ' + $spare }
+        if ($byId.ContainsKey($c.Id)) { $nm = Cable-NameFor $byId[$c.Id] } else { continue }
         $cin = Find-CableInput $c.Id
         if ((Short-Name $c.Name) -ne $nm) { $jobs += ,@($c.Id, $nm) }
         if ($cin -and (Short-Name ([string][UmRoute]::NameOfId($cin))) -ne $nm) { $jobs += ,@($cin, $nm) }
@@ -5529,6 +5543,7 @@ $chanTimer.Interval = [TimeSpan]::FromSeconds(3)
 $chanTimer.Add_Tick({ try {
     if (-not $S.Channels) { return }
     Update-Routes
+    Release-StrayApps
     if ($S.AutoSort) { [void](Auto-SortApps) }
     foreach ($cn in $ChanApp) {
         $cab = [string]$S[('Route' + $cn)]
@@ -5545,18 +5560,14 @@ $chanTimer.Start()
 
 # ---- more cables: how many there are, how many channels need, and every way to get more
 $CableSources = @(
-    @('VB-CABLE', 'Free. 1 cable (works for Mic too).', 'https://vb-audio.com/Cable/', '^CABLE (Input|Output)|VB-Audio Virtual Cable'),
-    @('VB-CABLE A+B', 'Donationware, pay what you want. 2 cables.', 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html', 'CABLE-[AB]'),
-    @('VB-CABLE C+D', 'Donationware, pay what you want. 2 cables.', 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html', 'CABLE-[CD]'),
-    @('Hi-Fi Cable', 'Free from VB-Audio. 1 cable.', 'https://vb-audio.com/Cable/', 'Hi-?Fi Cable'),
-    @('Voicemeeter Banana', 'Free (donationware). 2 more outputs for channels (not Mic).', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
+    @('VB-CABLE', 'Free. Carries your Mic.', 'https://vb-audio.com/Cable/', '^CABLE (Input|Output)|VB-Audio Virtual Cable'),
+    @('Voicemeeter Banana', 'Free. Its two cables carry Game and Spotify.', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
 # ---- "Download all cables": fetches every free cable from VB-Audio's own site and installs them in one go
 # (one admin prompt). A+B and C+D are pay-what-you-want, so those only open VB-Audio's shop.
 $CablePaidUrls = @()
 $CableJob = [hashtable]::Synchronized(@{ Busy = $false; Step = ''; Done = $false; Ok = @(); Fail = @(); Error = ''; Phase = ''; Root = ''; Result = ''; Renamed = ''; Assigned = 0; Skipped = @() })
 $CableFree = @(
     @{ Name = 'VB-CABLE'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Exe = 'VBCABLE_Setup_x64.exe|VBCABLE_Setup.exe'; Args = '-i -h'; Match = '^CABLE (Input|Output)|VB-Audio Virtual Cable' },
-    @{ Name = 'Hi-Fi Cable'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/HiFiCableAsioBridgeSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip'; Exe = 'HiFiCableAsioBridgeSetup.exe|*Setup*.exe'; Args = ''; Match = 'Hi-?Fi Cable' },
     @{ Name = 'Voicemeeter Banana'; Page = 'https://vb-audio.com/Voicemeeter/banana.htm'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VoicemeeterSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VoicemeeterSetup_v2134.zip'; Exe = 'VoicemeeterProSetup.exe|VoicemeeterSetup.exe|*Setup*.exe'; Args = ''; Match = 'Voicemeeter' })
 # what's already on this PC: any of its sound devices (playback or recording, even if switched off in Windows),
 # or its entry in Windows' installed programs
@@ -5601,7 +5612,7 @@ function Start-CableInstall {
         # nothing to download: just get the channels set up with what's there
         $S.Channels = $true; Queue-Save
         $n0 = Auto-AssignCables; Rename-AllCables -Quiet
-        $CableJob.Result = 'Every free cable was already installed.' + $(if ($n0) { ' Set up ' + $n0 + ' channels with them.' } else { '' })
+        $CableJob.Result = 'Both cables were already installed.' + $(if ($n0) { ' Set up ' + $n0 + ' channels with them.' } else { '' })
         Refresh-PerApp; return
     }
     $CableJob.Busy = $true; $CableJob.Done = $false; $CableJob.Phase = 'download'; $CableJob.Step = 'Getting ready...'; $CableJob.Skipped = @($CableFree | Where-Object { Test-CableInstalled $_.Name $inst0 } | ForEach-Object { $_.Name })
@@ -5671,13 +5682,15 @@ function Start-CableInstall {
 function Auto-AssignCables {
     if (-not (Load-Router)) { return 0 }
     $used = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $used[$rid] = $true } }
-    $free = @(Get-Cables | Where-Object { -not $used[$_.Id] -and -not $S.MutedSpares.ContainsKey($_.Id) })
+    $cabsAll = @(Get-Cables)
     $n = 0
-    if (-not $S.RouteMic) { foreach ($c in $free) { if (-not $used[$c.Id] -and (Find-CableInput $c.Id)) { $S.RouteMic = $c.Id; $used[$c.Id] = $true; $n++; break } } }
-    foreach ($cn in $ChanApp) {
+    foreach ($cn in 'Mic', 'Game', 'Media') {
         if ([string]$S[('Route' + $cn)]) { continue }
-        $pick = @($free | Where-Object { -not $used[$_.Id] } | Select-Object -First 1)
-        if (-not $pick.Count) { break }
+        $fit = @($cabsAll | Where-Object { -not $used[$_.Id] -and (Cable-Fits $cn $_.Name) })
+        # Voicemeeter's main input for Game, its AUX input for Spotify
+        $pref = $(if ($cn -eq 'Game') { @($fit | Where-Object { $_.Name -notmatch 'AUX' }) } elseif ($cn -eq 'Media') { @($fit | Where-Object { $_.Name -match 'AUX' }) } else { @() })
+        $pick = @($pref + $fit | Select-Object -First 1)
+        if (-not $pick.Count) { continue }
         $S[('Route' + $cn)] = $pick[0].Id; $used[$pick[0].Id] = $true; $n++
     }
     if ($n) { Queue-Save; try { Update-Routes } catch {} }
@@ -5723,53 +5736,42 @@ $cableTimer.Add_Tick({ try {
     Refresh-PerApp
 } catch { Write-Log 'cables' $_.Exception.Message } })
 function Add-MoreCables($into, $cables, $outs) {
-    $need = 6; $have = @($cables).Count
-    $spares = @(Get-ChanDevices -All | Where-Object { $_.Spare })
-    $usable = $have + $(if ($S.SpareOuts) { $spares.Count } else { 0 })
-    $in = New-GreenCard $into 'MORE CABLES'
+    $ready = @($ChanRouted | Where-Object { [string]$S[('Route' + $_)] }).Count
+    $in = New-GreenCard $into 'CABLES'
     $hg = New-Object Windows.Controls.Grid
-    [void]$hg.Children.Add((New-GreenText ([string]$usable + ' of ' + $need + ' channels can run') '#ECECF2' 13 $true))
+    [void]$hg.Children.Add((New-GreenText ([string]$ready + ' of 3 channels ready') '#ECECF2' 13 $true))
     $bar = New-Object Windows.Controls.Grid; $bar.Height = 6; $bar.Margin = New-Object Windows.Thickness(0, 26, 0, 0); $bar.VerticalAlignment = 'Top'
     $tr = New-Object Windows.Controls.Border; $tr.CornerRadius = New-Object Windows.CornerRadius(3); $tr.Background = Brush '#203DDC84'
     $fl = New-Object Windows.Controls.Border; $fl.CornerRadius = New-Object Windows.CornerRadius(3); $fl.Background = Brush $PerAppGreen.Hot; $fl.HorizontalAlignment = 'Left'
-    $fl.Width = 260 * [Math]::Min(1.0, $usable / [double]$need)
+    $fl.Width = 260 * [Math]::Min(1.0, $ready / 3.0)
     [void]$bar.Children.Add($tr); [void]$bar.Children.Add($fl); [void]$hg.Children.Add($bar)
     [void]$in.Children.Add($hg)
-    # one button for everything free
+    # one button does everything
     $dl = New-Object Windows.Controls.Border; $dl.CornerRadius = New-Object Windows.CornerRadius(12); $dl.Padding = New-Object Windows.Thickness(14, 9, 14, 9); $dl.Margin = New-Object Windows.Thickness(0, 10, 0, 4)
     $dl.Cursor = [Windows.Input.Cursors]::Hand; $dl.Tag = 'getall'; $dl.Background = Brush $(if ($CableJob.Busy) { $PerAppGreen.Bg } else { $PerAppGreen.Hot })
     $dsp = New-Object Windows.Controls.StackPanel
     $miss0 = @(Get-MissingCables)
-    $t1 = New-GreenText $(if ($CableJob.Busy) { 'Installing cables...' } elseif ($miss0.Count) { 'Download all cables' } else { 'All free cables installed' }) $(if ($CableJob.Busy) { $PerAppGreen.Text } else { '#06200F' }) 13 $true
-    $t2 = New-GreenText $(if ($CableJob.Busy) { [string]$CableJob.Step } elseif ($miss0.Count) { 'Installs ' + (@($miss0 | ForEach-Object { $_.Name }) -join ', ') + ', sets up every channel and names the cables. Free, all in one go' } else { 'Want more? A+B and C+D are pay-what-you-want' }) $(if ($CableJob.Busy) { '#8FA597' } else { '#0E3A20' }) 10.5 $false
+    $t1 = New-GreenText $(if ($CableJob.Busy) { 'Installing cables...' } elseif ($miss0.Count) { 'Download all cables' } elseif ($ready -lt 3) { 'Set up channels' } else { 'All set' }) $(if ($CableJob.Busy) { $PerAppGreen.Text } else { '#06200F' }) 13 $true
+    $t2 = New-GreenText $(if ($CableJob.Busy) { [string]$CableJob.Step } elseif ($miss0.Count) { 'Installs ' + (@($miss0 | ForEach-Object { $_.Name }) -join ' and ') + ', sets up Game, Spotify and Mic and names the cables. Free, all in one go' } elseif ($ready -lt 3) { 'Gives each channel its cable and names them' } else { 'Game and Spotify run on Voicemeeter''s cables, Mic on VB-CABLE' }) $(if ($CableJob.Busy) { '#8FA597' } else { '#0E3A20' }) 10.5 $false
     [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
     $PerAppUI.CableStep = $(if ($CableJob.Busy) { $t2 } else { $null })
     $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; if (-not $CableJob.Busy) { Do-PerApp 'getall' } })
     [void]$in.Children.Add($dl)
     if (-not $CableJob.Busy -and $CableJob.Result) { $rs = New-GreenText ([string]$CableJob.Result) '#BFEBCF' 11 $false; $rs.Margin = New-Object Windows.Thickness(2, 4, 0, 6); [void]$in.Children.Add($rs) }
-    if ($have) {
-        $rnw = New-Object Windows.Controls.WrapPanel
-        [void]$rnw.Children.Add((New-GreenChip 'Name cables for their channels' 'renameall' $false))
-        [void]$in.Children.Add($rnw)
-    }
-    [void]$in.Children.Add((New-GreenText 'Game, Chat, Spotify, Browser, Aux and Mic each need their own. Or add them one by one and press Refresh (cables need a restart after installing):' '#8FA597' 10.5 $false))
     foreach ($src in $CableSources) {
-        $got = @($outs | Where-Object { $_.Name -match $src[3] }).Count
+        $got = -not @($miss0 | Where-Object { $_.Name -eq $src[0] }).Count
         $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
         $tx2 = New-Object Windows.Controls.StackPanel; $tx2.Margin = New-Object Windows.Thickness(0, 0, 96, 0)
         [void]$tx2.Children.Add((New-GreenText $src[0] '#DCEFE3' 12 $true)); [void]$tx2.Children.Add((New-GreenText $src[1] '#7E9587' 10.5 $false))
         [void]$row.Children.Add($tx2)
-        if ($got) { $ok = New-GreenText ([string][char]0x2713 + ' installed') $PerAppGreen.Hot 11 $true; $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok) }
-        else { $gb = New-GreenChip 'Get it' ('url|' + $src[2]) $false; $gb.HorizontalAlignment = 'Right'; $gb.VerticalAlignment = 'Center'; $gb.Margin = New-Object Windows.Thickness(0); [void]$row.Children.Add($gb) }
+        $ok = New-GreenText $(if ($got) { [string][char]0x2713 + ' installed' } else { 'not installed' }) $(if ($got) { $PerAppGreen.Hot } else { '#7E9587' }) 11 $true; $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok)
         [void]$in.Children.Add($row)
     }
-    Add-GreenDivider $in
-    # free extra channels from hardware you already have
-    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
-    $desc = $(if ($spares.Count) { [string]$spares.Count + ' found: ' + ((@($spares | ForEach-Object { Short-Name $_.Name }) | Select-Object -First 3) -join ', ') + '. Unmusique mutes them while they carry a channel.' } else { 'None found right now (a monitor with sound over HDMI / DisplayPort, a second sound card...).' })
-    [void]$row.Children.Add((New-SetLabel 'Use spare outputs as cables' ('Free: playback devices you don''t listen to. ' + $desc)))
-    [void]$row.Children.Add((New-GreenSwitch ([bool]$S.SpareOuts) 'spareouts'))
-    [void]$in.Children.Add($row)
+    if (@($cables).Count) {
+        $rnw = New-Object Windows.Controls.WrapPanel; $rnw.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
+        [void]$rnw.Children.Add((New-GreenChip 'Name cables for their channels' 'renameall' $false))
+        [void]$in.Children.Add($rnw)
+    }
 }
 # ---- the green bits: Settings entry and the Channels page
 $PerAppUI = @{}
@@ -5868,13 +5870,12 @@ function Build-AppEq {
             'Windows mixes every app''s sound into one stream before an EQ ever sees it, so on its own only one EQ can shape everything. That''s Master.',
             'A virtual audio cable is a free, tiny driver that looks like an extra pair of speakers. An app sent to it is kept apart from everything else.',
             'Unmusique picks each cable up, runs that channel''s EQ, volume and mute on it, and plays it to your real speakers, where Master shapes the final mix. This is how SteelSeries Sonar works too.',
-            'VB-CABLE is free (donationware); VB-CABLE A+B and C+D add two more each, for up to five channels. Run each setup as administrator, then restart your PC.',
+            'Game and Spotify use the two cables that come with Voicemeeter Banana; your Mic uses VB-CABLE. Both are free from VB-Audio, and Download all cables installs them for you.',
             'Channels add a few hundredths of a second of delay, which you won''t notice. Unmusique has to be running for routed channels to play.')
         foreach ($ln in $body) { $tb = New-GreenText ([string][char]0x2022 + '  ' + $ln) '#B9C9BF' 11 $false; $tb.Margin = New-Object Windows.Thickness(4, 6, 0, 0); [void]$why.Children.Add($tb) }
     }
     [void]$in.Children.Add($why)
     $bw = New-Object Windows.Controls.WrapPanel; $bw.Margin = New-Object Windows.Thickness(0, 10, 0, 0)
-    [void]$bw.Children.Add((New-GreenChip 'Get VB-CABLE (free)' 'download' $false))
     [void]$bw.Children.Add((New-GreenChip 'App volume settings' 'appsound' $false))
     [void]$bw.Children.Add((New-GreenChip 'Refresh' 'refresh' $false))
     [void]$in.Children.Add($bw)
@@ -5892,7 +5893,7 @@ function Build-AppEq {
     $devs = @(Get-ChanDevices)
     Add-MoreCables $UI.AppEqList $cables $outs
     $in = New-GreenCard $UI.AppEqList 'CHANNELS'
-    if (-not $devs.Count) { [void]$in.Children.Add((New-GreenText 'No virtual cables found yet. Install VB-CABLE (button above), restart, then press Refresh.' $PerAppGreen.Soft 11.5 $false)); return }
+    if (-not $devs.Count) { [void]$in.Children.Add((New-GreenText 'No cables found yet. Press Download all cables above.' $PerAppGreen.Soft 11.5 $false)); return }
     $first = $true
     foreach ($cn in $ChanRouted) {
         if (-not $first) { Add-GreenDivider $in }; $first = $false
@@ -5908,7 +5909,7 @@ function Build-AppEq {
         [void]$cw.Children.Add((New-GreenChip 'Off' ('cable|' + $cn + '|') (-not $cur)))
         $taken = @{}; foreach ($on in $ChanRouted) { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
         # Mic needs a real cable (Discord listens to its recording end); the others can use spare outputs too
-        foreach ($cb in @($devs | Where-Object { $cn -ne 'Mic' -or -not $_.Spare })) {
+        foreach ($cb in @($devs | Where-Object { -not $_.Spare -and (Cable-Fits $cn $_.Name) })) {
             $lbl = Short-Name $cb.Name; if ($cb.Spare) { $lbl += ' (spare, muted)' }; if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
             [void]$cw.Children.Add((New-GreenChip $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
         }
@@ -5930,16 +5931,13 @@ function Build-AppEq {
         }
         if ($cur) {
             $hint = $(switch ($cn) {
-                'Game' { 'Pick "Unmusique Game" as the output in your games (or let Unmusique sort apps below).' }
-                'Chat' { 'In Discord: Settings > Voice & Video > Output Device > Unmusique Chat.' }
+                'Game' { 'Games go here (Unmusique sorts them for you, or pick "Unmusique Game Cable" as the output in a game).' }
                 'Media' { 'Spotify and music players go here.' }
-                'Browser' { 'Chrome, Edge, Firefox and other browsers (YouTube, SoundCloud...) go here.' }
-                'Aux' { 'Everything else. Turn on "Other apps go to Aux" below to send every unsorted app here.' }
-                'Mic' { 'In Discord: Settings > Voice & Video > Input Device > Unmusique Mic (the cable''s recording end).' } })
+                'Mic' { 'In Discord: Settings > Voice & Video > Input Device > Unmusique Mic Cable.' } })
             $ht2 = New-GreenText $hint '#7E9587' 10.5 $false; $ht2.Margin = New-Object Windows.Thickness(0, 2, 0, 0); [void]$in.Children.Add($ht2)
-            if ((Short-Name ([string][UmRoute]::NameOfId($cur))) -notmatch ('Unmusique ' + $cn)) {
-                $rn = New-GreenChip ('Name it "Unmusique ' + $cn + '"') ('rename|' + $cn) $true; $rn.HorizontalAlignment = 'Left'; $rn.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
-                $rn.ToolTip = 'So it shows up as Unmusique ' + $cn + ' in every app (Windows asks for permission once)'
+            if ((Short-Name ([string][UmRoute]::NameOfId($cur))) -ne (Cable-NameFor $cn)) {
+                $rn = New-GreenChip ('Name it "' + (Cable-NameFor $cn) + '"') ('rename|' + $cn) $true; $rn.HorizontalAlignment = 'Left'; $rn.Margin = New-Object Windows.Thickness(0, 7, 0, 0)
+                $rn.ToolTip = 'So it shows up as ' + (Cable-NameFor $cn) + ' in Windows and every app (Windows asks for permission once)'
                 [void]$in.Children.Add($rn)
             }
         }
@@ -5947,13 +5945,8 @@ function Build-AppEq {
     # other apps -> Aux, and automatic sorting
     $in = New-GreenCard $UI.AppEqList 'SORTING APPS'
     $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
-    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Discord to Chat, Spotify and browsers to Media'))
+    [void]$row.Children.Add((New-SetLabel 'Sort new apps automatically' 'Games to Game, Spotify and music players to Spotify. Everything else stays on Master'))
     [void]$row.Children.Add((New-GreenSwitch ([bool]$S.AutoSort) 'autosort'))
-    [void]$in.Children.Add($row)
-    Add-GreenDivider $in
-    $row = New-Object Windows.Controls.Grid; $row.MinHeight = 40
-    [void]$row.Children.Add((New-SetLabel 'Other apps go to Aux' 'Makes Unmusique Aux your default output while Unmusique runs, and puts your speakers back when it closes'))
-    [void]$row.Children.Add((New-GreenSwitch ([bool]$S.AuxDefault) 'auxdefault'))
     [void]$in.Children.Add($row)
     Add-GreenDivider $in
     [void]$in.Children.Add((New-GreenText 'Playing right now' '#ECECF2' 12.5 $true))
@@ -6178,7 +6171,7 @@ function Update-ChanApps {
     $now = @{}
     if ($S.Channels -and $RouteOk) {
         foreach ($it in @(Get-ChanSessions)) {
-            $cn = $it.Chan; if (-not $cn -and $S.AuxDefault -and $S.RouteAux) { $cn = 'Aux' }
+            $cn = $it.Chan
             if (-not $cn) { continue }
             if (-not $now[$cn]) { $now[$cn] = @() }; $now[$cn] += $it.Proc
         }
@@ -8920,11 +8913,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.14.4'
+$AppVersion = '1.15.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Download all cables now does everything inside Unmusique: press it once and it downloads only the missing cables, installs them quietly in the background, sets up every channel with a cable and names the cables in Windows (Unmusique Game Cable...).
-No pop-ups, installer windows or browser tabs along the way. Progress and the result show right on the button card. The only thing Windows still shows is its own admin prompt.
+Channels are now simpler: Master, Game, Spotify and Mic.
+Master is your overall sound (volume and EQ) and doesn't use a cable. Game and Spotify each use one of Voicemeeter Banana's two cables, and Mic uses VB-CABLE. 3 cables in total.
+Chat, Browser and Aux are gone, along with spare outputs and the extra cable packs. Apps that were on those go back to your speakers automatically.
+Download all cables now installs just VB-CABLE and Voicemeeter Banana, then sets up Game, Spotify and Mic and names the cables.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

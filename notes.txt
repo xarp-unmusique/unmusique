@@ -1,3 +1,5 @@
 tags: channels, cables
-Download all cables now does everything inside Unmusique: press it once and it downloads only the missing cables, installs them quietly in the background, sets up every channel with a cable and names the cables in Windows (Unmusique Game Cable...).
-No pop-ups, installer windows or browser tabs along the way. Progress and the result show right on the button card. The only thing Windows still shows is its own admin prompt.
+Channels are now simpler: Master, Game, Spotify and Mic.
+Master is your overall sound (volume and EQ) and doesn't use a cable. Game and Spotify each use one of Voicemeeter Banana's two cables, and Mic uses VB-CABLE. 3 cables in total.
+Chat, Browser and Aux are gone, along with spare outputs and the extra cable packs. Apps that were on those go back to your speakers automatically.
+Download all cables now installs just VB-CABLE and Voicemeeter Banana, then sets up Game, Spotify and Mic and names the cables.

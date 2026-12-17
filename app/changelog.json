@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.15.0",
+  "date": "2026-12-17",
+  "tags": "channels, cables",
+  "notes": [
+   "Channels are now simpler: Master, Game, Spotify and Mic.",
+   "Master is your overall sound (volume and EQ) and doesn't use a cable. Game and Spotify each use one of Voicemeeter Banana's two cables, and Mic uses VB-CABLE. 3 cables in total.",
+   "Chat, Browser and Aux are gone, along with spare outputs and the extra cable packs. Apps that were on those go back to your speakers automatically.",
+   "Download all cables now installs just VB-CABLE and Voicemeeter Banana, then sets up Game, Spotify and Mic and names the cables."
+  ]
+ },
+ {
   "version": "1.14.4",
   "date": "2026-12-17",
   "tags": "channels, cables",
