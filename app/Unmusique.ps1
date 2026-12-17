@@ -5709,7 +5709,11 @@ function Get-CableState {
     $st = @{ Ready = @(); NotOn = @(); Missing = @() }
     foreach ($c in $CableFree) {
         $kd = $(if ($c.Name -eq 'VB-CABLE') { 'vb' } else { 'vm' })
-        if ($kinds[$kd]) { $st.Ready += $c.Name } elseif (Test-CableInstalled $c.Name $names) { $st.NotOn += $c.Name } else { $st.Missing += $c.Name }
+        # a cable only matters if a channel you use needs it (switch Mic off and VB-CABLE isn't needed)
+        $users = @($(if ($kd -eq 'vb') { 'Mic' } else { 'Game', 'Chat', 'Media', 'Browser' }) | Where-Object { -not ($S.ChanOff -and $S.ChanOff[$_]) })
+        if ($kinds[$kd]) { $st.Ready += $c.Name }
+        elseif (-not $users.Count) { $st.Ready += $c.Name }
+        elseif (Test-CableInstalled $c.Name $names) { $st.NotOn += $c.Name } else { $st.Missing += $c.Name }
     }
     return $st
 }
@@ -5911,20 +5915,22 @@ $cableTimer.Add_Tick({ try {
     Refresh-PerApp
 } catch { Write-Log 'cables' $_.Exception.Message } })
 function Add-MoreCables($into, $cables, $outs) {
-    $ready = @($ChanRouted | Where-Object { [string]$S[('Route' + $_)] }).Count
-    $offN = @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] -and $S.ChanOff -and $S.ChanOff[$_] }).Count
+    # only the channels you use count: one you switched Off isn't "missing"
+    $used = @($ChanRouted | Where-Object { -not ($S.ChanOff -and $S.ChanOff[$_]) -or [string]$S[('Route' + $_)] })
+    $ready = @($used | Where-Object { [string]$S[('Route' + $_)] }).Count
+    $offN = 0
     $in = New-GreenCard $into 'CABLES'
     $hg = New-Object Windows.Controls.Grid
-    [void]$hg.Children.Add((New-GreenText ([string]$ready + ' of ' + $ChanRouted.Count + ' channels ready') '#ECECF2' 13 $true))
+    [void]$hg.Children.Add((New-GreenText ([string]$ready + ' of ' + $used.Count + ' channels ready') '#ECECF2' 13 $true))
     $bar = New-Object Windows.Controls.Grid; $bar.Height = 6; $bar.Margin = New-Object Windows.Thickness(0, 26, 0, 0); $bar.VerticalAlignment = 'Top'
     $tr = New-Object Windows.Controls.Border; $tr.CornerRadius = New-Object Windows.CornerRadius(3); $tr.Background = Brush '#203DDC84'
     $fl = New-Object Windows.Controls.Border; $fl.CornerRadius = New-Object Windows.CornerRadius(3); $fl.Background = Brush $PerAppGreen.Hot; $fl.HorizontalAlignment = 'Left'
-    $fl.Width = 260 * [Math]::Min(1.0, $ready / [double]$ChanRouted.Count)
+    $fl.Width = 260 * [Math]::Min(1.0, $ready / [double][Math]::Max(1, $used.Count))
     [void]$bar.Children.Add($tr); [void]$bar.Children.Add($fl); [void]$hg.Children.Add($bar)
     [void]$in.Children.Add($hg)
     # one button does everything
     $cst = Get-CableState
-    $mode0 = $(if ($CableJob.Busy) { 'busy' } elseif ($cst.Missing.Count) { 'download' } elseif ($cst.NotOn.Count) { $(if ($RestartAsk) { 'restart' } else { 'off' }) } elseif ($ready + $offN -lt $ChanRouted.Count) { 'setup' } else { 'done' })
+    $mode0 = $(if ($CableJob.Busy) { 'busy' } elseif ($cst.Missing.Count) { 'download' } elseif ($cst.NotOn.Count) { $(if ($RestartAsk) { 'restart' } else { 'off' }) } elseif ($ready -lt $used.Count) { 'setup' } else { 'done' })
     $orange = ($mode0 -in 'restart', 'off')
     $dl = New-Object Windows.Controls.Border; $dl.CornerRadius = New-Object Windows.CornerRadius(12); $dl.Padding = New-Object Windows.Thickness(14, 9, 14, 9); $dl.Margin = New-Object Windows.Thickness(0, 10, 0, 4)
     $dl.Cursor = [Windows.Input.Cursors]::Hand; $dl.Tag = $mode0
@@ -9196,10 +9202,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.7'
+$AppVersion = '1.19.8'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The channel list now shows each app under the channel its sound really goes to. Apps that play to more than one place at once (like Discord: voice on Chat, notification sounds on the default) were sometimes listed under the wrong channel.
+No more restart prompt for a cable you don't use: switch Mic off (or turn its cable off in Windows) and Unmusique won't ask for a restart. The cable count only counts the channels you use, so it says "4 of 4 channels ready" when everything you have on works.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

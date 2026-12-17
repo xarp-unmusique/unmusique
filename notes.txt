@@ -1,2 +1,2 @@
 tags: fixes, channels
-The channel list now shows each app under the channel its sound really goes to. Apps that play to more than one place at once (like Discord: voice on Chat, notification sounds on the default) were sometimes listed under the wrong channel.
+No more restart prompt for a cable you don't use: switch Mic off (or turn its cable off in Windows) and Unmusique won't ask for a restart. The cable count only counts the channels you use, so it says "4 of 4 channels ready" when everything you have on works.
