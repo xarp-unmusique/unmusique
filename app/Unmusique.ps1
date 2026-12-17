@@ -5520,6 +5520,7 @@ function Rename-AllCables([switch]$Quiet) {
     $res = @(Invoke-Renames $jobs)
     $bad = @($res | Where-Object { $_ -ne 'ok' })
     $DevCache.OutAt = [DateTime]::MinValue; $DevCache.InAt = [DateTime]::MinValue
+    if (-not $bad.Count) { $script:ManualPick = @{} }
     if ($bad.Count) { $S.NameSkip = (@($jobs | ForEach-Object { $_[0] + '=' + $_[1] }) -join ';'); Queue-Save } else { $S.NameSkip = '' }
     if (-not $bad.Count) { Set-Note ('Named ' + $list.Count + ' cables: ' + ($list -join ', ') + '. Apps may need a restart to show the new names.') }
     elseif ($res -contains 'cancelled') { Set-Note 'Renaming was cancelled' }
@@ -5566,6 +5567,7 @@ $chanTimer.Add_Tick({ try {
     if (-not $S.Channels) { $script:ChanTick++; if ($RouteOk -and $ChanTick % 2 -eq 0) { Release-StrayApps }; return }
     Update-Routes
     # a new cable showed up: give it to its empty channel (a channel you switched Off stays off)
+    if (Sync-RoutesToNames) { if ($S.View -eq 'AppEq') { Refresh-PerApp } }
     $ids0 = (@(Get-Cables | ForEach-Object { $_.Id }) | Sort-Object) -join ','
     if ($ids0 -ne $CableIdsSeen) {
         $newOnes = $true; $script:CableIdsSeen = $ids0   # first look this session counts too (channels you switched Off stay off)
@@ -5745,7 +5747,31 @@ function Start-CableInstall {
     Refresh-PerApp
 }
 # give the empty channels a cable each: Mic gets one with a recording end (VB-CABLE / Hi-Fi), the rest in order
+# a cable named for a channel ("Unmusique Chat Cable") belongs to that channel: that's the name you pick in Discord
+# or a game, so Unmusique follows it (a cable you just picked by hand on the Channels page waits for its new name)
+function Sync-RoutesToNames {
+    if (-not $S.Channels -or -not (Load-Router)) { return $false }
+    if (-not $ManualPick) { $script:ManualPick = @{} }
+    $changed = $false
+    foreach ($c in @(Get-Cables)) {
+        $sn = Short-Name $c.Name
+        foreach ($cn in $ChanRouted) {
+            if ($sn -ne (Cable-NameFor $cn)) { continue }
+            if ($S.ChanOff -and $S.ChanOff[$cn]) { continue }
+            if ($ManualPick[$cn] -or $ManualPick[$c.Id]) { continue }
+            if (-not (Cable-Fits $cn $c)) { continue }
+            if ([string]$S[('Route' + $cn)] -eq $c.Id) { continue }
+            foreach ($on in $ChanRouted) { if ($on -ne $cn -and [string]$S[('Route' + $on)] -eq $c.Id) { $S[('Route' + $on)] = '' } }
+            $S[('Route' + $cn)] = $c.Id; $changed = $true
+            Write-Log 'channels' ($cn + ' now uses ' + $sn + ', the cable named for it')
+        }
+    }
+    if ($changed) { Queue-Save; try { Update-Routes } catch {}; try { Refresh-Channels } catch {} }
+    return $changed
+}
+$ManualPick = @{}
 function Auto-AssignCables([switch]$Force) {
+    [void](Sync-RoutesToNames)
     if ($Force) { $S.ChanOff = @{} }
     if (-not (Load-Router)) { return 0 }
     $used = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $used[$rid] = $true } }
@@ -6090,7 +6116,7 @@ function Do-PerApp([string]$act) {
         'download' { Open-Url $CableUrl }
         'appsound' { try { Start-Process 'ms-settings:apps-volume' } catch {} }
         'refresh' { $DevCache.OutAt = [DateTime]::MinValue; $DevCache.InAt = [DateTime]::MinValue; $CableNameCache.At = [DateTime]::MinValue; $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; Refresh-PerApp }
-        'cable' { $S[('Route' + $pp[1])] = $pp[2]; if (-not $S.ChanOff) { $S.ChanOff = @{} }; if ($pp[2]) { $S.ChanOff.Remove($pp[1]) } else { $S.ChanOff[$pp[1]] = $true }; try { Update-Routes } catch {}; try { Release-StrayApps } catch {}; Queue-Save; Refresh-PerApp; if ($pp[2]) { $window.Dispatcher.BeginInvoke([Action]{ Auto-NameCables }, [Windows.Threading.DispatcherPriority]::Background) | Out-Null } }
+        'cable' { if ($pp[2]) { $ManualPick[$pp[1]] = $true; $ManualPick[$pp[2]] = $true }; $S[('Route' + $pp[1])] = $pp[2]; if (-not $S.ChanOff) { $S.ChanOff = @{} }; if ($pp[2]) { $S.ChanOff.Remove($pp[1]) } else { $S.ChanOff[$pp[1]] = $true }; try { Update-Routes } catch {}; try { Release-StrayApps } catch {}; Queue-Save; Refresh-PerApp; if ($pp[2]) { $window.Dispatcher.BeginInvoke([Action]{ Auto-NameCables }, [Windows.Threading.DispatcherPriority]::Background) | Out-Null } }
         'out' { $S.OutId = $pp[1]; $PhysCache.At = [DateTime]::MinValue; try { Update-Routes } catch {}; try { Apply-Eq } catch {}; Queue-Save; Refresh-PerApp }
         'chout' { $S[('Out' + $pp[1])] = $pp[2]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'mic' { $S.MicIn = $pp[1]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
@@ -9028,11 +9054,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.18.2'
+$AppVersion = '1.18.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The widget now waits until the welcome screen has finished, then fades in.
-Greetings that ask something end with a question mark: "Back for more, @you?", "What's up, @you?"
+Channels now follow the cable names: a cable named "Unmusique Chat Cable" is always the Chat channel, so an app you point at that cable (like Discord) shows up and sounds in Chat. Before, the names and the channels could get out of step.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

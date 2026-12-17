@@ -1,3 +1,2 @@
-tags: welcome
-The widget now waits until the welcome screen has finished, then fades in.
-Greetings that ask something end with a question mark: "Back for more, @you?", "What's up, @you?"
+tags: fixes, channels
+Channels now follow the cable names: a cable named "Unmusique Chat Cable" is always the Chat channel, so an app you point at that cable (like Discord) shows up and sounds in Chat. Before, the names and the channels could get out of step.
