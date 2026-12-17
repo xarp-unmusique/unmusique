@@ -4875,7 +4875,7 @@ function Update-Orb {
 
 # ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
 # (zoom punch, shake, a little twist, red/cyan split, flash, glow and a ring), and shows the tempo underneath.
-$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
+$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Song = ''; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
 $beatTimer = New-Object Windows.Threading.DispatcherTimer
 $beatTimer.Interval = [TimeSpan]::FromMilliseconds(30)
 $beatTimer.Add_Tick({
@@ -4907,19 +4907,23 @@ $beatTimer.Add_Tick({
             }
             $Beat.Amp = [Math]::Min(1.0, ($pk - $Beat.Slow) / ($Beat.Slow + 0.06))
             $Beat.Last = $now
-            if ($Beat.Bpm -gt 0) {
-                # a real beat re-locks the metronome; only hit if the metronome didn't just do it
-                $Beat.Next = $now.AddMilliseconds(60000.0 / $Beat.Bpm)
-                if (($now - $Beat.LastHit).TotalMilliseconds -gt 160) { $Beat.LastHit = $now; Orb-Hit }
-            } else { $Beat.LastHit = $now; Orb-Hit }
-        } elseif ($since -gt 3500 -and $Beat.Bpm -gt 0) {
-            $Beat.Gaps.Clear(); $Beat.Bpm = 0; Anim $OrbUI.OrbBpm $OP 0 500
+            # a real beat pulls the pulse into time with the song (only a nudge if it's close, so it doesn't stutter)
+            $per = 60000.0 / $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 120.0 })
+            $late = ($now - $Beat.LastHit).TotalMilliseconds
+            if ($late -gt $per * 0.35) { $Beat.LastHit = $now; Orb-Hit }
+            $Beat.Next = $now.AddMilliseconds($per)
+        } elseif ($since -gt 3500 -and $Beat.Gaps.Count) {
+            $Beat.Gaps.Clear()      # a quiet part: start a fresh tempo reading next time, but keep pulsing at the last tempo
         }
-        # between detected beats, keep the pace of the song
-        if ($Beat.Bpm -gt 0 -and $now -ge $Beat.Next -and $since -lt 3500) {
-            $Beat.Next = $Beat.Next.AddMilliseconds(60000.0 / $Beat.Bpm)
-            if ($Beat.Next -lt $now) { $Beat.Next = $now.AddMilliseconds(60000.0 / $Beat.Bpm) }
-            if (($now - $Beat.LastHit).TotalMilliseconds -gt 160) { $Beat.LastHit = $now; Orb-Hit }
+        # a new song: read its tempo fresh
+        if ($Beat.Song -ne $M.Key) { $Beat.Song = $M.Key; $Beat.Gaps.Clear() }
+        # the pulse keeps going the whole time music plays, at the song's tempo (120 until it's worked out)
+        $per2 = 60000.0 / $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 120.0 })
+        if ($Beat.Next -eq [DateTime]::MaxValue -or $Beat.Next -lt $now.AddMilliseconds(-$per2 * 2)) { $Beat.Next = $now }
+        if ($now -ge $Beat.Next) {
+            $Beat.Next = $Beat.Next.AddMilliseconds($per2)
+            if ($Beat.Next -lt $now) { $Beat.Next = $now.AddMilliseconds($per2) }
+            if (($now - $Beat.LastHit).TotalMilliseconds -gt $per2 * 0.5) { $Beat.LastHit = $now; $Beat.Amp = [Math]::Max(0.35, $Beat.Amp * 0.85); Orb-Hit }
         }
     } catch {}
 })
@@ -5014,11 +5018,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.3'
+$AppVersion = '1.7.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The minimized logo now has its own size: resizing the widget no longer changes it
-- Ctrl + scroll on the logo resizes just the logo (it grows and shrinks around its centre), and there's a new "Logo size" choice in Settings > Minimized logo
+- The minimized logo now pulses constantly to the rhythm while music plays (when "Move with the music" is on), instead of only on loud hits
+- Detected beats keep the pulse in time with the song, it holds the tempo through quiet parts, and it reads the tempo fresh for every new song
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
