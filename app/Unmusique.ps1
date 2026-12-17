@@ -531,7 +531,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CableAsked = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -655,6 +655,7 @@ try {
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.AppEqSeen) { $S.AppEqSeen = $true }
+            if ($o.CableAsked) { $S.CableAsked = $true }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         # channels (older versions: per-app EQ / Game & Chat outputs carry over)
         try {
@@ -777,7 +778,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -5504,6 +5505,101 @@ $CableSources = @(
     @('VB-CABLE C+D', 'Donationware, pay what you want. 2 cables.', 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html', 'CABLE-[CD]'),
     @('Hi-Fi Cable', 'Free from VB-Audio. 1 cable.', 'https://vb-audio.com/Cable/', 'Hi-?Fi Cable'),
     @('Voicemeeter Banana', 'Free (donationware). 2 more outputs for channels (not Mic).', 'https://vb-audio.com/Voicemeeter/banana.htm', 'Voicemeeter'))
+# ---- "Download all cables": fetches every free cable from VB-Audio's own site and installs them in one go
+# (one admin prompt). A+B and C+D are pay-what-you-want, so those only open VB-Audio's shop.
+$CableJob = [hashtable]::Synchronized(@{ Busy = $false; Step = ''; Done = $false; Ok = @(); Fail = @(); Error = '' })
+$CableFree = @(
+    @{ Name = 'VB-CABLE'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Exe = 'VBCABLE_Setup_x64.exe|VBCABLE_Setup.exe'; Args = '-i -h'; Match = '^CABLE (Input|Output)|VB-Audio Virtual Cable' },
+    @{ Name = 'Hi-Fi Cable'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/HiFiCableAsioBridgeSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip'; Exe = 'HiFiCableAsioBridgeSetup.exe|*Setup*.exe'; Args = ''; Match = 'Hi-?Fi Cable' },
+    @{ Name = 'Voicemeeter Banana'; Page = 'https://vb-audio.com/Voicemeeter/banana.htm'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VoicemeeterSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VoicemeeterSetup_v2134.zip'; Exe = 'VoicemeeterProSetup.exe|VoicemeeterSetup.exe|*Setup*.exe'; Args = ''; Match = 'Voicemeeter' })
+function Get-MissingCables {
+    $outs = @(); try { $outs = @(Get-Outputs) } catch {}
+    return @($CableFree | Where-Object { $mt = $_.Match; -not @($outs | Where-Object { $_.Name -match $mt }).Count })
+}
+function Start-CableInstall {
+    if ($CableJob.Busy) { Set-Note 'Already installing cables...'; return }
+    $miss = @(Get-MissingCables)
+    $paid = 'VB-CABLE A+B and C+D (2 cables each) are pay-what-you-want, so Unmusique can''t download them for you.'
+    if (-not $miss.Count) {
+        $r = [System.Windows.MessageBox]::Show("All the free cables are already installed.`n`n$paid`n`nOpen their pages on VB-Audio's shop?", 'Unmusique: download all cables', 'YesNo', 'Question')
+        if ([string]$r -eq 'Yes') { Open-Url 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'; Open-Url 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html' }
+        return
+    }
+    $names = (@($miss | ForEach-Object { '  - ' + $_.Name }) -join "`n")
+    $msg = "Unmusique will download these free cables from vb-audio.com and install them:`n`n$names`n`nWindows asks once for admin, and may ask whether to trust VB-Audio's driver: say Install. Some installers show their own window, just press Install there.`nRestart your PC afterwards to finish.`n`n$paid They'll open in your browser at the end, if you want them."
+    $r = [System.Windows.MessageBox]::Show($msg, 'Unmusique: download all cables', 'OKCancel', 'Information')
+    if ([string]$r -ne 'OK') { return }
+    $CableJob.Busy = $true; $CableJob.Done = $false; $CableJob.Ok = @(); $CableJob.Fail = @(); $CableJob.Error = ''; $CableJob.Step = 'Starting...'
+    $cps = [powershell]::Create()
+    [void]$cps.AddScript({
+        param($job, $list)
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $root = Join-Path $env:TEMP ('Unmusique-cables-' + [DateTime]::Now.ToString('yyyyMMddHHmmss'))
+            [void](New-Item -ItemType Directory -Path $root -Force)
+            $wc = New-Object Net.WebClient; $wc.Headers['User-Agent'] = 'Mozilla/5.0 Unmusique'
+            $pages = @{}; $plan = @()
+            foreach ($c in $list) {
+                $job.Step = 'Downloading ' + $c.Name + '...'
+                $url = $c.Fallback
+                try { if (-not $pages[$c.Page]) { $pages[$c.Page] = $wc.DownloadString($c.Page) }; $mm = [regex]::Match($pages[$c.Page], $c.Rx); if ($mm.Success) { $url = $mm.Value } } catch {}
+                try {
+                    $dir = Join-Path $root ($c.Name -replace '[^A-Za-z0-9]', '')
+                    $zip = $dir + '.zip'
+                    $wc.DownloadFile($url, $zip)
+                    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
+                    $exe = $null
+                    foreach ($pat in $c.Exe.Split('|')) { $exe = Get-ChildItem -LiteralPath $dir -Recurse -Filter $pat -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'uninst' } | Select-Object -First 1; if ($exe) { break } }
+                    if (-not $exe) { throw 'no setup program in the download' }
+                    # only run it if it really is VB-Audio's, signed and untouched
+                    $sig = Get-AuthenticodeSignature -LiteralPath $exe.FullName
+                    if ([string]$sig.Status -ne 'Valid' -or [string]$sig.SignerCertificate.Subject -notmatch 'Burel|VB-Audio') { throw ('the setup program isn''t signed by VB-Audio (' + $sig.Status + ')') }
+                    $plan += ,@($c.Name, $exe.FullName, $c.Args)
+                } catch { $job.Fail += ($c.Name + ': ' + $_.Exception.Message) }
+            }
+            if ($plan.Count) {
+                $job.Step = 'Installing (accept the admin prompt)...'
+                $lines = @('$ErrorActionPreference = ''Continue''')
+                foreach ($p in $plan) {
+                    $q = "'" + ($p[1] -replace "'", "''") + "'"
+                    $a = $(if ($p[2]) { " -ArgumentList '" + $p[2] + "'" } else { '' })
+                    $lines += "try { Start-Process -FilePath $q$a -WorkingDirectory (Split-Path $q) -Wait } catch {}"
+                }
+                $inst = Join-Path $root 'install.ps1'
+                Set-Content -LiteralPath $inst -Value ($lines -join "`r`n") -Encoding UTF8
+                try {
+                    $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $inst + '"')) -Verb RunAs -PassThru
+                    $pr.WaitForExit()
+                    foreach ($p in $plan) { $job.Ok += $p[0] }
+                } catch { $job.Error = 'The admin prompt was turned down, so nothing was installed.' }
+            }
+        } catch { $job.Error = $_.Exception.Message }
+        $job.Done = $true
+    }).AddArgument($CableJob).AddArgument($miss)
+    [void]$cps.BeginInvoke()
+    $cableTimer.Start()
+    if ($S.View -eq 'AppEq') { Build-AppEq }
+}
+$cableTimer = New-Object Windows.Threading.DispatcherTimer
+$cableTimer.Interval = [TimeSpan]::FromMilliseconds(500)
+$cableTimer.Add_Tick({
+    if (-not $CableJob.Done) { Set-Note $CableJob.Step; return }
+    $cableTimer.Stop(); $CableJob.Busy = $false
+    if ($CableJob.Fail.Count) { Write-Log 'cables' ($CableJob.Fail -join '; ') }
+    if ($CableJob.Error) { Write-Log 'cables' $CableJob.Error }
+    $sum = @()
+    if ($CableJob.Ok.Count) { $sum += ('Installed: ' + ($CableJob.Ok -join ', ') + '.') }
+    if ($CableJob.Fail.Count) { $sum += ('Couldn''t get: ' + ($CableJob.Fail -join '; ') + '. Its "Get it" button opens the download page instead.') }
+    if ($CableJob.Error) { $sum += $CableJob.Error }
+    if ($S.View -eq 'AppEq') { Build-AppEq }
+    $paidQ = "`n`nVB-CABLE A+B and C+D add 4 more (pay what you want). Open their pages now?"
+    if ($CableJob.Ok.Count) {
+        $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + "`n`nRestart your PC so Windows finishes adding them, then open Channels and press Refresh." + $paidQ), 'Unmusique: cables', 'YesNo', 'Information')
+    } else { $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + $paidQ), 'Unmusique: cables', 'YesNo', 'Warning') }
+    if ([string]$r -eq 'Yes') { Open-Url 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'; Open-Url 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html' }
+    Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed. Restart your PC to finish.' } else { 'No cables were installed.' })
+})
 function Add-MoreCables($into, $cables, $outs) {
     $need = 6; $have = @($cables).Count
     $spares = @(Get-ChanDevices -All | Where-Object { $_.Spare })
@@ -5517,7 +5613,17 @@ function Add-MoreCables($into, $cables, $outs) {
     $fl.Width = 260 * [Math]::Min(1.0, $usable / [double]$need)
     [void]$bar.Children.Add($tr); [void]$bar.Children.Add($fl); [void]$hg.Children.Add($bar)
     [void]$in.Children.Add($hg)
-    [void]$in.Children.Add((New-GreenText 'Game, Chat, Spotify, Browser, Aux and Mic each need their own. Add any of these and press Refresh (cables need a restart after installing):' '#8FA597' 10.5 $false))
+    # one button for everything free
+    $dl = New-Object Windows.Controls.Border; $dl.CornerRadius = New-Object Windows.CornerRadius(12); $dl.Padding = New-Object Windows.Thickness(14, 9, 14, 9); $dl.Margin = New-Object Windows.Thickness(0, 10, 0, 4)
+    $dl.Cursor = [Windows.Input.Cursors]::Hand; $dl.Tag = 'getall'; $dl.Background = Brush $(if ($CableJob.Busy) { $PerAppGreen.Bg } else { $PerAppGreen.Hot })
+    $dsp = New-Object Windows.Controls.StackPanel
+    $miss0 = @(Get-MissingCables)
+    $t1 = New-GreenText $(if ($CableJob.Busy) { 'Installing cables...' } elseif ($miss0.Count) { 'Download all cables' } else { 'All free cables installed' }) $(if ($CableJob.Busy) { $PerAppGreen.Text } else { '#06200F' }) 13 $true
+    $t2 = New-GreenText $(if ($CableJob.Busy) { [string]$CableJob.Step } elseif ($miss0.Count) { 'Installs ' + (@($miss0 | ForEach-Object { $_.Name }) -join ', ') + ' for you, free, in one go (one admin prompt, then a restart)' } else { 'Want more? A+B and C+D are pay-what-you-want' }) $(if ($CableJob.Busy) { '#8FA597' } else { '#0E3A20' }) 10.5 $false
+    [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
+    $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; if (-not $CableJob.Busy) { Do-PerApp 'getall' } })
+    [void]$in.Children.Add($dl)
+    [void]$in.Children.Add((New-GreenText 'Game, Chat, Spotify, Browser, Aux and Mic each need their own. Or add them one by one and press Refresh (cables need a restart after installing):' '#8FA597' 10.5 $false))
     foreach ($src in $CableSources) {
         $got = @($outs | Where-Object { $_.Name -match $src[3] }).Count
         $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
@@ -5753,9 +5859,16 @@ function Update-PerAppStatus {
 function Do-PerApp([string]$act) {
     $pp = $act.Split('|')
     switch ($pp[0]) {
+        'getall' { Start-CableInstall; return }
         'toggle' {
             $S.Channels = -not $S.Channels
             if ($S.Channels -and -not (Load-Router)) { Set-Note 'The channel audio engine couldn''t start on this PC' }
+            # turning channels on without enough cables: offer to get them all, once
+            if ($S.Channels -and -not $S.CableAsked -and @(Get-MissingCables).Count) {
+                $S.CableAsked = $true; Queue-Save
+                $haveN = 0; try { $haveN = @(Get-Outputs | Where-Object { $_.Cable }).Count } catch {}
+                if ($haveN -lt 6) { $window.Dispatcher.BeginInvoke([Action]{ Start-CableInstall }) | Out-Null }
+            }
             try { Update-Routes } catch {}
             Queue-Save; Refresh-PerApp
         }
@@ -8601,14 +8714,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.14.0'
+$AppVersion = '1.14.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Make your Community profile and publish presets right inside Unmusique: no GitHub account, no browser. Your picture goes up with it.
-Only your PC can change your profile, so nobody can take your username.
-Spotify's shuffle and repeat buttons now work: Unmusique uses Spotify's own shortcut when Spotify won't take the button directly.
-Removed the lyric timing setting; lyrics always run on time.
-Opening Settings no longer makes the lyrics lag behind.
+New "Download all cables" button on the Channels page: it downloads every free cable (VB-CABLE, Hi-Fi Cable, Voicemeeter Banana) straight from VB-Audio and installs them in one go, with one admin prompt.
+Turning Channels on without enough cables now offers to do this for you.
+Every installer is checked to be signed by VB-Audio before it runs. A+B and C+D are pay-what-you-want, so it only opens their pages.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

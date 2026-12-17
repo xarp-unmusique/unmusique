@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.14.1",
+  "date": "2026-12-17",
+  "tags": "channels, cables",
+  "notes": [
+   "New \"Download all cables\" button on the Channels page: it downloads every free cable (VB-CABLE, Hi-Fi Cable, Voicemeeter Banana) straight from VB-Audio and installs them in one go, with one admin prompt.",
+   "Turning Channels on without enough cables now offers to do this for you.",
+   "Every installer is checked to be signed by VB-Audio before it runs. A+B and C+D are pay-what-you-want, so it only opens their pages."
+  ]
+ },
+ {
   "version": "1.14.0",
   "date": "2026-12-17",
   "tags": "community, spotify, lyrics",

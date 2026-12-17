@@ -1,6 +1,4 @@
-tags: community, spotify, lyrics
-Make your Community profile and publish presets right inside Unmusique: no GitHub account, no browser. Your picture goes up with it.
-Only your PC can change your profile, so nobody can take your username.
-Spotify's shuffle and repeat buttons now work: Unmusique uses Spotify's own shortcut when Spotify won't take the button directly.
-Removed the lyric timing setting; lyrics always run on time.
-Opening Settings no longer makes the lyrics lag behind.
+tags: channels, cables
+New "Download all cables" button on the Channels page: it downloads every free cable (VB-CABLE, Hi-Fi Cable, Voicemeeter Banana) straight from VB-Audio and installs them in one go, with one admin prompt.
+Turning Channels on without enough cables now offers to do this for you.
+Every installer is checked to be signed by VB-Audio before it runs. A+B and C+D are pay-what-you-want, so it only opens their pages.
