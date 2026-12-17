@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.21.1",
+  "date": "2026-12-17",
+  "tags": "eq",
+  "notes": [
+   "Keep it simple now switches EQs by itself again, like the early versions: while Spotify (or another music player) plays you hear the Spotify EQ, a browser gets the Browser EQ, and everything else gets Master. Pick Master, Spotify or Browser to edit each one; the status says which one you're hearing. Master's volume stays your overall volume."
+  ]
+ },
+ {
   "version": "1.21.0",
   "date": "2026-12-17",
   "tags": "channels, fixes",

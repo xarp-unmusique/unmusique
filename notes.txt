@@ -1,4 +1,2 @@
-tags: channels, fixes
-Channels are now a clear choice at the top of the Channels page: use channels (Game, Chat, Spotify, Browser and Mic each get their own EQ, with the free VB-Audio cables), or keep it simple: one EQ for everything, exactly like before, with nothing to download.
-Choosing "keep it simple" puts everything back: your speakers are the default again, apps come off the cables, and Unmusique stops suggesting the download and leaves your sound devices alone.
-Fixed the restart prompt showing when it wasn't needed: it now only appears right after Download all installs something Windows can't switch on until a restart, and never again once you've restarted.
+tags: eq
+Keep it simple now switches EQs by itself again, like the early versions: while Spotify (or another music player) plays you hear the Spotify EQ, a browser gets the Browser EQ, and everything else gets Master. Pick Master, Spotify or Browser to edit each one; the status says which one you're hearing. Master's volume stays your overall volume.
