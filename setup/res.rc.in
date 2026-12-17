@@ -1,0 +1,27 @@
+#include <winver.h>
+1 ICON "Unmusique.ico"
+1 24 "app.manifest"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @V4@
+PRODUCTVERSION @V4@
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "x4rp"
+      VALUE "FileDescription", "Unmusique Setup"
+      VALUE "FileVersion", "@VER@"
+      VALUE "InternalName", "UnmusiqueSetup"
+      VALUE "OriginalFilename", "Unmusique Setup.exe"
+      VALUE "ProductName", "Unmusique"
+      VALUE "ProductVersion", "@VER@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

@@ -31,3 +31,9 @@ json.dump(cl,open(cl_p,'w',encoding='utf-8'),ensure_ascii=False,indent=1)
 files={f:hashlib.sha256(open(os.path.join(app,f),'rb').read()).hexdigest() for f in sorted(os.listdir(app))}
 json.dump({'version':ver,'notes':' \u00b7 '.join(tags),'tags':tags,'files':files},open(os.path.join(here,'version.json'),'w'),indent=2)
 print(ver, len(files), 'files')
+# rebuild the downloadable installer so new people get this version straight away
+import shutil, subprocess
+if shutil.which('x86_64-w64-mingw32-gcc'):
+    subprocess.run([sys.executable, os.path.join(here, 'setup', 'build.py')], check=True)
+else:
+    print('WARNING: mingw-w64 missing, "Unmusique Setup.zip" was NOT rebuilt')
