@@ -1063,6 +1063,7 @@ $UI.Shell.Add_MouseLeave({ $hoverTimer.Stop(); $leaveTimer.Start() })
 # drag the widget anywhere by its background
 $UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
     if ($e.Handled) { return }
+    if ($Wv -and $Wv.AdOn -and $Wv.Ctl -and $Wv.Ctl.IsMouseOver) { return }
     if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
     try { $window.DragMove() } catch {}
     Queue-Save })
@@ -2168,7 +2169,7 @@ function Set-VideoMode([bool]$on) {
 # ---- Unmusique's own player: plays the same YouTube video (muted, kept in sync with the browser),
 #      so it stays smooth even when the browser is covered or minimized. Uses Microsoft's WebView2 (Edge engine).
 $WvDir = Join-Path $DataDir 'webview2'
-$Wv = @{ Ready = $false; Failed = $false; Ctl = $null; Id = ''; Fetch = $null; Tick = 0; Started = $false; MutedProc = ''; LastVol = -1 }
+$Wv = @{ Ready = $false; Failed = $false; Ctl = $null; Id = ''; Fetch = $null; Tick = 0; Started = $false; MutedProc = ''; LastVol = -1; AdOn = $false; SyncTask = $null }
 $WvCss = @'
 (function(){
   if (window.__umVideoOnly) { var st=document.getElementById("um-style"); if (st) return; }
@@ -2259,11 +2260,23 @@ function Sync-WvPlayer {
     $play = $(if ($M.Playing) { 'true' } else { 'false' })
     # picture and sound come from this one player, so they're always in sync; it just follows the browser
     # (play/pause, seeks, next video). Small differences don't matter because the browser is muted.
-    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=false;if(v.playbackRate!==1)v.playbackRate=1;" +
-          "try{var p=document.getElementById('movie_player');if(p&&p.unloadModule){p.unloadModule('captions');p.unloadModule('cc');}}catch(x){}" +
+    # During a YouTube ad this player leaves the timing alone, presses Skip as soon as YouTube offers it,
+    # and lets you click the ad's own buttons. It returns 2 while an ad is showing.
+    $js = "(function(t,play){var v=document.querySelector('video');if(!v)return -1;v.muted=false;" +
+          "var p=document.getElementById('movie_player');var ad=!!(p&&p.classList&&p.classList.contains('ad-showing'));" +
+          "try{if(p&&p.unloadModule){p.unloadModule('captions');p.unloadModule('cc');}}catch(x){}" +
+          "if(ad){var b=document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-slot button,.ytp-ad-skip-button-container');" +
+          "if(b&&b.offsetParent!==null){try{b.click();}catch(x){}}" +
+          "if(play&&v.paused)v.play().catch(function(){});return 2;}" +
+          "if(v.playbackRate!==1)v.playbackRate=1;" +
           "if(t>0&&Math.abs(t-v.currentTime)>2.5)v.currentTime=t;" +
           "if(play&&v.paused)v.play().catch(function(){});if(!play&&!v.paused)v.pause();return 1;})($pos,$play)"
-    try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($WvCss); [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
+    # what the last check found (ad or not) decides whether clicks go into the player
+    if ($Wv.SyncTask -and $Wv.SyncTask.IsCompleted) {
+        $adNow = $false; try { $adNow = ([string]$Wv.SyncTask.Result).Trim('"') -eq '2' } catch {}
+        if ($adNow -ne [bool]$Wv.AdOn) { $Wv.AdOn = $adNow; $Wv.Ctl.IsHitTestVisible = $adNow; Write-VideoLog ('ad showing: ' + $adNow) }
+    }
+    try { [void]$Wv.Ctl.CoreWebView2.ExecuteScriptAsync($WvCss); $Wv.SyncTask = $Wv.Ctl.CoreWebView2.ExecuteScriptAsync($js) } catch {}
     # the browser's volume (and Unmusique's volume slider) carries over to this player
     if ($Wv.MutedProc) {
         $bv = [UmAudio]::GetVolume($Wv.MutedProc)
@@ -2392,6 +2405,7 @@ function Open-PopOut {
         $src.Width = $nw; $src.Height = [Math]::Round($nw * 9 / 16)
     })
     $pw.Add_MouseLeftButtonDown({ param($src, $e)
+        if ($Wv.AdOn -and $Wv.Ctl -and $Wv.Ctl.IsMouseOver) { return }
         if ($e.ClickCount -ge 2) { if ($VideoOk) { [UmMirror]::Focus() } } else { try { $src.DragMove() } catch {} } })
     $pw.Add_MouseEnter({ Anim $PopUI.Btns $OP 1 220 0 'Soft' })
     $pw.Add_MouseLeave({ Anim $PopUI.Btns $OP 0 300 0 'Soft' })
@@ -3221,11 +3235,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.8'
+$AppVersion = '1.4.9'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Smoother minimize and restore: the card now shrinks right into the minimize button as the logo pops up, and clicking the logo grows the full card back out of it in one motion
-- No more flash of the small pill before the card opens when you restore
+- YouTube ads in the video player can be skipped now: Unmusique presses Skip for you as soon as YouTube allows it
+- While an ad is showing you can also click its buttons yourself (Skip, Visit site)
+- The video no longer tries to jump around during an ad, so the real video picks up in the right spot afterwards
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

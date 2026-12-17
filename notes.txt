@@ -1,3 +1,4 @@
-tags: Visual polish
-- Smoother minimize and restore: the card now shrinks right into the minimize button as the logo pops up, and clicking the logo grows the full card back out of it in one motion
-- No more flash of the small pill before the card opens when you restore
+tags: Bug fixes
+- YouTube ads in the video player can be skipped now: Unmusique presses Skip for you as soon as YouTube allows it
+- While an ad is showing you can also click its buttons yourself (Skip, Visit site)
+- The video no longer tries to jump around during an ad, so the real video picks up in the right spot afterwards
