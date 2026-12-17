@@ -5529,20 +5529,36 @@ function Rename-AllCables([switch]$Quiet) {
     Refresh-PerApp
 }
 # after "Download all cables" and the restart: name them for their channels (asks first, once)
+# once the cables are there: channels on, each channel gets its cable, the paths start, and the apps playing now
+# go to their channel (games to Game, Spotify to Spotify). Nothing for the user to press.
+function Finish-CableSetup {
+    $S.Channels = $true; $S.AutoSort = $true; Queue-Save
+    if (-not (Load-Router)) { return 0 }
+    $n0 = Auto-AssignCables
+    try { Update-Routes } catch {}
+    try { [void](Auto-SortApps -All) } catch {}
+    return $n0
+}
 function Check-RenamePending {
     if (-not $S.RenamePending -or $CableJob.Busy) { return }
     if (@(Get-MissingCables).Count) { return }
     $S.RenamePending = $false; Queue-Save
-    $n0 = Auto-AssignCables
-    $CableJob.Result = 'Your new cables are ready' + $(if ($n0) { ' and ' + $n0 + ' more channels are set up' } else { '' }) + '. Press "Name cables for their channels" to name them in Windows.'
+    $n0 = Finish-CableSetup
+    $CableJob.Result = 'Your cables are ready and Game, Spotify and Mic are on.'
     Refresh-PerApp
+    # finish naming them in Windows (the admin prompt you'd expect from the install you started)
+    if (@((Get-CableRenameJobs).Jobs).Count) { Rename-AllCables -Quiet }
 }
 # every few seconds: keep paths running, follow device changes, sort new apps
+$CableIdsSeen = $null
 $chanTimer = New-Object Windows.Threading.DispatcherTimer
 $chanTimer.Interval = [TimeSpan]::FromSeconds(3)
 $chanTimer.Add_Tick({ try {
     if (-not $S.Channels) { return }
     Update-Routes
+    # a new cable showed up: give it to its empty channel (a channel you switched Off stays off)
+    $ids0 = (@(Get-Cables | ForEach-Object { $_.Id }) | Sort-Object) -join ','
+    if ($ids0 -ne $CableIdsSeen) { $newOnes = ($CableIdsSeen -ne $null); $script:CableIdsSeen = $ids0; if ($newOnes -and @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { try { [void](Auto-AssignCables) } catch {} } }
     Release-StrayApps
     if ($S.AutoSort) { [void](Auto-SortApps) }
     foreach ($cn in $ChanApp) {
@@ -5610,8 +5626,7 @@ function Start-CableInstall {
     $CableJob.Ok = @(); $CableJob.Fail = @(); $CableJob.Error = ''; $CableJob.Result = ''; $CableJob.Renamed = ''
     if (-not $miss.Count) {
         # nothing to download: just get the channels set up with what's there
-        $S.Channels = $true; Queue-Save
-        $n0 = Auto-AssignCables; Rename-AllCables -Quiet
+        $n0 = Finish-CableSetup; Rename-AllCables -Quiet
         $CableJob.Result = 'Both cables were already installed.' + $(if ($n0) { ' Set up ' + $n0 + ' channels with them.' } else { '' })
         Refresh-PerApp; return
     }
@@ -5707,8 +5722,7 @@ $cableTimer.Add_Tick({ try {
         $CableNameCache.At = [DateTime]::MinValue
         $stillMissing = @(Get-MissingCables).Count
         if ($stillMissing -and ([DateTime]::Now - $CableWaitFrom).TotalSeconds -lt 25) { return }
-        $S.Channels = $true; Queue-Save
-        $CableJob.Assigned = Auto-AssignCables
+        $CableJob.Assigned = Finish-CableSetup
         $rj = Get-CableRenameJobs
         $txt = @($rj.Jobs | ForEach-Object { $_[0] + '|' + $_[1] })
         [IO.File]::WriteAllLines((Join-Path $root 'rename.txt'), [string[]]$txt)
@@ -5727,10 +5741,11 @@ $cableTimer.Add_Tick({ try {
     $sum = @()
     if ($CableJob.Ok.Count) { $sum += ('Installed ' + ($CableJob.Ok -join ', ') + '.') }
     if (@($CableJob.Skipped).Count) { $sum += ('Already had ' + (@($CableJob.Skipped) -join ', ') + '.') }
-    if ($CableJob.Assigned) { $sum += ('Set up ' + $CableJob.Assigned + ' channels' + $(if ($named -and $CableJob.Renamed) { ' and named the cables (' + $CableJob.Renamed + ')' } else { '' }) + '.') }
+    if ($CableJob.Assigned) { $sum += ('Turned on ' + $CableJob.Assigned + ' channels' + $(if ($named -and $CableJob.Renamed) { ' and named the cables (' + $CableJob.Renamed + ')' } else { '' }) + '. Games and Spotify are already sorted into them.') }
     if ($CableJob.Fail.Count) { $sum += ('Couldn''t get ' + ($CableJob.Fail -join '; ') + '.') }
     if ($CableJob.Error) { $sum += $CableJob.Error }
-    if ($CableJob.Ok.Count -and @(Get-MissingCables).Count) { $sum += 'Some cables only appear after a restart. Restart your PC and Unmusique finishes setting them up.'; $S.RenamePending = $true; Queue-Save }
+    if ($CableJob.Ok.Count -and @(Get-MissingCables).Count) { $sum += 'Some cables only appear after a restart. Restart your PC and Unmusique turns the rest on by itself.'; $S.RenamePending = $true; Queue-Save; $renameTimer.Start() }
+    if ($CableJob.Ok.Count) { try { [void](Finish-CableSetup) } catch {} }
     $CableJob.Result = ($sum -join ' ')
     Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed' } else { 'No cables were installed' })
     Refresh-PerApp
@@ -8913,13 +8928,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.15.0'
+$AppVersion = '1.15.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Channels are now simpler: Master, Game, Spotify and Mic.
-Master is your overall sound (volume and EQ) and doesn't use a cable. Game and Spotify each use one of Voicemeeter Banana's two cables, and Mic uses VB-CABLE. 3 cables in total.
-Chat, Browser and Aux are gone, along with spare outputs and the extra cable packs. Apps that were on those go back to your speakers automatically.
-Download all cables now installs just VB-CABLE and Voicemeeter Banana, then sets up Game, Spotify and Mic and names the cables.
+After Download all cables, everything turns on by itself: Channels switch on, Game, Spotify and Mic each get their cable, and the games and Spotify you have open move into their channels right away.
+If a cable only appears after a restart, Unmusique finishes the setup by itself the next time it starts, naming included.
+A cable that shows up later (for example one you installed yourself) goes straight to its empty channel.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
