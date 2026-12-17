@@ -1,3 +1,2 @@
-tags: Bug fixes
-- The play/pause button on the video player now only controls the video, it no longer starts or stops Spotify
-- The video player always follows your browser's video, even while the widget is showing Spotify
+tags: fortypiece
+- fortypiece

@@ -3271,11 +3271,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.10'
+$AppVersion = '1.4.11'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The play/pause button on the video player now only controls the video, it no longer starts or stops Spotify
-- The video player always follows your browser's video, even while the widget is showing Spotify
+- fortypiece
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
