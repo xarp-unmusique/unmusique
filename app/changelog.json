@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.12.3",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "Fixed Unmusique not starting since 1.11.2 (a typo in the Smart Shuffle button). Everything from 1.11.2 to 1.12.2 is now in: Smart Shuffle, channels (Master / Game / Chat / Media / Aux / Mic), the clearer album colour option, logo colours per style, and opening on the right display."
+  ]
+ },
+ {
   "version": "1.12.2",
   "date": "2026-12-17",
   "tags": "Bug fixes",

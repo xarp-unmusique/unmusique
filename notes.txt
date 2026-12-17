@@ -1,3 +1,2 @@
 tags: Bug fixes
-Fixed: with more than one display, bringing Unmusique back from the minimized logo opened it on the main display instead of where the logo was. It now opens right where you clicked the logo, on that display.
-Unmusique also reopens on the display you left it on after a restart, and resizing keeps it on the display it's on.
+Fixed Unmusique not starting since 1.11.2 (a typo in the Smart Shuffle button). Everything from 1.11.2 to 1.12.2 is now in: Smart Shuffle, channels (Master / Game / Chat / Media / Aux / Mic), the clearer album colour option, logo colours per style, and opening on the right display.

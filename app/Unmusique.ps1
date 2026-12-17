@@ -2615,8 +2615,8 @@ function Update-ModeButtons {
     $UI.ShuffleBtn.Opacity = $(if ($M.CanShuffle) { 1.0 } else { 0.35 })
     $UI.RepeatBtn.Opacity = $(if ($M.CanRepeat) { 1.0 } else { 0.35 })
     $who = if ($M.App) { $M.App } else { 'This app' }
-    $UI.ShuffleBtn.ToolTip = $(if ($M.App -eq Spotify -and $Smart -and $Smart.Seen) { switch ([string]$M.ShuffleMode) { 'smart' { 'Smart Shuffle is on (click: off)' } 'on' { 'Shuffle is on (click: Smart Shuffle)' } default { 'Shuffle (click: on, again: Smart Shuffle)' } } } elseif ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
-    $smartOn = (($M.App -eq Spotify -and $Smart -and $Smart.Seen) -and [string]$M.ShuffleMode -eq 'smart')
+    $UI.ShuffleBtn.ToolTip = $(if ($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) { switch ([string]$M.ShuffleMode) { 'smart' { 'Smart Shuffle is on (click: off)' } 'on' { 'Shuffle is on (click: Smart Shuffle)' } default { 'Shuffle (click: on, again: Smart Shuffle)' } } } elseif ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
+    $smartOn = (($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) -and [string]$M.ShuffleMode -eq 'smart')
     if ($smartOn -and $UI.SmartBadge.Visibility -ne 'Visible') { $UI.SmartBadge.Visibility = 'Visible'; Keys $UI.SmartBadge $OP @(@(0, 0), @(260, 1, 'Soft')) }
     elseif (-not $smartOn) { $UI.SmartBadge.Visibility = 'Collapsed' }
     $UI.RepeatBtn.ToolTip = $(if ($M.CanRepeat) { 'Repeat: off, all, one' } else { "$who doesn't let other apps change repeat" })
@@ -7501,11 +7501,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.2'
+$AppVersion = '1.12.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed: with more than one display, bringing Unmusique back from the minimized logo opened it on the main display instead of where the logo was. It now opens right where you clicked the logo, on that display.
-Unmusique also reopens on the display you left it on after a restart, and resizing keeps it on the display it's on.
+Fixed Unmusique not starting since 1.11.2 (a typo in the Smart Shuffle button). Everything from 1.11.2 to 1.12.2 is now in: Smart Shuffle, channels (Master / Game / Chat / Media / Aux / Mic), the clearer album colour option, logo colours per style, and opening on the right display.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
