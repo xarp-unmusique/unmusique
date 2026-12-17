@@ -475,13 +475,13 @@ $BuiltIn = [ordered]@{
 }
 $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
 
-$SetBools = @('Viz', 'ArtBg', 'Intro', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
+$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -514,6 +514,13 @@ try {
         if ($o.FoldMs -in 450, 900, 2000) { $S.FoldMs = [int]$o.FoldMs }
         foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right', 'above', 'below') { $S[$dk] = [string]$o.$dk } }
         if ($null -ne $o.LyricShift) { $S.LyricShift = [Math]::Min(2.0, [Math]::Max(-2.0, [double]$o.LyricShift)) }
+        if ([string]$o.LogoStyle -in 'solid', 'glass', 'neon', 'clear') { $S.LogoStyle = [string]$o.LogoStyle }
+        if ([string]$o.LogoColor -match '^(album|accent|#[0-9A-Fa-f]{6})$') { $S.LogoColor = [string]$o.LogoColor }
+        if ($null -ne $o.LogoGrad) { $S.LogoGrad = [bool]$o.LogoGrad }
+        if ($o.LogoOpacity) { $S.LogoOpacity = [Math]::Min(1.0, [Math]::Max(0.2, [double]$o.LogoOpacity)) }
+        if ([string]$o.LogoGlow -in 'off', 'soft', 'strong') { $S.LogoGlow = [string]$o.LogoGlow }
+        if ($null -ne $o.LogoShadow) { $S.LogoShadow = [bool]$o.LogoShadow }
+        if ([string]$o.PulseMode -in 'tempo', 'music') { $S.PulseMode = [string]$o.PulseMode }
         if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
         if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
@@ -572,7 +579,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -1715,6 +1722,8 @@ function Apply-Setting([string]$key) {
         'OnTop'     { $window.Topmost = [bool]$S.OnTop; if ($OrbWin) { $OrbWin.Topmost = [bool]$S.OnTop } }
         'PillLyric' { Update-FloatLyric -Force }
         'OrbLyric'  { Update-OrbLyric $true }
+        'LogoGrad'  { Refresh-Logo -NoRebuild }
+        'LogoShadow' { Refresh-Logo -NoRebuild }
         'ShowBpm'   { if ($OrbUI) { $OrbUI.OrbBpm.Visibility = $(if ($S.ShowBpm) { 'Visible' } else { 'Collapsed' }) } }
         'Fold'      { $leaveTimer.Interval = [TimeSpan]::FromMilliseconds([int]$S.FoldMs) }
     }
@@ -1727,6 +1736,72 @@ function Set-Startup([bool]$on) {
         New-ItemProperty -Path $RunKey -Name 'Unmusique' -Value $cmd -PropertyType String -Force | Out-Null
     }
     Update-TrayItems
+}
+# ---- logo look: live preview, colour swatches, and applying changes
+function Refresh-Logo([switch]$NoRebuild) {
+    try { Set-OrbColour } catch {}
+    try { Update-LogoPreview } catch {}
+    Queue-Save
+    if (-not $NoRebuild) { Build-SetMore }
+}
+$LogoPrev = @{}
+function Add-LogoPreview($panel) {
+    # a little stage showing the logo exactly as it'll look, over a light half and a dark half (like a desktop)
+    $stage = New-Object Windows.Controls.Grid; $stage.Height = 96; $stage.Margin = New-Object Windows.Thickness(0, 10, 0, 8)
+    $bg = New-Object Windows.Controls.Border; $bg.CornerRadius = New-Object Windows.CornerRadius(12)
+    $bg.Background = New-Grad @(0, 0) @(1, 0) @(@((Col '#E9E4DC'), 0), @((Col '#E9E4DC'), 0.5), @((Col '#1E1D24'), 0.5), @((Col '#1E1D24'), 1))
+    [void]$stage.Children.Add($bg)
+    foreach ($half in 'Left', 'Right') {
+        $stg = New-Object Windows.Controls.Grid; $stg.Width = 70; $stg.Height = 70; $stg.HorizontalAlignment = $half
+        $stg.Margin = New-Object Windows.Thickness($(if ($half -eq 'Left') { 46 } else { 0 }), 0, $(if ($half -eq 'Right') { 46 } else { 0 }), 0)
+        $sh = New-Object Windows.Shapes.Rectangle; $sh.Fill = Brush '#000000'; $sh.Opacity = 0.45
+        $shb = New-Object Windows.Media.Effects.BlurEffect; $shb.Radius = 5; $sh.Effect = $shb
+        $sh.RenderTransform = New-Object Windows.Media.TranslateTransform 0, 1.5
+        $lg = New-Object Windows.Shapes.Rectangle
+        $lge = New-Object Windows.Media.Effects.DropShadowEffect; $lge.ShadowDepth = 0; $lg.Effect = $lge
+        $sn = New-Object Windows.Shapes.Rectangle; $sn.Fill = $OrbUI.OrbSheen.Fill
+        foreach ($r0 in $sh, $lg, $sn) { $mbr = New-Object Windows.Media.ImageBrush $markBmp; $mbr.Stretch = 'Uniform'; $r0.OpacityMask = $mbr; [void]$stg.Children.Add($r0) }
+        [void]$stage.Children.Add($stg)
+        $LogoPrev[$half] = @{ Host = $stg; Shadow = $sh; Logo = $lg; Glow = $lge; Sheen = $sn }
+    }
+    [void]$panel.Children.Add($stage)
+    Update-LogoPreview
+}
+function Update-LogoPreview {
+    if (-not $LogoPrev.Count) { return }
+    $lk = Get-LogoLook
+    foreach ($pv in $LogoPrev.Values) {
+        $pv.Logo.Fill = $lk.Fill
+        $pv.Glow.Color = $lk.Colour; $pv.Glow.BlurRadius = $lk.GlowR * 0.8; $pv.Glow.Opacity = $lk.GlowBase
+        $pv.Sheen.Opacity = $lk.Sheen
+        $pv.Shadow.Visibility = $(if ($lk.Shadow) { 'Visible' } else { 'Collapsed' })
+        $pv.Host.Opacity = $lk.Opacity
+    }
+}
+function Add-LogoColours($panel) {
+    Add-SetDivider $panel
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(0, 10, 0, 8)
+    $lb = New-SetLabel 'Colour' 'The album''s colour (changes with each song), your accent colour, or any colour'; $lb.Margin = New-Object Windows.Thickness(0)
+    [void]$sp.Children.Add($lb)
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = New-Object Windows.Thickness(0, 9, 0, 0)
+    $opts = @(@('album', 'The album cover''s colour'), @('accent', 'Your accent colour')) + @(('#FFFFFF', '#FF3B6B', '#FF9F43', '#FFE14D', '#5BE37D', '#2EE6D6', '#4DA3FF', '#8F6BFF', '#E36BFF') | ForEach-Object { ,@($_, $_) })
+    foreach ($op4 in $opts) {
+        $key = [string]$op4[0]
+        $sw = New-Object Windows.Shapes.Ellipse
+        $sw.Width = 22; $sw.Height = 22; $sw.Margin = New-Object Windows.Thickness(0, 0, 7, 6)
+        $sw.Cursor = [Windows.Input.Cursors]::Hand; $sw.Tag = $key; $sw.ToolTip = [string]$op4[1]
+        if ($key -eq 'album') {
+            if ($UI.PillArt.ImageSource -and $UI.PillArt.ImageSource -ne $markBmp) { $ib = New-Object Windows.Media.ImageBrush $UI.PillArt.ImageSource; $ib.Stretch = 'UniformToFill'; $sw.Fill = $ib }
+            else { $sw.Fill = Brush ((Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))).ToString()) }
+        } elseif ($key -eq 'accent') { $sw.Fill = Brush (Acc) }
+        else { $sw.Fill = Brush $key }
+        $on = ([string]$S.LogoColor -eq $key)
+        $sw.Stroke = Brush $(if ($on) { '#FFFFFF' } else { '#30FFFFFF' }); $sw.StrokeThickness = $(if ($on) { 2.5 } else { 1 })
+        $sw.Add_MouseLeftButtonDown({ param($src, $e) $S.LogoColor = [string]$src.Tag; Refresh-Logo; $e.Handled = $true })
+        [void]$wp.Children.Add($sw)
+    }
+    [void]$sp.Children.Add($wp)
+    [void]$panel.Children.Add($sp)
 }
 function New-SetSection([string]$title) {
     $hd = New-Object Windows.Controls.TextBlock
@@ -1792,6 +1867,10 @@ function Set-SetChoice([string]$key, [string]$val) {
         'LyricSize' { $S.LyricSize = [double]::Parse($val, $inv); Resize-Lyrics; Queue-Save }
         'LyricShift' { $S.LyricShift = [double]::Parse($val, $inv); $Ly.Current = -2; Queue-Save }
         'LogoSize' { Set-LogoScale ([double]::Parse($val, $inv)) }
+        'LogoStyle' { $S.LogoStyle = $val; Refresh-Logo }
+        'LogoOpacity' { $S.LogoOpacity = [double]::Parse($val, $inv); Refresh-Logo }
+        'LogoGlow' { $S.LogoGlow = $val; Refresh-Logo }
+        'PulseMode' { $S.PulseMode = $val; Queue-Save }
         'OpenDir' { $S.OpenDir = $val; Queue-Save }
         'EqSide' { $S.EqSide = $val; Queue-Save }
         'LogoLyricSide' { $S.LogoLyricSide = $val; if ($MiniOn) { Update-OrbSide }; Queue-Save }
@@ -1820,6 +1899,7 @@ function Do-SetAction([string]$act) {
             $script:SetResetArm = [DateTime]::MinValue
             foreach ($sk in $SetBools) { $S[$sk] = $true }
             $S.TimeLeft = $false; $S.BeatFx = $false; $S.ShowBpm = $false; $S.FoldMs = 900; $S.LyricSize = 1.0; $S.LyricShift = 0.0; Resize-Lyrics; Set-LogoScale 1.0; $S.OpenDir = 'auto'; $S.EqSide = 'auto'; $S.LogoLyricSide = 'auto'
+            $S.LogoStyle = 'solid'; $S.LogoColor = 'album'; $S.LogoGrad = $false; $S.LogoOpacity = 1.0; $S.LogoGlow = 'soft'; $S.LogoShadow = $true; $S.PulseMode = 'tempo'; Set-OrbColour
             $S.LyricColor = 'white'; $S.Lyrics = $true; Update-LyricsBtn; Recolour-Lyrics
             Apply-Font 'default'; Set-WinScale 1.0
             Apply-AllSettings; Update-FloatLyric -Force; Queue-Save
@@ -1829,6 +1909,7 @@ function Do-SetAction([string]$act) {
 }
 function Build-SetMore {
     $UI.SetMore.Children.Clear()
+    $LogoPrev.Clear()
     $sec = New-SetSection 'LOOK'
     $sizes = @(@('0.85', 'Small'), @('1', 'Normal'), @('1.15', 'Large'), @('1.3', 'Extra large'))
     $near = ($sizes | Sort-Object { [Math]::Abs([double]::Parse($_[0], $inv) - [double]$S.Scale) } | Select-Object -First 1)[0]
@@ -1853,8 +1934,16 @@ function Build-SetMore {
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
     $sec = New-SetSection 'MINIMIZED LOGO'
+    Add-LogoPreview $sec
+    Add-SetChoice $sec 'LogoStyle' 'Style' 'Solid, see-through glass, glowing neon, or just a hint of it' @(@('solid', 'Solid'), @('glass', 'Glass'), @('neon', 'Neon'), @('clear', 'Transparent')) ([string]$S.LogoStyle)
+    Add-LogoColours $sec
+    Add-SetToggle $sec 'LogoGrad' 'Two-tone' 'Blend your colour into a second, neighbouring shade'
+    Add-SetChoice $sec 'LogoOpacity' 'Opacity' 'How solid the logo looks over your desktop' @(@('1', '100%'), @('0.85', '85%'), @('0.7', '70%'), @('0.5', '50%')) ($(@('1', '0.85', '0.7', '0.5') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LogoOpacity) } | Select-Object -First 1))
+    Add-SetChoice $sec 'LogoGlow' 'Glow' 'The light around the logo (it breathes with the music)' @(@('off', 'Off'), @('soft', 'Soft'), @('strong', 'Strong')) ([string]$S.LogoGlow)
+    Add-SetToggle $sec 'LogoShadow' 'Shadow' 'A soft shadow so it stands out on light backgrounds'
     Add-SetChoice $sec 'LogoSize' 'Logo size' 'Its own size, separate from the widget (Ctrl + scroll on the logo fine-tunes it)' @(@('0.75', 'Small'), @('1', 'Normal'), @('1.35', 'Large'), @('1.7', 'Huge')) ($(@('0.75', '1', '1.35', '1.7') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LogoScale) } | Select-Object -First 1))
-    Add-SetToggle $sec 'BeatSway' 'Move with the music' 'The logo sways gently on the beat'
+    Add-SetToggle $sec 'BeatSway' 'Move with the music' 'The logo pulses along with what''s playing'
+    Add-SetChoice $sec 'PulseMode' 'Pulse with' 'Tempo: a steady beat at the song''s BPM.  Music: swells and settles with the sound itself' @(@('tempo', 'Tempo (BPM)'), @('music', 'Music (the sound)')) ([string]$S.PulseMode)
     Add-SetToggle $sec 'BeatFx' 'Strong beat effects' 'Punch, twist, colour split and flash on each beat'
     Add-SetToggle $sec 'ShowBpm' 'BPM counter' 'Show the song''s tempo under the logo'
     $sec = New-SetSection 'VIDEO'
@@ -4912,6 +5001,14 @@ $orbXaml = @'
         <Rectangle.RenderTransform><RotateTransform x:Name="OrbLogoRot" Angle="0"/></Rectangle.RenderTransform>
         <Rectangle.Effect><DropShadowEffect x:Name="OrbGlow" BlurRadius="28" ShadowDepth="0" Color="#E6E6EE" Opacity="0.6"/></Rectangle.Effect>
       </Rectangle>
+      <!-- glass sheen: a soft light across the top of the symbol (Glass style) -->
+      <Rectangle x:Name="OrbSheen" Width="80" Height="80" Opacity="0" IsHitTestVisible="False">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.6,0.9">
+            <GradientStop Color="#C8FFFFFF" Offset="0"/><GradientStop Color="#30FFFFFF" Offset="0.45"/><GradientStop Color="#00FFFFFF" Offset="0.7"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
       <Rectangle x:Name="OrbFlash" Width="80" Height="80" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
     </Grid>
@@ -4920,15 +5017,77 @@ $orbXaml = @'
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','OrbHost','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbShadow','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
-if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash, $OrbUI.OrbShadow) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
+foreach ($n in 'OrbRoot','OrbHost','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbShadow','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm','OrbSheen') { $OrbUI[$n] = $OrbWin.FindName($n) }
+if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash, $OrbUI.OrbShadow, $OrbUI.OrbSheen) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
 $OrbGlowP = [Windows.Media.Effects.DropShadowEffect]::OpacityProperty
 # the symbol's colour: the song's colour (or your accent when there's no art)
+# ---- the minimized logo's look (Settings > Minimized logo): style, colour, two-tone, opacity, glow, shadow.
+# Every style is built from the colour you picked, so Glass / Neon / Transparent all follow it.
+function Get-LogoColour {
+    switch -Regex ([string]$S.LogoColor) {
+        '^accent$' { return (Get-Vivid (Col (Acc))) }
+        '^#[0-9A-Fa-f]{6}$' { return (Col $S.LogoColor) }
+        default    { return (Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))) }
+    }
+}
+function Mix-Col($c, [double]$t, [int]$r2, [int]$g2, [int]$b2, [int]$a = 255) {
+    return [Windows.Media.Color]::FromArgb([byte]$a, [byte]($c.R + ($r2 - $c.R) * $t), [byte]($c.G + ($g2 - $c.G) * $t), [byte]($c.B + ($b2 - $c.B) * $t))
+}
+# the second colour for two-tone: the same colour turned a little round the colour wheel
+function Shift-Hue($c, [double]$deg) {
+    $cr1 = $c.R / 255.0; $cg1 = $c.G / 255.0; $cb1 = $c.B / 255.0
+    $cosA = [Math]::Cos($deg * [Math]::PI / 180); $sinA = [Math]::Sin($deg * [Math]::PI / 180)
+    $m00 = $cosA + (1 - $cosA) / 3; $m01 = (1 - $cosA) / 3 - [Math]::Sqrt(1 / 3.0) * $sinA; $m02 = (1 - $cosA) / 3 + [Math]::Sqrt(1 / 3.0) * $sinA
+    $nr = $cr1 * $m00 + $cg1 * $m01 + $cb1 * $m02; $ng = $cr1 * $m02 + $cg1 * $m00 + $cb1 * $m01; $nb = $cr1 * $m01 + $cg1 * $m02 + $cb1 * $m00
+    return [Windows.Media.Color]::FromRgb([byte][Math]::Max(0, [Math]::Min(255, $nr * 255)), [byte][Math]::Max(0, [Math]::Min(255, $ng * 255)), [byte][Math]::Max(0, [Math]::Min(255, $nb * 255)))
+}
+function New-Grad($p1, $p2, $stops) {
+    $gb = New-Object Windows.Media.LinearGradientBrush
+    $gb.StartPoint = New-Object Windows.Point($p1[0], $p1[1]); $gb.EndPoint = New-Object Windows.Point($p2[0], $p2[1])
+    foreach ($gs in $stops) { $gb.GradientStops.Add((New-Object Windows.Media.GradientStop($gs[0], [double]$gs[1]))) }
+    return $gb
+}
+# builds the fill and glow for the chosen style; used by the real logo and the preview in Settings
+function Get-LogoLook {
+    $c = Get-LogoColour
+    $c2 = $(if ($S.LogoGrad) { Shift-Hue $c 55 } else { $c })
+    $lk = @{ Colour = $c; Sheen = 0.0; Shadow = [bool]$S.LogoShadow; Opacity = [double]$S.LogoOpacity; GlowR = 28; GlowBase = 0.6 }
+    switch ([string]$S.LogoStyle) {
+        'glass' {
+            # see-through tinted glass: a bright edge at the top, your colour through the middle, deeper at the bottom
+            $lk.Fill = New-Grad @(0, 0) @(0.7, 1) @(@((Mix-Col $c 0.55 255 255 255 235), 0), @(([Windows.Media.Color]::FromArgb(150, $c.R, $c.G, $c.B)), 0.45), @((Mix-Col $c2 0.35 0 0 0 205), 1))
+            $lk.Sheen = 0.6; $lk.GlowR = 18; $lk.GlowBase = 0.45
+        }
+        'neon' {
+            # mostly light: a faint body inside a bright glow
+            $lk.Fill = New-Grad @(0, 0) @(1, 1) @(@(([Windows.Media.Color]::FromArgb(120, $c.R, $c.G, $c.B)), 0), @(([Windows.Media.Color]::FromArgb(120, $c2.R, $c2.G, $c2.B)), 1))
+            $lk.GlowR = 26; $lk.GlowBase = 1.0; $lk.Shadow = $false
+        }
+        'clear' {
+            # just a hint of the symbol
+            $lk.Fill = New-Grad @(0, 0) @(1, 1) @(@(([Windows.Media.Color]::FromArgb(110, $c.R, $c.G, $c.B)), 0), @(([Windows.Media.Color]::FromArgb(110, $c2.R, $c2.G, $c2.B)), 1))
+            $lk.GlowR = 10; $lk.GlowBase = 0.0; $lk.Shadow = $false
+        }
+        default {
+            $lk.Fill = $(if ($S.LogoGrad) { New-Grad @(0, 0) @(1, 1) @(@($c, 0), @($c2, 1)) } else { New-Object Windows.Media.SolidColorBrush $c })
+        }
+    }
+    switch ([string]$S.LogoGlow) { 'off' { $lk.GlowBase = 0.0 } 'strong' { $lk.GlowBase = [Math]::Min(1.0, $lk.GlowBase + 0.35); $lk.GlowR = $lk.GlowR + 12 } }
+    return $lk
+}
 function Set-OrbColour {
     if (-not $OrbUI) { return }
-    $oc = Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))
-    $OrbUI.OrbTint.Color = $oc; $OrbUI.OrbGlow.Color = $oc
+    $lk = Get-LogoLook
+    $OrbUI.OrbLogo.Fill = $lk.Fill
+    $OrbUI.OrbGlow.Color = $lk.Colour; $OrbUI.OrbGlow.BlurRadius = $lk.GlowR
+    $script:LogoGlowBase = $lk.GlowBase
+    $OrbUI.OrbSheen.Opacity = $lk.Sheen
+    $OrbUI.OrbShadow.Visibility = $(if ($lk.Shadow) { 'Visible' } else { 'Collapsed' })
+    if ($MiniOn) { $OrbUI.Orb.BeginAnimation($OP, $null); $OrbUI.Orb.Opacity = $lk.Opacity }
+    if (-not $beatTimer.IsEnabled) { $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null); $OrbUI.OrbGlow.Opacity = $lk.GlowBase }
 }
+$LogoGlowBase = 0.6
+
 # same hue, but rich and saturated (album colours come out pastel for the widget's tint)
 function Get-Vivid($c) {
     $cr0 = $c.R / 255.0; $cg0 = $c.G / 255.0; $cb0 = $c.B / 255.0
@@ -5045,7 +5204,7 @@ function Minimize-ToLogo {
     $OrbWin.Show()
     Fx-Ring $fxc $ocx $ocy 100 '#FFFFFF' 60 300 1.9 0.35 0.5 1.4 'In'
     Fx-Ring $fxc $ocx $ocy 100 $acc 140 280 1.6 0.35 0.45 1.2 'In'
-    Keys $OrbUI.Orb $OP @(@(0, 0), @(300, 0, 'Linear'), @(340, 1, 'Linear'))
+    Keys $OrbUI.Orb $OP @(@(0, 0), @(300, 0, 'Linear'), @(340, ([double]$S.LogoOpacity), 'Linear'))
     $OrbUI.OrbScale.BeginAnimation($OrbSX, $null); $OrbUI.OrbScale.BeginAnimation($OrbSY, $null)
     Keys $OrbUI.OrbScale $OrbSX @(@(0, 0.15), @(300, 0.15, 'Linear'), @(780, 1, 'Back'))
     Keys $OrbUI.OrbScale $OrbSY @(@(0, 0.15), @(300, 0.15, 'Linear'), @(780, 1, 'Back'))
@@ -5083,7 +5242,7 @@ function Restore-FromLogo {
     Keys $OrbUI.OrbScale $OrbSY @(@(0, $OrbUI.OrbScale.ScaleY), @(90, 1.18, 'Out'), @(300, 0.1, 'In'))
     Tween $OrbUI.OrbLogoRot ([Windows.Media.RotateTransform]::AngleProperty) 0 240 300 0 'In'
     Keys $OrbUI.OrbFlash $OP @(@(0, 0), @(120, 0.85, 'Soft'), @(300, 0, 'Soft'))
-    Keys $OrbUI.Orb $OP @(@(0, 1), @(240, 1, 'Linear'), @(300, 0, 'Linear'))
+    Keys $OrbUI.Orb $OP @(@(0, $OrbUI.Orb.Opacity), @(240, $OrbUI.Orb.Opacity, 'Linear'), @(300, 0, 'Linear'))
     Update-OrbLyric $false
     Fx-Ring $fxc $ocx $ocy 90 '#FFFFFF' 200 460 0.5 1.2 0.8 2
     Fx-Ring $fxc $ocx $ocy 90 $acc 260 420 0.5 1.15 0.5 1.2
@@ -5130,14 +5289,14 @@ function Update-Orb {
     if ($OrbWasPlaying -ne [bool]$M.Playing) {
         $script:OrbWasPlaying = [bool]$M.Playing
         $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null)
-        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OrbGlowP 0.6 400; Anim $OrbUI.OrbBpm $OP 0 400 }
+        if ($M.Playing) { if (-not $beatTimer.IsEnabled) { $beatTimer.Start() } } else { Anim $OrbUI.OrbGlow $OrbGlowP $LogoGlowBase 400; Anim $OrbUI.OrbBpm $OP 0 400 }
     }
     if ($MiniOn -and $M.Playing -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
 }
 
 # ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
 # (zoom punch, shake, a little twist, red/cyan split, flash, glow and a ring), and shows the tempo underneath.
-$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Song = ''; Env = New-Object 'System.Collections.Generic.List[double[]]'; LastCalc = 0; Cand = 0.0; CandN = 0; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
+$Beat = @{ Fast = 0.0; Slow = 0.02; Last = [DateTime]::MinValue; Next = [DateTime]::MaxValue; LastHit = [DateTime]::MinValue; Amp = 0.6; Song = ''; Smooth = 0.0; Env = New-Object 'System.Collections.Generic.List[double[]]'; LastCalc = 0; Cand = 0.0; CandN = 0; Gaps = New-Object 'System.Collections.Generic.List[double]'; Bpm = 0.0; Side = 1 }
 $beatTimer = New-Object Windows.Threading.DispatcherTimer
 $beatTimer.Interval = [TimeSpan]::FromMilliseconds(30)
 $beatTimer.Add_Tick({
@@ -5149,7 +5308,7 @@ $beatTimer.Add_Tick({
         $Beat.Fast = [Math]::Max($pk, $Beat.Fast * 0.8)
         $Beat.Slow = $Beat.Slow * 0.965 + $pk * 0.035
         # the glow breathes with the loudness all the time
-        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, 0.6 + $Beat.Fast * 0.3)
+        $OrbUI.OrbGlow.Opacity = [Math]::Min(1.0, $LogoGlowBase * (0.75 + $Beat.Fast * 0.5))
         $now = [DateTime]::Now
         $since = ($now - $Beat.Last).TotalMilliseconds
         # record the loudness over time; the tempo is worked out from it every 1.5 s
@@ -5160,23 +5319,39 @@ $beatTimer.Add_Tick({
         if ($pk -gt 0.05 -and $pk -gt ($Beat.Slow * 1.4 + 0.02) -and $since -gt 230) {
             $Beat.Amp = [Math]::Min(1.0, ($pk - $Beat.Slow) / ($Beat.Slow + 0.06))
             $Beat.Last = $now
-            # a real beat pulls the pulse into time with the song (only a nudge if it's close, so it doesn't stutter)
-            $per = 60000.0 / $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 120.0 })
-            $late = ($now - $Beat.LastHit).TotalMilliseconds
-            if ($late -gt $per * 0.35) { $Beat.LastHit = $now; Orb-Hit }
-            $Beat.Next = $now.AddMilliseconds($per)
+            # Tempo mode: a detected beat never adds an extra pulse; it only nudges the steady pulse into line with the song
+            if ($S.PulseMode -ne 'music' -and $Beat.Bpm -gt 0 -and $Beat.Next -ne [DateTime]::MaxValue) {
+                $per = 60000.0 / $Beat.Bpm
+                $err = ($now - $Beat.Next).TotalMilliseconds
+                while ($err -gt $per / 2) { $err -= $per }
+                while ($err -lt -$per / 2) { $err += $per }
+                if ([Math]::Abs($err) -lt $per * 0.25) { $Beat.Next = $Beat.Next.AddMilliseconds($err * 0.2) }
+            }
         } elseif ($since -gt 3500 -and $Beat.Gaps.Count) {
             $Beat.Gaps.Clear()      # a quiet part: start a fresh tempo reading next time, but keep pulsing at the last tempo
         }
         # a new song: read its tempo fresh
         if ($Beat.Song -ne $M.Key) { $Beat.Song = $M.Key; $Beat.Gaps.Clear(); $Beat.Env.Clear(); $Beat.Cand = 0; $Beat.CandN = 0 }
-        # the pulse keeps going the whole time music plays, at the song's tempo (120 until it's worked out)
-        $per2 = 60000.0 / $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 120.0 })
-        if ($Beat.Next -eq [DateTime]::MaxValue -or $Beat.Next -lt $now.AddMilliseconds(-$per2 * 2)) { $Beat.Next = $now }
-        if ($now -ge $Beat.Next) {
-            $Beat.Next = $Beat.Next.AddMilliseconds($per2)
-            if ($Beat.Next -lt $now) { $Beat.Next = $now.AddMilliseconds($per2) }
-            if (($now - $Beat.LastHit).TotalMilliseconds -gt $per2 * 0.5) { $Beat.LastHit = $now; $Beat.Amp = [Math]::Max(0.35, $Beat.Amp * 0.85); Orb-Hit }
+        if ($S.PulseMode -eq 'music') {
+            # Music mode: the logo swells and settles with the sound itself (quick to rise, slow to fall, so it's smooth)
+            $lvl = [Math]::Max(0.0, $Beat.Fast - $Beat.Slow * 0.6)
+            $Beat.Smooth = $Beat.Smooth + ($lvl - $Beat.Smooth) * $(if ($lvl -gt $Beat.Smooth) { 0.45 } else { 0.1 })
+            if ($S.BeatSway) {
+                $swell = 1 + [Math]::Min(0.14, $Beat.Smooth * 0.4)
+                $OrbUI.OrbScale.BeginAnimation($OrbSX, $null); $OrbUI.OrbScale.BeginAnimation($OrbSY, $null)
+                $OrbUI.OrbScale.ScaleX = $swell; $OrbUI.OrbScale.ScaleY = $swell
+            }
+        } else {
+            # Tempo mode: exactly one pulse per beat, evenly spaced, at the song's BPM (120 until it's worked out)
+            $per2 = 60000.0 / $(if ($Beat.Bpm -gt 0) { $Beat.Bpm } else { 120.0 })
+            if ($Beat.Next -eq [DateTime]::MaxValue -or $Beat.Next -lt $now.AddMilliseconds(-$per2 * 2)) { $Beat.Next = $now }
+            if ($now -ge $Beat.Next) {
+                $Beat.Next = $Beat.Next.AddMilliseconds($per2)
+                if ($Beat.Next -lt $now) { $Beat.Next = $now.AddMilliseconds($per2) }
+                $Beat.Amp = [Math]::Max(0.45, [Math]::Min(1.0, $Beat.Fast * 1.5))
+                $Beat.LastHit = $now
+                Orb-Hit
+            }
         }
     } catch {}
 })
@@ -5369,13 +5544,14 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.9.1'
+$AppVersion = '1.9.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The full EQ is now truly part of the widget: the panel itself widens and the EQ slides out from behind the card in one smooth motion. One panel, one background, one border, rounded corners all round, and no seam
-- Closing it (the arrow, the EQ button or Esc) slides it back in just as smoothly
-- The lyric next to the minimized logo now sits right beside the symbol at every logo size, instead of drifting away when the logo is small
-- New: put that lyric to the left, right, above or below the logo (Settings > Directions > Lyrics beside the logo), or leave it on Auto
+- Make the minimized logo yours (Settings > Minimized logo), with a live preview over a light and a dark background:
+- Style: Solid, Glass (see-through tinted glass with a light sheen), Neon (a faint body inside a bright glow) or Transparent
+- Colour: the album cover's colour (changes with each song), your accent colour, or one of nine colours, plus a Two-tone option that blends into a neighbouring shade. Every style follows the colour you pick
+- Opacity (100% down to 50%), Glow (off, soft, strong) and Shadow
+- Steadier pulse: new "Pulse with" setting. Tempo gives exactly one evenly spaced pulse per beat at the song's BPM (real beats only nudge it into line, they never add extra pulses). Music makes the logo swell and settle smoothly with the sound itself
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

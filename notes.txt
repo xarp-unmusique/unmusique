@@ -1,5 +1,6 @@
-tags: Visual polish, New features
-- The full EQ is now truly part of the widget: the panel itself widens and the EQ slides out from behind the card in one smooth motion. One panel, one background, one border, rounded corners all round, and no seam
-- Closing it (the arrow, the EQ button or Esc) slides it back in just as smoothly
-- The lyric next to the minimized logo now sits right beside the symbol at every logo size, instead of drifting away when the logo is small
-- New: put that lyric to the left, right, above or below the logo (Settings > Directions > Lyrics beside the logo), or leave it on Auto
+tags: New features, Visual polish
+- Make the minimized logo yours (Settings > Minimized logo), with a live preview over a light and a dark background:
+- Style: Solid, Glass (see-through tinted glass with a light sheen), Neon (a faint body inside a bright glow) or Transparent
+- Colour: the album cover's colour (changes with each song), your accent colour, or one of nine colours, plus a Two-tone option that blends into a neighbouring shade. Every style follows the colour you pick
+- Opacity (100% down to 50%), Glow (off, soft, strong) and Shadow
+- Steadier pulse: new "Pulse with" setting. Tempo gives exactly one evenly spaced pulse per beat at the song's BPM (real beats only nudge it into line, they never add extra pulses). Music makes the logo swell and settle smoothly with the sound itself
