@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.19.6",
+  "date": "2026-12-17",
+  "tags": "channels",
+  "notes": [
+   "The app list on the Channels page now goes in the same order as the channels: Game, Chat, Spotify, Browser, then apps on your speakers. Long app names fit better and show in full when you hover."
+  ]
+ },
+ {
   "version": "1.19.5",
   "date": "2026-12-17",
   "tags": "channels",

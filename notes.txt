@@ -1,2 +1,2 @@
 tags: channels
-Every picker on the Channels page now works the same easy way: your speakers, each channel's cable, where a channel plays and your microphone are full-width lists with one row per option, the chosen one lit with a check.
+The app list on the Channels page now goes in the same order as the channels: Game, Chat, Spotify, Browser, then apps on your speakers. Long app names fit better and show in full when you hover.

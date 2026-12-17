@@ -6152,8 +6152,10 @@ function Fill-AppsBox {
     $now0 = [DateTime]::Now
     foreach ($it in @(Get-ChanSessions)) { $AppSeen[$it.Proc.ToLowerInvariant()] = @{ Proc = $it.Proc; Chan = [string]$it.Chan; Last = $now0 } }
     foreach ($k0 in @($AppSeen.Keys)) { if (($now0 - $AppSeen[$k0].Last).TotalSeconds -gt 10) { $AppSeen.Remove($k0) } }
-    $apps = @($AppSeen.Values | ForEach-Object { @{ Proc = $_.Proc; Chan = $_.Chan; Name = (Get-AppName $_.Proc) } } | Sort-Object { $_.Name } | Select-Object -First 14)
+    $apps = @($AppSeen.Values | ForEach-Object { @{ Proc = $_.Proc; Chan = $_.Chan; Name = (Get-AppName $_.Proc) } })
     foreach ($it in $apps) { $pk1 = $it.Proc.ToLowerInvariant(); if ($AppPending[$pk1]) { if ($now0 -lt $AppPending[$pk1].Until -and $it.Chan -ne $AppPending[$pk1].Chan) { $it.Chan = $AppPending[$pk1].Chan } else { $AppPending.Remove($pk1) } } }
+    # same order as the channel list: Game, Chat, Spotify, Browser, then your speakers (by name inside each)
+    $apps = @($apps | Sort-Object @{ Expression = { $ix = [Array]::IndexOf($ChanApp, [string]$_.Chan); if ($ix -lt 0) { 99 } else { $ix } } }, @{ Expression = { $_.Name } } | Select-Object -First 14)
     $opts = @(@($ChanApp | Where-Object { $S[('Route' + $_)] }) + @(''))
     $sig = (@($apps | ForEach-Object { $_.Proc + '=' + $_.Chan }) -join ';') + '|' + ($opts -join ',')
     if ($sig -eq $AppsSig -and $box.Children.Count) { return }
@@ -6165,17 +6167,17 @@ function Fill-AppsBox {
         $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 6, 0, 0); $row.MinHeight = 34
         $c0 = New-Object Windows.Controls.ColumnDefinition; $c0.Width = New-Object Windows.GridLength(1, 'Star'); $row.ColumnDefinitions.Add($c0)
         $c1 = New-Object Windows.Controls.ColumnDefinition; $c1.Width = [Windows.GridLength]::Auto; $row.ColumnDefinitions.Add($c1)
-        $nm = New-Object Windows.Controls.StackPanel; $nm.Orientation = 'Horizontal'; $nm.VerticalAlignment = 'Center'
+        $nm = New-Object Windows.Controls.DockPanel; $nm.VerticalAlignment = 'Center'; $nm.LastChildFill = $true; $nm.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
         $ico = Get-AppIcon $it.Proc
-        if ($ico) { $im = New-Object Windows.Controls.Image; $im.Source = $ico; $im.Width = 18; $im.Height = 18; $im.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [void]$nm.Children.Add($im) }
-        $nt = New-GreenText $it.Name '#DCEFE3' 12 $true; $nt.TextWrapping = 'NoWrap'; $nt.TextTrimming = 'CharacterEllipsis'; $nt.VerticalAlignment = 'Center'; $nt.MaxWidth = 92
+        if ($ico) { $im = New-Object Windows.Controls.Image; $im.Source = $ico; $im.Width = 18; $im.Height = 18; $im.Margin = New-Object Windows.Thickness(0, 0, 7, 0); [Windows.Controls.DockPanel]::SetDock($im, 'Left'); [void]$nm.Children.Add($im) }
+        $nt = New-GreenText $it.Name '#DCEFE3' 12 $true; $nt.TextWrapping = 'NoWrap'; $nt.TextTrimming = 'CharacterEllipsis'; $nt.VerticalAlignment = 'Center'; $nt.ToolTip = $it.Name
         [void]$nm.Children.Add($nt); [void]$row.Children.Add($nm)
         $seg = New-Object Windows.Controls.Border; $seg.CornerRadius = New-Object Windows.CornerRadius(10); $seg.Background = Brush '#14FFFFFF'; $seg.BorderBrush = Brush '#22FFFFFF'; $seg.BorderThickness = New-Object Windows.Thickness(1); $seg.Padding = New-Object Windows.Thickness(2)
         [Windows.Controls.Grid]::SetColumn($seg, 1)
         $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'; $seg.Child = $sp
         foreach ($cn in $opts) {
             $on = ([string]$it.Chan -eq [string]$cn)
-            $b = New-Object Windows.Controls.Border; $b.CornerRadius = New-Object Windows.CornerRadius(8); $b.Height = 28; $b.MinWidth = 30; $b.Cursor = [Windows.Input.Cursors]::Hand
+            $b = New-Object Windows.Controls.Border; $b.CornerRadius = New-Object Windows.CornerRadius(8); $b.Height = 28; $b.MinWidth = 28; $b.Cursor = [Windows.Input.Cursors]::Hand
             $b.Background = Brush $(if ($on) { $PerAppGreen.Hot } else { '#00FFFFFF' }); $b.Tag = ('app|' + $it.Proc + '|' + $cn)
             $b.ToolTip = $(if ($cn) { $ChanInfo[$cn].Label } else { 'Speakers (just Master)' })
             $ic = New-Object Windows.Controls.TextBlock; $ic.FontFamily = $window.FindResource('Icons'); $ic.FontSize = 13; $ic.VerticalAlignment = 'Center'; $ic.HorizontalAlignment = 'Center'
@@ -9173,10 +9175,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.5'
+$AppVersion = '1.19.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Every picker on the Channels page now works the same easy way: your speakers, each channel's cable, where a channel plays and your microphone are full-width lists with one row per option, the chosen one lit with a check.
+The app list on the Channels page now goes in the same order as the channels: Game, Chat, Spotify, Browser, then apps on your speakers. Long app names fit better and show in full when you hover.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
