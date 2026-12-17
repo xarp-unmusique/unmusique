@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.12.4",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "Unmusique can now repair itself: if an update ever leaves it unable to start, it downloads the newest version from GitHub, checks it, and starts again on its own.",
+   "(Same fix as 1.12.3 for the start-up error from the Smart Shuffle button.)"
+  ]
+ },
+ {
   "version": "1.12.3",
   "date": "2026-12-17",
   "tags": "Bug fixes",

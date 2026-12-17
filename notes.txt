@@ -1,2 +1,3 @@
 tags: Bug fixes
-Fixed Unmusique not starting since 1.11.2 (a typo in the Smart Shuffle button). Everything from 1.11.2 to 1.12.2 is now in: Smart Shuffle, channels (Master / Game / Chat / Media / Aux / Mic), the clearer album colour option, logo colours per style, and opening on the right display.
+Unmusique can now repair itself: if an update ever leaves it unable to start, it downloads the newest version from GitHub, checks it, and starts again on its own.
+(Same fix as 1.12.3 for the start-up error from the Smart Shuffle button.)

@@ -67,22 +67,60 @@ static class UnmusiqueHost {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr h, string text, string caption, uint type);
 
+    static void Run(string script) {
+        InitialSessionState iss = InitialSessionState.CreateDefault();
+        iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+        using (Runspace rs = RunspaceFactory.CreateRunspace(iss)) {
+            rs.ApartmentState = ApartmentState.STA;
+            rs.ThreadOptions = PSThreadOptions.UseCurrentThread;
+            rs.Open();
+            using (PowerShell ps = PowerShell.Create()) {
+                ps.Runspace = rs;
+                ps.AddCommand(script);
+                ps.Invoke();
+            }
+        }
+    }
+
+    // If Unmusique can't even start (say a broken update), it fixes itself: it fetches the newest files from
+    // GitHub, checks each one, puts them in place, and tries again. So a bad update can't lock you out.
+    static bool Repair(string dir) {
+        try {
+            System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;   // TLS 1.2
+            var wc = new System.Net.WebClient(); wc.Headers["User-Agent"] = "Unmusique-repair";
+            string baseUrl = "https://raw.githubusercontent.com/xarp-unmusique/unmusique/main";
+            try {
+                wc.Headers["Accept"] = "application/vnd.github.sha";
+                string sha = wc.DownloadString("https://api.github.com/repos/xarp-unmusique/unmusique/commits/main").Trim();
+                if (System.Text.RegularExpressions.Regex.IsMatch(sha, "^[0-9a-f]{40}$")) baseUrl = "https://raw.githubusercontent.com/xarp-unmusique/unmusique/" + sha;
+            } catch { }
+            wc.Headers.Remove("Accept");
+            string man = wc.DownloadString(baseUrl + "/version.json?t=" + DateTime.UtcNow.Ticks);
+            int fi = man.IndexOf("\"files\""); if (fi < 0) return false;
+            var got = 0;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(man.Substring(fi), "\"([^\"/\\\\:]+)\"\\s*:\\s*\"([0-9a-f]{64})\"")) {
+                string name = m.Groups[1].Value, want = m.Groups[2].Value;
+                if (name.Contains("..")) continue;
+                byte[] data = wc.DownloadData(baseUrl + "/app/" + Uri.EscapeDataString(name) + "?t=" + DateTime.UtcNow.Ticks);
+                string have;
+                using (var sh = System.Security.Cryptography.SHA256.Create()) have = BitConverter.ToString(sh.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                if (have != want) return false;
+                File.WriteAllBytes(Path.Combine(dir, name), data); got++;
+            }
+            return got > 0;
+        } catch { return false; }
+    }
+
     [STAThread]
     static int Main() {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string script = Path.Combine(dir, "Unmusique.ps1");
         try {
-            InitialSessionState iss = InitialSessionState.CreateDefault();
-            iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
-            using (Runspace rs = RunspaceFactory.CreateRunspace(iss)) {
-                rs.ApartmentState = ApartmentState.STA;
-                rs.ThreadOptions = PSThreadOptions.UseCurrentThread;
-                rs.Open();
-                using (PowerShell ps = PowerShell.Create()) {
-                    ps.Runspace = rs;
-                    ps.AddCommand(script);
-                    ps.Invoke();
-                }
+            try { Run(script); }
+            catch (ParseException) {
+                // the script itself is broken: repair from GitHub and start again
+                if (!Repair(dir)) throw;
+                Run(script);
             }
             return 0;
         } catch (Exception ex) {
@@ -125,9 +163,20 @@ function Update-Shortcuts {
     try { Set-ItemProperty -Path $UninstallKey -Name 'DisplayIcon' -Value ($ExePath + ',0') -ErrorAction Stop } catch {}
 }
 
+$LauncherVer = '2'
+$LauncherMark = Join-Path $AppDir 'launcher.ver'
+function Test-LauncherOld { try { return ((Get-Content -Path $LauncherMark -Raw -ErrorAction Stop).Trim() -ne $LauncherVer) } catch { return $true } }
+try { Remove-Item -LiteralPath (Join-Path $AppDir 'Unmusique.old.exe') -Force -ErrorAction SilentlyContinue } catch {}
+if (-not $Setup -and $InExe -and (Test-LauncherOld)) {
+    try {
+        Move-Item -LiteralPath $ExePath -Destination (Join-Path $AppDir 'Unmusique.old.exe') -Force
+        Build-Launcher
+        if (Test-Path $ExePath) { Set-Content -Path $LauncherMark -Value $LauncherVer } else { Move-Item -LiteralPath (Join-Path $AppDir 'Unmusique.old.exe') -Destination $ExePath -Force }
+    } catch { Write-Log 'launcher' ('upgrade: ' + ($_ | Out-String)); if (-not (Test-Path $ExePath)) { try { Move-Item -LiteralPath (Join-Path $AppDir 'Unmusique.old.exe') -Destination $ExePath -Force } catch {} } }
+}
 if (-not $Setup -and -not $InExe) {
     try {
-        if (-not (Test-Path $ExePath)) { Build-Launcher }
+        if (-not (Test-Path $ExePath) -or (Test-LauncherOld)) { try { Remove-Item -LiteralPath $ExePath -Force -ErrorAction Stop } catch {}; Build-Launcher; if (Test-Path $ExePath) { Set-Content -Path $LauncherMark -Value $LauncherVer } }
         if (Test-Path $ExePath) {
             Update-Shortcuts
             Start-Process -FilePath $ExePath -WorkingDirectory $AppDir
@@ -7501,10 +7550,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.3'
+$AppVersion = '1.12.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed Unmusique not starting since 1.11.2 (a typo in the Smart Shuffle button). Everything from 1.11.2 to 1.12.2 is now in: Smart Shuffle, channels (Master / Game / Chat / Media / Aux / Mic), the clearer album colour option, logo colours per style, and opening on the right display.
+Unmusique can now repair itself: if an update ever leaves it unable to start, it downloads the newest version from GitHub, checks it, and starts again on its own.
+(Same fix as 1.12.3 for the start-up error from the Smart Shuffle button.)
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
