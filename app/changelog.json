@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.12.8",
+  "date": "2026-12-17",
+  "tags": "Bug fixes",
+  "notes": [
+   "The minimized logo always stays fully on screen now, whatever its style or size: if it would go past the edge of the display, it moves in just enough (when you minimize, drag it, or make it bigger)."
+  ]
+ },
+ {
   "version": "1.12.7",
   "date": "2026-12-17",
   "tags": "Bug fixes",

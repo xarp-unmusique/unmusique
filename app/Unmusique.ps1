@@ -7508,8 +7508,19 @@ function Set-OrbPos([string]$pos) {
     Apply-OrbLayout (Compute-OrbLayout $pos $ko)
     $OrbWin.Left = $ox - (Orb-OffX $ko); $OrbWin.Top = $oy - (Orb-OffY $ko)
 }
+# keeps the whole logo on its display, with room for it to pulse and glow (bigger styles and sizes went off the edge)
+function Clamp-Orb {
+    $ko = [double]$S.LogoScale
+    $cx = $OrbWin.Left + (Orb-OffX $ko); $cy = $OrbWin.Top + (Orb-OffY $ko)
+    $wa0 = Get-AreaAt $cx $cy
+    $rr = 56 * $ko
+    $nx = [Math]::Max($wa0.Left + $rr, [Math]::Min($cx, $wa0.Right - $rr))
+    $ny = [Math]::Max($wa0.Top + $rr, [Math]::Min($cy, $wa0.Bottom - $rr))
+    if ([Math]::Abs($nx - $cx) -gt 0.5 -or [Math]::Abs($ny - $cy) -gt 0.5) { $OrbWin.Left += ($nx - $cx); $OrbWin.Top += ($ny - $cy) }
+}
 # Auto: beside the logo, on whichever side isn't against the edge of the screen
 function Update-OrbSide {
+    try { Clamp-Orb } catch {}
     $want = [string]$S.LogoLyricSide
     if ($want -in 'left', 'right', 'above', 'below') { Set-OrbPos $want; return }
     $ko = [double]$S.LogoScale
@@ -7558,11 +7569,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.12.7'
+$AppVersion = '1.12.8'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The full EQ's fold-in arrow (top left) now closes it again.
-Only the green "set up channels" text in the full EQ's top bar opens the Channels page now, not the whole empty space next to it.
+The minimized logo always stays fully on screen now, whatever its style or size: if it would go past the edge of the display, it moves in just enough (when you minimize, drag it, or make it bigger).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
