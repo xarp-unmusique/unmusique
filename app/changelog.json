@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.14.4",
+  "date": "2026-12-17",
+  "tags": "channels, cables",
+  "notes": [
+   "Download all cables now does everything inside Unmusique: press it once and it downloads only the missing cables, installs them quietly in the background, sets up every channel with a cable and names the cables in Windows (Unmusique Game Cable...).",
+   "No pop-ups, installer windows or browser tabs along the way. Progress and the result show right on the button card. The only thing Windows still shows is its own admin prompt."
+  ]
+ },
+ {
   "version": "1.14.3",
   "date": "2026-12-17",
   "tags": "welcome, cables",

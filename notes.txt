@@ -1,4 +1,3 @@
-tags: welcome, cables
-New welcome animation: the card unfolds, your picture spins in with a ring that draws round it, the greeting rises in word by word with a line growing under it, and a sheen sweeps across.
-Random greetings: Hey, Welcome back, Bonjour, Good morning, Look who's back and more, never the same twice in a row (Settings > Welcome screen, Random greetings).
-Download all cables now checks what's already installed (even cables switched off in Windows) and only downloads what's missing.
+tags: channels, cables
+Download all cables now does everything inside Unmusique: press it once and it downloads only the missing cables, installs them quietly in the background, sets up every channel with a cable and names the cables in Windows (Unmusique Game Cable...).
+No pop-ups, installer windows or browser tabs along the way. Progress and the result show right on the button card. The only thing Windows still shows is its own admin prompt.

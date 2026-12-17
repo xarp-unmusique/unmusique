@@ -5490,8 +5490,7 @@ function Rename-Channel([string]$cn) {
     Refresh-PerApp
 }
 # every cable at once: each one named for the channel it carries, the rest "Unmusique Spare Cable 1, 2..."
-function Rename-AllCables([switch]$Quiet) {
-    if (-not (Load-Router)) { return }
+function Get-CableRenameJobs {
     $byId = @{}; foreach ($cn in $ChanList) { $rid = [string]$S[('Route' + $cn)]; if ($rid -and -not $byId.ContainsKey($rid)) { $byId[$rid] = $cn } }
     $jobs = @(); $spare = 0; $list = @()
     foreach ($c in @(Get-Cables)) {
@@ -5502,6 +5501,11 @@ function Rename-AllCables([switch]$Quiet) {
         if ($cin -and (Short-Name ([string][UmRoute]::NameOfId($cin))) -ne $nm) { $jobs += ,@($cin, $nm) }
         $list += $nm
     }
+    return @{ Jobs = $jobs; List = $list }
+}
+function Rename-AllCables([switch]$Quiet) {
+    if (-not (Load-Router)) { return }
+    $rj = Get-CableRenameJobs; $jobs = @($rj.Jobs); $list = @($rj.List)
     if (-not $jobs.Count) { if (-not $Quiet) { Set-Note 'Your cables already have their Unmusique names' }; return }
     $res = @(Invoke-Renames $jobs)
     $bad = @($res | Where-Object { $_ -ne 'ok' })
@@ -5512,12 +5516,12 @@ function Rename-AllCables([switch]$Quiet) {
 }
 # after "Download all cables" and the restart: name them for their channels (asks first, once)
 function Check-RenamePending {
-    if (-not $S.RenamePending -or -not $S.Channels -or $CableJob.Busy) { return }
+    if (-not $S.RenamePending -or $CableJob.Busy) { return }
     if (@(Get-MissingCables).Count) { return }
     $S.RenamePending = $false; Queue-Save
-    $ex = (@($ChanList | Where-Object { $S[('Route' + $_)] } | ForEach-Object { Cable-NameFor $_ }) | Select-Object -First 3) -join ', '
-    $r = [System.Windows.MessageBox]::Show("Your new cables are ready.`n`nRename them so Windows, Discord and your games show which channel each one is for?`n(" + $ex + "...)`n`nWindows asks for admin once.", 'Unmusique: name your cables', 'YesNo', 'Question')
-    if ([string]$r -eq 'Yes') { Rename-AllCables }
+    $n0 = Auto-AssignCables
+    $CableJob.Result = 'Your new cables are ready' + $(if ($n0) { ' and ' + $n0 + ' more channels are set up' } else { '' }) + '. Press "Name cables for their channels" to name them in Windows.'
+    Refresh-PerApp
 }
 # every few seconds: keep paths running, follow device changes, sort new apps
 $chanTimer = New-Object Windows.Threading.DispatcherTimer
@@ -5533,8 +5537,10 @@ $chanTimer.Add_Tick({ try {
         if ($playing -and [double][UmRoute]::Peak($cn) -lt 0.0005) { if (-not $SpareQuiet[$cn]) { $SpareQuiet[$cn] = [DateTime]::Now } } else { $SpareQuiet.Remove($cn) }
     }
     if ($S.View -eq 'AppEq' -and $PerAppUI.Count) { Update-PerAppStatus }
-    if ($S.RenamePending) { $chanTimer.Stop(); try { Check-RenamePending } finally { $chanTimer.Start() } }
 } catch {} })
+$renameTimer = New-Object Windows.Threading.DispatcherTimer; $renameTimer.Interval = [TimeSpan]::FromSeconds(4)
+$renameTimer.Add_Tick({ if (-not $S.RenamePending) { $renameTimer.Stop(); return }; try { Check-RenamePending } catch {} })
+$renameTimer.Start()
 $chanTimer.Start()
 
 # ---- more cables: how many there are, how many channels need, and every way to get more
@@ -5547,7 +5553,7 @@ $CableSources = @(
 # ---- "Download all cables": fetches every free cable from VB-Audio's own site and installs them in one go
 # (one admin prompt). A+B and C+D are pay-what-you-want, so those only open VB-Audio's shop.
 $CablePaidUrls = @()
-$CableJob = [hashtable]::Synchronized(@{ Busy = $false; Step = ''; Done = $false; Ok = @(); Fail = @(); Error = '' })
+$CableJob = [hashtable]::Synchronized(@{ Busy = $false; Step = ''; Done = $false; Ok = @(); Fail = @(); Error = ''; Phase = ''; Root = ''; Result = ''; Renamed = ''; Assigned = 0; Skipped = @() })
 $CableFree = @(
     @{ Name = 'VB-CABLE'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Exe = 'VBCABLE_Setup_x64.exe|VBCABLE_Setup.exe'; Args = '-i -h'; Match = '^CABLE (Input|Output)|VB-Audio Virtual Cable' },
     @{ Name = 'Hi-Fi Cable'; Page = 'https://vb-audio.com/Cable/'; Rx = 'https://download\.vb-audio\.com/Download_CABLE/HiFiCableAsioBridgeSetup_v\d+\.zip'; Fallback = 'https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip'; Exe = 'HiFiCableAsioBridgeSetup.exe|*Setup*.exe'; Args = ''; Match = 'Hi-?Fi Cable' },
@@ -5586,37 +5592,33 @@ function Get-MissingCables {
     return @($CableFree | Where-Object { -not (Test-CableInstalled $_.Name $names) })
 }
 function Start-CableInstall {
-    if ($CableJob.Busy) { Set-Note 'Already installing cables...'; return }
+    if ($CableJob.Busy) { return }
     $inst0 = @(Get-InstalledCableNames)
     $miss = @($CableFree | Where-Object { -not (Test-CableInstalled $_.Name $inst0) })
-    $have0 = @($CableFree | Where-Object { Test-CableInstalled $_.Name $inst0 } | ForEach-Object { $_.Name })
-    $paidMiss = @(@(@('VB-CABLE A+B', 'https://shop.vb-audio.com/en/win-apps/12-vb-cable.html'), @('VB-CABLE C+D', 'https://shop.vb-audio.com/en/win-apps/24-vb-cable-cd.html')) | Where-Object { -not (Test-CableInstalled $_[0] $inst0) })
-    $script:CablePaidUrls = @($paidMiss | ForEach-Object { $_[1] })
-    $paid = $(if ($paidMiss.Count) { (@($paidMiss | ForEach-Object { $_[0] }) -join ' and ') + ' (2 cables each) ' + $(if ($paidMiss.Count -gt 1) { 'are' } else { 'is' }) + ' pay-what-you-want, so Unmusique can''t download ' + $(if ($paidMiss.Count -gt 1) { 'them' } else { 'it' }) + ' for you.' } else { '' })
-    $haveTxt = $(if ($have0.Count) { 'Already installed, skipped: ' + ($have0 -join ', ') + ".`n`n" } else { '' })
+    $script:CablePaidUrls = @()
+    $CableJob.Ok = @(); $CableJob.Fail = @(); $CableJob.Error = ''; $CableJob.Result = ''; $CableJob.Renamed = ''
     if (-not $miss.Count) {
-        if (-not $paidMiss.Count) { [void][System.Windows.MessageBox]::Show('Every cable Unmusique knows about is already installed. Nothing to download.', 'Unmusique: download all cables', 'OK', 'Information'); return }
-        $r = [System.Windows.MessageBox]::Show("All the free cables are already installed.`n`n$paid`n`nOpen the page on VB-Audio's shop?", 'Unmusique: download all cables', 'YesNo', 'Question')
-        if ([string]$r -eq 'Yes') { foreach ($u0 in $CablePaidUrls) { Open-Url $u0 } }
-        return
+        # nothing to download: just get the channels set up with what's there
+        $S.Channels = $true; Queue-Save
+        $n0 = Auto-AssignCables; Rename-AllCables -Quiet
+        $CableJob.Result = 'Every free cable was already installed.' + $(if ($n0) { ' Set up ' + $n0 + ' channels with them.' } else { '' })
+        Refresh-PerApp; return
     }
-    $names = (@($miss | ForEach-Object { '  - ' + $_.Name }) -join "`n")
-    $msg = $haveTxt + "Unmusique will download only what's missing, free from vb-audio.com, and install it:`n`n$names`n`nWindows asks once for admin, and may ask whether to trust VB-Audio's driver: say Install. Some installers show their own window, just press Install there.`nRestart your PC afterwards to finish.`n`n$paid"
-    $r = [System.Windows.MessageBox]::Show($msg, 'Unmusique: download all cables', 'OKCancel', 'Information')
-    if ([string]$r -ne 'OK') { return }
-    $CableJob.Busy = $true; $CableJob.Done = $false; $CableJob.Ok = @(); $CableJob.Fail = @(); $CableJob.Error = ''; $CableJob.Step = 'Starting...'
+    $CableJob.Busy = $true; $CableJob.Done = $false; $CableJob.Phase = 'download'; $CableJob.Step = 'Getting ready...'; $CableJob.Skipped = @($CableFree | Where-Object { Test-CableInstalled $_.Name $inst0 } | ForEach-Object { $_.Name })
+    $CableJob.Root = Join-Path $env:TEMP ('Unmusique-cables-' + [DateTime]::Now.ToString('yyyyMMddHHmmss'))
     $cps = [powershell]::Create()
     [void]$cps.AddScript({
-        param($job, $list)
+        param($job, $list, $routeSrc)
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             Add-Type -AssemblyName System.IO.Compression.FileSystem
-            $root = Join-Path $env:TEMP ('Unmusique-cables-' + [DateTime]::Now.ToString('yyyyMMddHHmmss'))
+            $root = $job.Root
             [void](New-Item -ItemType Directory -Path $root -Force)
+            [IO.File]::WriteAllText((Join-Path $root 'route.cs'), $routeSrc)
             $wc = New-Object Net.WebClient; $wc.Headers['User-Agent'] = 'Mozilla/5.0 Unmusique'
-            $pages = @{}; $plan = @()
+            $pages = @{}; $plan = @(); $k = 0
             foreach ($c in $list) {
-                $job.Step = 'Downloading ' + $c.Name + '...'
+                $k++; $job.Step = 'Downloading ' + $c.Name + ' (' + $k + ' of ' + $list.Count + ')'
                 $url = $c.Fallback
                 try { if (-not $pages[$c.Page]) { $pages[$c.Page] = $wc.DownloadString($c.Page) }; $mm = [regex]::Match($pages[$c.Page], $c.Rx); if ($mm.Success) { $url = $mm.Value } } catch {}
                 try {
@@ -5630,52 +5632,96 @@ function Start-CableInstall {
                     # only run it if it really is VB-Audio's, signed and untouched
                     $sig = Get-AuthenticodeSignature -LiteralPath $exe.FullName
                     if ([string]$sig.Status -ne 'Valid' -or [string]$sig.SignerCertificate.Subject -notmatch 'Burel|VB-Audio') { throw ('the setup program isn''t signed by VB-Audio (' + $sig.Status + ')') }
-                    $plan += ,@($c.Name, $exe.FullName, $c.Args)
+                    $plan += ,@($c.Name, $exe.FullName, $dir)
                 } catch { $job.Fail += ($c.Name + ': ' + $_.Exception.Message) }
             }
             if ($plan.Count) {
-                $job.Step = 'Installing (accept the admin prompt)...'
-                $lines = @('$ErrorActionPreference = ''Continue''')
+                $job.Phase = 'install'; $job.Step = 'Installing ' + (@($plan | ForEach-Object { $_[0] }) -join ', ') + '...'
+                # one admin script does everything: trusts VB-Audio's driver signature just for these installs (so Windows
+                # doesn't stop to ask), runs each setup silently, takes the trust back off, then names the cables
+                $q = { param($x) "'" + ($x -replace "'", "''") + "'" }
+                $Lns = @('$ErrorActionPreference = ''Continue''', ('$root = ' + (& $q $root)), '$added = @()')
+                $Lns += '$store = New-Object Security.Cryptography.X509Certificates.X509Store(''TrustedPublisher'', ''LocalMachine''); $store.Open(''ReadWrite'')'
                 foreach ($p in $plan) {
-                    $q = "'" + ($p[1] -replace "'", "''") + "'"
-                    $a = $(if ($p[2]) { " -ArgumentList '" + $p[2] + "'" } else { '' })
-                    $lines += "try { Start-Process -FilePath $q$a -WorkingDirectory (Split-Path $q) -Wait } catch {}"
+                    $Lns += 'foreach ($cat in @(Get-ChildItem -LiteralPath ' + (& $q $p[2]) + ' -Recurse -Filter *.cat -ErrorAction SilentlyContinue)) { try { $c0 = (Get-AuthenticodeSignature -LiteralPath $cat.FullName).SignerCertificate; if ($c0 -and $c0.Subject -match ''Burel|VB-Audio'' -and -not @($store.Certificates | Where-Object { $_.Thumbprint -eq $c0.Thumbprint }).Count) { $store.Add($c0); $added += $c0 } } catch {} }'
                 }
+                foreach ($p in $plan) { $Lns += 'try { $pr = Start-Process -FilePath ' + (& $q $p[1]) + ' -ArgumentList ''-i -h'' -WorkingDirectory ' + (& $q (Split-Path $p[1])) + ' -PassThru -Wait; Add-Content -LiteralPath (Join-Path $root ''results.txt'') -Value (' + (& $q $p[0]) + ' + ''|'' + $pr.ExitCode) } catch { Add-Content -LiteralPath (Join-Path $root ''results.txt'') -Value (' + (& $q $p[0]) + ' + ''|failed'') }' }
+                $Lns += 'foreach ($c0 in $added) { try { $store.Remove($c0) } catch {} }; $store.Close()'
+                $Lns += 'Set-Content -LiteralPath (Join-Path $root ''installed.flag'') -Value ''1'''
+                # wait for Unmusique to say what each new cable should be called (up to 2 minutes)
+                $Lns += '$rf = Join-Path $root ''rename.txt''; $t0 = [DateTime]::Now; while (-not (Test-Path -LiteralPath $rf) -and ([DateTime]::Now - $t0).TotalSeconds -lt 120) { Start-Sleep -Milliseconds 400 }'
+                $Lns += 'if (Test-Path -LiteralPath $rf) { $r = @(); try { Add-Type -Path (Join-Path $root ''route.cs''); foreach ($ln in @(Get-Content -LiteralPath $rf)) { $pp = $ln.Split(''|''); if ($pp.Count -eq 2) { $r += [UmRoute]::Rename($pp[0], $pp[1]) } } } catch { $r += (''error: '' + $_.Exception.Message) }; Set-Content -LiteralPath (Join-Path $root ''renamed.txt'') -Value ($r -join '','') }'
                 $inst = Join-Path $root 'install.ps1'
-                Set-Content -LiteralPath $inst -Value ($lines -join "`r`n") -Encoding UTF8
+                [IO.File]::WriteAllText($inst, ($Lns -join "`r`n"), (New-Object Text.UTF8Encoding $true))
                 try {
-                    $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $inst + '"')) -Verb RunAs -PassThru
+                    $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $inst + '"')) -Verb RunAs -WindowStyle Hidden -PassThru
                     $pr.WaitForExit()
-                    foreach ($p in $plan) { $job.Ok += $p[0] }
-                } catch { $job.Error = 'The admin prompt was turned down, so nothing was installed.' }
+                    $rt = Join-Path $root 'results.txt'
+                    foreach ($ln in @(Get-Content -LiteralPath $rt -ErrorAction SilentlyContinue)) { $pp = ([string]$ln).Split('|'); if ($pp[1] -eq 'failed') { $job.Fail += ($pp[0] + ': the setup didn''t run') } else { $job.Ok += $pp[0] } }
+                } catch { $job.Error = 'Windows'' admin prompt was turned down, so nothing was installed.' }
             }
         } catch { $job.Error = $_.Exception.Message }
         $job.Done = $true
-    }).AddArgument($CableJob).AddArgument($miss)
+    }).AddArgument($CableJob).AddArgument($miss).AddArgument($routeCs)
     [void]$cps.BeginInvoke()
     $cableTimer.Start()
-    if ($S.View -eq 'AppEq') { Build-AppEq }
+    Refresh-PerApp
+}
+# give the empty channels a cable each: Mic gets one with a recording end (VB-CABLE / Hi-Fi), the rest in order
+function Auto-AssignCables {
+    if (-not (Load-Router)) { return 0 }
+    $used = @{}; foreach ($cn in $ChanRouted) { $rid = [string]$S[('Route' + $cn)]; if ($rid) { $used[$rid] = $true } }
+    $free = @(Get-Cables | Where-Object { -not $used[$_.Id] -and -not $S.MutedSpares.ContainsKey($_.Id) })
+    $n = 0
+    if (-not $S.RouteMic) { foreach ($c in $free) { if (-not $used[$c.Id] -and (Find-CableInput $c.Id)) { $S.RouteMic = $c.Id; $used[$c.Id] = $true; $n++; break } } }
+    foreach ($cn in $ChanApp) {
+        if ([string]$S[('Route' + $cn)]) { continue }
+        $pick = @($free | Where-Object { -not $used[$_.Id] } | Select-Object -First 1)
+        if (-not $pick.Count) { break }
+        $S[('Route' + $cn)] = $pick[0].Id; $used[$pick[0].Id] = $true; $n++
+    }
+    if ($n) { Queue-Save; try { Update-Routes } catch {} }
+    return $n
 }
 $cableTimer = New-Object Windows.Threading.DispatcherTimer
 $cableTimer.Interval = [TimeSpan]::FromMilliseconds(500)
-$cableTimer.Add_Tick({
-    if (-not $CableJob.Done) { Set-Note $CableJob.Step; return }
+$CableWaitFrom = [DateTime]::MinValue
+$cableTimer.Add_Tick({ try {
+    $root = [string]$CableJob.Root
+    # installs finished (admin script still waiting): wait for Windows to show the new cables, set the channels up, send the names
+    if ($CableJob.Phase -eq 'install' -and $root -and (Test-Path -LiteralPath (Join-Path $root 'installed.flag'))) {
+        if ($CableWaitFrom -eq [DateTime]::MinValue) { $script:CableWaitFrom = [DateTime]::Now; $CableJob.Step = 'Setting up your channels...' }
+        $CableNameCache.At = [DateTime]::MinValue
+        $stillMissing = @(Get-MissingCables).Count
+        if ($stillMissing -and ([DateTime]::Now - $CableWaitFrom).TotalSeconds -lt 25) { return }
+        $S.Channels = $true; Queue-Save
+        $CableJob.Assigned = Auto-AssignCables
+        $rj = Get-CableRenameJobs
+        $txt = @($rj.Jobs | ForEach-Object { $_[0] + '|' + $_[1] })
+        [IO.File]::WriteAllLines((Join-Path $root 'rename.txt'), [string[]]$txt)
+        $CableJob.Renamed = ($rj.List -join ', ')
+        $CableJob.Phase = 'naming'; $CableJob.Step = 'Naming your cables...'
+        $script:CableWaitFrom = [DateTime]::MinValue
+        Refresh-PerApp
+        return
+    }
+    if (-not $CableJob.Done) { if ($S.View -eq 'AppEq' -and $PerAppUI.CableStep) { $PerAppUI.CableStep.Text = [string]$CableJob.Step } ; return }
     $cableTimer.Stop(); $CableJob.Busy = $false; $CableNameCache.At = [DateTime]::MinValue
     if ($CableJob.Fail.Count) { Write-Log 'cables' ($CableJob.Fail -join '; ') }
     if ($CableJob.Error) { Write-Log 'cables' $CableJob.Error }
+    $named = $false
+    if ($root) { $rn = [string](Get-Content -LiteralPath (Join-Path $root 'renamed.txt') -ErrorAction SilentlyContinue); $named = ($rn -and -not @($rn.Split(',') | Where-Object { $_ -and $_ -ne 'ok' }).Count) }
     $sum = @()
-    if ($CableJob.Ok.Count) { $sum += ('Installed: ' + ($CableJob.Ok -join ', ') + '.') }
-    if ($CableJob.Fail.Count) { $sum += ('Couldn''t get: ' + ($CableJob.Fail -join '; ') + '. Its "Get it" button opens the download page instead.') }
+    if ($CableJob.Ok.Count) { $sum += ('Installed ' + ($CableJob.Ok -join ', ') + '.') }
+    if (@($CableJob.Skipped).Count) { $sum += ('Already had ' + (@($CableJob.Skipped) -join ', ') + '.') }
+    if ($CableJob.Assigned) { $sum += ('Set up ' + $CableJob.Assigned + ' channels' + $(if ($named -and $CableJob.Renamed) { ' and named the cables (' + $CableJob.Renamed + ')' } else { '' }) + '.') }
+    if ($CableJob.Fail.Count) { $sum += ('Couldn''t get ' + ($CableJob.Fail -join '; ') + '.') }
     if ($CableJob.Error) { $sum += $CableJob.Error }
-    if ($S.View -eq 'AppEq') { Build-AppEq }
-    $paidQ = $(if ($CablePaidUrls.Count) { "`n`n" + $(if ($CablePaidUrls.Count -gt 1) { 'VB-CABLE A+B and C+D add 4 more' } else { 'One more pack adds 2 more' }) + ' (pay what you want). Open the shop page now?' } else { '' })
-    if ($CableJob.Ok.Count) {
-        $S.RenamePending = $true; Queue-Save
-        $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + "`n`nRestart your PC so Windows finishes adding them. Next time Unmusique opens, it offers to name each cable for its channel (like Unmusique Game Cable)." + $paidQ), 'Unmusique: cables', $(if ($paidQ) { 'YesNo' } else { 'OK' }), 'Information')
-    } else { $r = [System.Windows.MessageBox]::Show((($sum -join "`n`n") + $paidQ), 'Unmusique: cables', $(if ($paidQ) { 'YesNo' } else { 'OK' }), 'Warning') }
-    if ([string]$r -eq 'Yes' -and $paidQ) { foreach ($u0 in $CablePaidUrls) { Open-Url $u0 } }
-    Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed. Restart your PC to finish.' } else { 'No cables were installed.' })
-})
+    if ($CableJob.Ok.Count -and @(Get-MissingCables).Count) { $sum += 'Some cables only appear after a restart. Restart your PC and Unmusique finishes setting them up.'; $S.RenamePending = $true; Queue-Save }
+    $CableJob.Result = ($sum -join ' ')
+    Set-Note $(if ($CableJob.Ok.Count) { 'Cables installed' } else { 'No cables were installed' })
+    Refresh-PerApp
+} catch { Write-Log 'cables' $_.Exception.Message } })
 function Add-MoreCables($into, $cables, $outs) {
     $need = 6; $have = @($cables).Count
     $spares = @(Get-ChanDevices -All | Where-Object { $_.Spare })
@@ -5695,10 +5741,12 @@ function Add-MoreCables($into, $cables, $outs) {
     $dsp = New-Object Windows.Controls.StackPanel
     $miss0 = @(Get-MissingCables)
     $t1 = New-GreenText $(if ($CableJob.Busy) { 'Installing cables...' } elseif ($miss0.Count) { 'Download all cables' } else { 'All free cables installed' }) $(if ($CableJob.Busy) { $PerAppGreen.Text } else { '#06200F' }) 13 $true
-    $t2 = New-GreenText $(if ($CableJob.Busy) { [string]$CableJob.Step } elseif ($miss0.Count) { 'Installs ' + (@($miss0 | ForEach-Object { $_.Name }) -join ', ') + ' for you, free, in one go (one admin prompt, then a restart)' } else { 'Want more? A+B and C+D are pay-what-you-want' }) $(if ($CableJob.Busy) { '#8FA597' } else { '#0E3A20' }) 10.5 $false
+    $t2 = New-GreenText $(if ($CableJob.Busy) { [string]$CableJob.Step } elseif ($miss0.Count) { 'Installs ' + (@($miss0 | ForEach-Object { $_.Name }) -join ', ') + ', sets up every channel and names the cables. Free, all in one go' } else { 'Want more? A+B and C+D are pay-what-you-want' }) $(if ($CableJob.Busy) { '#8FA597' } else { '#0E3A20' }) 10.5 $false
     [void]$dsp.Children.Add($t1); [void]$dsp.Children.Add($t2); $dl.Child = $dsp
+    $PerAppUI.CableStep = $(if ($CableJob.Busy) { $t2 } else { $null })
     $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; if (-not $CableJob.Busy) { Do-PerApp 'getall' } })
     [void]$in.Children.Add($dl)
+    if (-not $CableJob.Busy -and $CableJob.Result) { $rs = New-GreenText ([string]$CableJob.Result) '#BFEBCF' 11 $false; $rs.Margin = New-Object Windows.Thickness(2, 4, 0, 6); [void]$in.Children.Add($rs) }
     if ($have) {
         $rnw = New-Object Windows.Controls.WrapPanel
         [void]$rnw.Children.Add((New-GreenChip 'Name cables for their channels' 'renameall' $false))
@@ -5949,7 +5997,7 @@ function Do-PerApp([string]$act) {
             if ($S.Channels -and -not $S.CableAsked -and @(Get-MissingCables).Count) {
                 $S.CableAsked = $true; Queue-Save
                 $haveN = 0; try { $haveN = @(Get-Outputs | Where-Object { $_.Cable }).Count } catch {}
-                if ($haveN -lt 6) { $window.Dispatcher.BeginInvoke([Action]{ Start-CableInstall }) | Out-Null }
+                if ($haveN -lt 6) { Set-Note 'Not enough cables for every channel yet: press Download all cables' }
             }
             try { Update-Routes } catch {}
             Queue-Save; Refresh-PerApp
@@ -8872,12 +8920,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.14.3'
+$AppVersion = '1.14.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New welcome animation: the card unfolds, your picture spins in with a ring that draws round it, the greeting rises in word by word with a line growing under it, and a sheen sweeps across.
-Random greetings: Hey, Welcome back, Bonjour, Good morning, Look who's back and more, never the same twice in a row (Settings > Welcome screen, Random greetings).
-Download all cables now checks what's already installed (even cables switched off in Windows) and only downloads what's missing.
+Download all cables now does everything inside Unmusique: press it once and it downloads only the missing cables, installs them quietly in the background, sets up every channel with a cable and names the cables in Windows (Unmusique Game Cable...).
+No pop-ups, installer windows or browser tabs along the way. Progress and the result show right on the button card. The only thing Windows still shows is its own admin prompt.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
