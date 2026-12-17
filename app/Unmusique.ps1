@@ -4084,6 +4084,22 @@ function Set-ShellJoin([string]$side) {
     Update-ShellClip
 }
 # put the panel right against the card: on the left if there's room, otherwise on the right
+function Get-WidgetArea {
+    try {
+        $px0 = [Windows.PresentationSource]::FromVisual($window).CompositionTarget.TransformFromDevice.M11
+        $cx0 = [int](($window.Left + $window.ActualWidth / 2) / $px0); $cy0 = [int](($window.Top + $window.ActualHeight / 2) / $px0)
+        $wa0 = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point($cx0, $cy0))).WorkingArea
+        return (New-Object Windows.Rect(($wa0.Left * $px0), ($wa0.Top * $px0), ($wa0.Width * $px0), ($wa0.Height * $px0)))
+    } catch { return [Windows.SystemParameters]::WorkArea }
+}
+# which side to open on: wherever there's more room, away from the nearest edge of the screen
+function Pick-BigSide {
+    $k0 = [double]$S.Scale
+    $wa0 = Get-WidgetArea
+    $cL = $window.Left + 26 * $k0; $cR = $cL + $CARD_W * $k0
+    $roomL = $cL - $wa0.Left; $roomR = $wa0.Right - $cR
+    return $(if ($roomL -ge $roomR) { 'Left' } else { 'Right' })
+}
 function Place-BigEq {
     if (-not $BigEq) { return }
     $k0 = [double]$S.Scale
@@ -4104,10 +4120,8 @@ function Place-BigEq {
     $snap = { param($v) [Math]::Round([double]$v / $px) * $px }
     $BigEq.Width = & $snap ($BIG_CW * $k0 + 18)
     $BigEq.Height = & $snap ($cardH + 36)
-    $wa2 = [Windows.SystemParameters]::WorkArea
     $lap = 7 * $k0
     $leftX = $cardL - $BigEq.Width + $lap
-    $BEQ.Side = 'Left'      # it always opens on the left
     $BigEq.Left = & $snap $(if ($BEQ.Side -eq 'Left') { $leftX } else { $cardR - $lap })
     $BigEq.Top = & $snap ($cardT - 18)
 }
@@ -4142,13 +4156,16 @@ function Open-BigEq {
     $bw.Owner = $window
     $k0 = [double]$S.Scale
     $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
-    $BEQ.Side = 'Left'
+    $BEQ.Side = Pick-BigSide
     $BEQ.HomeL = $null
-    $needL = [Windows.SystemParameters]::WorkArea.Left + ($BIG_CW * $k0 + 18) - 7 * $k0 - 26 * $k0
-    if ($window.Left -lt $needL) {
-        $BEQ.HomeL = $window.Left
-        $window.Left = $needL
-    }
+    # if even the roomier side is too tight, slide the widget over just enough (it slides back when the EQ closes)
+    $waB = Get-WidgetArea
+    $eqW = $BIG_CW * $k0 - 7 * $k0
+    $cardL0 = $window.Left + 26 * $k0; $cardR0 = $cardL0 + $CARD_W * $k0
+    $shift = 0.0
+    if ($BEQ.Side -eq 'Left' -and ($cardL0 - $eqW) -lt $waB.Left) { $shift = $waB.Left - ($cardL0 - $eqW) }
+    if ($BEQ.Side -eq 'Right' -and ($cardR0 + $eqW) -gt $waB.Right) { $shift = $waB.Right - ($cardR0 + $eqW) }
+    if ([Math]::Abs($shift) -gt 0.5) { $BEQ.HomeL = $window.Left; $window.Left = $window.Left + $shift }
     if (-not $S.Expanded) { Expand-Now } else { Snap $UI.Shell ([Windows.FrameworkElement]::HeightProperty) $CARD_H; Snap $UI.Shell ([Windows.FrameworkElement]::WidthProperty) $CARD_W }
     $UI.WinGrid.UpdateLayout()
     Place-BigEq
@@ -5025,11 +5042,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.7.5'
+$AppVersion = '1.7.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The full EQ now always swings out to the left
-- If the widget is too close to the left edge, it slides over just enough to make room, and slides back when you close the EQ
+- The full EQ now swings out toward whichever side has more room, away from the nearest edge of the screen (it works out the display the widget is on, so multiple monitors are fine)
+- If even that side is too tight, the widget slides over just enough to make room and slides back when you close the EQ
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

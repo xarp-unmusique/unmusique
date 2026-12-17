@@ -1,3 +1,3 @@
 tags: Quality of life
-- The full EQ now always swings out to the left
-- If the widget is too close to the left edge, it slides over just enough to make room, and slides back when you close the EQ
+- The full EQ now swings out toward whichever side has more room, away from the nearest edge of the screen (it works out the display the widget is on, so multiple monitors are fine)
+- If even that side is too tight, the widget slides over just enough to make room and slides back when you close the EQ
