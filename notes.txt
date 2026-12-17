@@ -1,2 +1,2 @@
-tags: fixes, channels
-Moving an app between channels now moves all of its sound, including Discord's voice (Windows keeps voice chat separate, and Unmusique only moved the rest before).
+tags: fixes, mic, channels
+Fixed static and crackling on your mic (and on any channel): Unmusique's audio paths now run with Windows' Pro Audio priority, keep a steadier cushion of sound, and correct the small speed difference between devices smoothly instead of leaving gaps or skipping chunks.

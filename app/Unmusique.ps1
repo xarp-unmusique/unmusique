@@ -4964,7 +4964,7 @@ public static class UmRoute
         Stop(name);
         var r = new Route { Name = name, CableId = srcId, OutId = outId ?? "", Loopback = loopback };
         lock (Routes) { Routes[name] = r; }
-        r.T = new Thread(() => Run(r)) { IsBackground = true, Name = "Unmusique route " + name, Priority = ThreadPriority.AboveNormal };
+        r.T = new Thread(() => Run(r)) { IsBackground = true, Name = "Unmusique route " + name, Priority = ThreadPriority.Highest };
         r.T.SetApartmentState(ApartmentState.MTA);
         r.T.Start();
     }
@@ -4978,7 +4978,20 @@ public static class UmRoute
         foreach (var n in names) Stop(n);
     }
 
+    [DllImport("avrt.dll", CharSet = CharSet.Unicode)] static extern IntPtr AvSetMmThreadCharacteristics(string task, ref uint index);
+    [DllImport("avrt.dll")] static extern bool AvRevertMmThreadCharacteristics(IntPtr h);
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
     static void Run(Route r) {
+        // audio threads get Windows' "Pro Audio" scheduling and a 1 ms timer, so nothing else on the PC can starve them
+        // (a starved path plays gaps, which a friend hears as crackling)
+        IntPtr mm = IntPtr.Zero; uint mmIdx = 0;
+        try { mm = AvSetMmThreadCharacteristics("Pro Audio", ref mmIdx); } catch { }
+        try { timeBeginPeriod(1); } catch { }
+        try { RunLoop(r); }
+        finally { try { timeEndPeriod(1); } catch { } try { if (mm != IntPtr.Zero) AvRevertMmThreadCharacteristics(mm); } catch { } }
+    }
+    static void RunLoop(Route r) {
         while (!r.Stop) {
             try { Pump(r); }
             catch (Exception ex) { r.Status = "error: " + ex.Message; }
@@ -5012,7 +5025,7 @@ public static class UmRoute
         Marshal.ThrowExceptionForHR(spk.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o));
         var outC = (IAudioClient)o;
         // the speakers take the cable's format; Windows converts rate / channels if they differ
-        Marshal.ThrowExceptionForHR(outC.Initialize(SHARED, AUTOCONVERT | SRC_QUALITY, 600000, 0, fmt, IntPtr.Zero));
+        Marshal.ThrowExceptionForHR(outC.Initialize(SHARED, AUTOCONVERT | SRC_QUALITY, 1000000, 0, fmt, IntPtr.Zero));
         uint outFrames; outC.GetBufferSize(out outFrames);
         g = IID_Render; Marshal.ThrowExceptionForHR(outC.GetService(ref g, out o));
         var ren = (IAudioRenderClient)o;
@@ -5023,7 +5036,10 @@ public static class UmRoute
         double[,] z1 = null, z2 = null;
         var ring = new float[rate * ch];            // 1 s
         int rHead = 0, rCount = 0;
-        int lowWater = rate * ch * 25 / 1000, highWater = rate * ch * 120 / 1000;
+        int lowWater = rate * ch * 30 / 1000, highWater = rate * ch * 250 / 1000;
+        // the two devices' clocks never run at exactly the same speed: keep about 40 ms queued by quietly adding or
+        // skipping a single frame now and then, instead of letting it run dry (gaps) or dropping big chunks (clicks)
+        int tgtF = rate * 40 / 1000, hiF = rate * 65 / 1000, loF = rate * 22 / 1000;
         float[] tmp = new float[0];
         bool started = false;
         float lvl = r.Level, peak = 0f;
@@ -5079,7 +5095,16 @@ public static class UmRoute
                 if (!started && rCount >= lowWater) { outC.Start(); started = true; }
                 if (started) {
                     uint pad; Marshal.ThrowExceptionForHR(outC.GetCurrentPadding(out pad));
+                    int fill = rCount / ch + (int)pad;
+                    if (fill > hiF && rCount >= ch * 2) { rHead = (rHead + ch) % ring.Length; rCount -= ch; }
+                    else if (fill < loF && rCount >= ch && rCount + ch <= ring.Length) {
+                        int at = (rHead - ch + ring.Length) % ring.Length;
+                        for (int c = 0; c < ch; c++) ring[(at + c) % ring.Length] = ring[(rHead + c) % ring.Length];
+                        rHead = at; rCount += ch;
+                    }
+                    // hold back what's beyond the target, so the speakers' buffer stays near 40 ms rather than full
                     int room = (int)(outFrames - pad), have = rCount / ch, w = Math.Min(room, have);
+                    int over = (int)pad + w - tgtF; if (over > 0) w = Math.Max(0, w - over);
                     if (w > 0) {
                         IntPtr buf; Marshal.ThrowExceptionForHR(ren.GetBuffer((uint)w, out buf));
                         int n = w * ch;
@@ -8910,10 +8935,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.17.3'
+$AppVersion = '1.17.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Moving an app between channels now moves all of its sound, including Discord's voice (Windows keeps voice chat separate, and Unmusique only moved the rest before).
+Fixed static and crackling on your mic (and on any channel): Unmusique's audio paths now run with Windows' Pro Audio priority, keep a steadier cushion of sound, and correct the small speed difference between devices smoothly instead of leaving gaps or skipping chunks.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

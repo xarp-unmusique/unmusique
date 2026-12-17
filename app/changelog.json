@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.17.4",
+  "date": "2026-12-17",
+  "tags": "fixes, mic, channels",
+  "notes": [
+   "Fixed static and crackling on your mic (and on any channel): Unmusique's audio paths now run with Windows' Pro Audio priority, keep a steadier cushion of sound, and correct the small speed difference between devices smoothly instead of leaving gaps or skipping chunks."
+  ]
+ },
+ {
   "version": "1.17.3",
   "date": "2026-12-17",
   "tags": "fixes, channels",
