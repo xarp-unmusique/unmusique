@@ -1248,7 +1248,11 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
 
 $bc = New-Object Windows.Media.BrushConverter
 function Brush($hex) { $bc.ConvertFromString($hex) }
-function Col($hex) { [Windows.Media.ColorConverter]::ConvertFromString($hex) }
+# a colour from "#RRGGBB" / "#AARRGGBB"; a missing or broken value gives a soft grey instead of stopping the app
+function Col($hex) {
+    try { return [Windows.Media.ColorConverter]::ConvertFromString([string]$hex) }
+    catch { try { Write-Log 'colour' ('bad colour "' + [string]$hex + '" from ' + ((Get-PSCallStack)[1].Command)) } catch {}; return [Windows.Media.Color]::FromRgb(200, 200, 210) }
+}
 function Acc([string]$alpha = '') {
     $hex = $S.Accent
     if ($S.AccentMode -eq 'Album' -and $M -and $M.AlbumHex) { $hex = $M.AlbumHex }
@@ -6098,8 +6102,8 @@ function Get-LogoLook {
     $ec = $(if ($own -and $dz.Own.Edge) { Col $dz.Own.Edge } else { Mix-Col $c 0.9 255 255 255 })
     $lk.Edge = New-Object Windows.Media.SolidColorBrush (With-Alpha $ec $(switch ([string]$S.LogoStyle) { 'clear' { 90 } 'neon' { 70 } 'glass' { 175 } default { 255 } }))
     # the Ciao snake: its sketch colours, or your colour a little deeper so the symbol inside stays the star
-    $rc = $(if ($own) { Col $dz.Own.Ring } else { Mix-Col $c 0.3 40 40 46 })
-    $rl = $(if ($own) { Col $dz.Own.RingLine } else { Mix-Col $c 0.78 8 8 12 })
+    $rc = $(if ($own -and $dz.Own.Ring) { Col $dz.Own.Ring } else { Mix-Col $c 0.3 40 40 46 })
+    $rl = $(if ($own -and $dz.Own.RingLine) { Col $dz.Own.RingLine } else { Mix-Col $c 0.78 8 8 12 })
     $lk.RingBody = Get-FinishFill $rc $(if ($S.LogoGrad) { Shift-Hue $rc 55 } else { $rc })
     $lk.RingLine = New-Object Windows.Media.SolidColorBrush (With-Alpha $(if ([string]$S.LogoStyle -eq 'neon') { Mix-Col $c 0.3 255 255 255 } else { $rl }) $la)
     if ($own -and $dz.Own.Glow) { $lk.Colour = Col $dz.Own.Glow }
@@ -6596,10 +6600,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.10.3'
+$AppVersion = '1.10.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the full EQ's top bar getting pushed out of the panel when the status text was long. The status now shortens itself instead (hover it for the full explanation).
+Fixed Unmusique not starting ("Token is not valid") when the minimized logo used Mi amor or Fete de la vanille in their own colours.
+A broken colour can no longer stop Unmusique from opening.
+New versions now also appear on the GitHub Releases page with the installer attached.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
