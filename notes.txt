@@ -1,5 +1,4 @@
-tags: New features
-- New full-size EQ: press the new expand button next to the EQ switch (or "Open full EQ" in the tray menu)
-- It brings back the original big EQ menu in the Unmusique look: a tall boost slider showing % and dB, a large graph you can drag, double-click and scroll, and a power button
-- Presets dropdown plus Save, Delete, Reset, Export and Import (old Thornveil exports work too) and Bass lift
-- Switch between the All audio, Spotify and Browser EQs right at the top; everything stays in sync with the widget
+tags: Bug fixes, Quality of life
+- Fixed: opening the full EQ crashed Unmusique
+- The full EQ and the widget are now one window: the widget folds into the full EQ when you open it and springs back when you close it, so there's only ever one Unmusique on the taskbar
+- If something ever goes wrong inside the full EQ, only that view closes; the widget keeps running
