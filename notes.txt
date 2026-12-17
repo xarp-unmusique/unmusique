@@ -1,5 +1,5 @@
-tags: Visual polish, Quality of life
-- The minimized logo is bigger and much more vibrant: a rich, saturated version of the song's colour with a stronger glow, and a soft shadow so it stands out on light backgrounds
-- Calmer beat visualizer: the logo now just sways slightly and pulses a little, kept steady at the song's tempo
-- The BPM counter is hidden by default
-- New in Settings: "Strong beat effects" and "BPM counter" switches to bring those back if you want them
+tags: New features, Bug fixes, Visual polish
+- Fixed the seam between the EQ and the widget: the EQ's rounded corners were drawn on the wrong side, leaving square outer corners and dark notches where the panels meet. Now the outer corners are rounded like the card and the join is flat and seamless
+- New in Settings: Lyric colour. Pick white, "same colour as the album cover" (the swatch shows the cover itself, and the colour glides along with each song), or any colour
+- It colours the lyric under the pill, on the card and next to the minimized logo
+- The Settings page now scrolls smoothly as one page, so nothing is squeezed

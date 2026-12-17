@@ -478,7 +478,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false
+    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -506,6 +506,7 @@ try {
         if ($o.Font) { $S.Font = [string]$o.Font }
         if ($null -ne $o.BeatFx) { $S.BeatFx = [bool]$o.BeatFx }
         if ($null -ne $o.ShowBpm) { $S.ShowBpm = [bool]$o.ShowBpm }
+        if ($o.LyricColor) { $S.LyricColor = [string]$o.LyricColor }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
@@ -560,7 +561,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -877,17 +878,31 @@ $xaml = @'
           <!-- settings view -->
           <Grid x:Name="SetView" Opacity="0" IsHitTestVisible="False">
             <Grid.RenderTransform><TranslateTransform x:Name="SetX" X="40"/></Grid.RenderTransform>
-            <Grid Margin="14,12,14,14">
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
-              </Grid.RowDefinitions>
-              <Grid Grid.Row="0">
+            <Grid Margin="14,12,8,10">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,6,0">
                 <Button x:Name="SetBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
                 <TextBlock Text="Settings" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="44,0,0,0"/>
               </Grid>
-              <!-- lyrics + accent, each a calm row -->
-              <Border Grid.Row="1" CornerRadius="14" Background="#10FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="14,4">
-                <StackPanel>
+              <!-- the whole page scrolls, so nothing has to be squeezed -->
+              <ScrollViewer x:Name="SetScroll" Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                  <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
+                    <Setter Property="Template"><Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                            <Border CornerRadius="2" Background="#40FFFFFF" MinHeight="20"/>
+                          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value></Setter>
+                  </Style>
+                </ScrollViewer.Resources>
+                <StackPanel Margin="0,0,8,6">
+                  <Border CornerRadius="14" Background="#10FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Padding="14,4">
+                    <StackPanel>
                   <Grid Height="44">
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="Lyrics" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
@@ -895,6 +910,12 @@ $xaml = @'
                     </StackPanel>
                     <Button x:Name="LyricsBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE720;" HorizontalAlignment="Right" ToolTip="Lyrics on / off"/>
                   </Grid>
+                  <Border Height="1" Background="#10FFFFFF"/>
+                  <StackPanel Margin="0,10,0,8">
+                    <TextBlock Text="Lyric colour" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="White, the album cover's colour, or any colour" Foreground="#77747F" FontSize="11"/>
+                    <WrapPanel x:Name="LyricSwatches" Margin="0,9,0,0"/>
+                  </StackPanel>
                   <Border Height="1" Background="#10FFFFFF"/>
                   <Grid Height="44">
                     <StackPanel VerticalAlignment="Center">
@@ -923,34 +944,17 @@ $xaml = @'
                       <Ellipse x:Name="BpmKnob" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"/>
                     </Border>
                   </Grid>
+                    </StackPanel>
+                  </Border>
+                  <Grid Margin="4,18,0,8">
+                    <TextBlock Text="FONT" Foreground="#77747F" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="SetPreview" Text="Aa" Foreground="#F4F4F8" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="190"/>
+                  </Grid>
+                  <WrapPanel x:Name="FontChips"/>
+                  <Button x:Name="AddFontBtn" Style="{StaticResource Chip}" Content="+  Add a font file (.ttf / .otf)" HorizontalAlignment="Stretch" Margin="0,4,0,0"/>
+                  <TextBlock x:Name="SetNote" Text="Right-click a font you added to remove it" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,7,0,0"/>
                 </StackPanel>
-              </Border>
-              <!-- fonts -->
-              <Grid Grid.Row="2" Margin="4,16,0,6">
-                <TextBlock Text="FONT" Foreground="#77747F" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <TextBlock x:Name="SetPreview" Text="Aa" Foreground="#F4F4F8" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
-              </Grid>
-              <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <ScrollViewer.Resources>
-                  <Style TargetType="ScrollBar">
-                    <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
-                    <Setter Property="Template"><Setter.Value>
-                      <ControlTemplate TargetType="ScrollBar">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
-                          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
-                            <Border CornerRadius="2" Background="#40FFFFFF" MinHeight="20"/>
-                          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-                        </Track>
-                      </ControlTemplate>
-                    </Setter.Value></Setter>
-                  </Style>
-                </ScrollViewer.Resources>
-                <WrapPanel x:Name="FontChips" Margin="0,0,6,0"/>
               </ScrollViewer>
-              <StackPanel Grid.Row="4" Margin="0,8,0,0">
-                <Button x:Name="AddFontBtn" Style="{StaticResource Chip}" Content="+  Add a font file (.ttf / .otf)" HorizontalAlignment="Stretch" Margin="0"/>
-                <TextBlock x:Name="SetNote" Text="Right-click a font you added to remove it" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,7,0,0"/>
-              </StackPanel>
             </Grid>
           </Grid>
         </Grid>
@@ -1019,7 +1023,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'BeatSw','BeatKnob','BpmSw','BpmKnob','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'LyricSwatches','SetScroll','BeatSw','BeatKnob','BpmSw','BpmKnob','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1288,7 +1292,7 @@ function Show-View([string]$name, [switch]$Instant) {
     }
     if ($name -eq 'Eq') { Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch }
     else { $UI.SaveRow.Visibility = 'Collapsed' }
-    if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn; Update-SetSwitches }
+    if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn; Update-SetSwitches; Build-LyricSwatches; $UI.SetScroll.ScrollToTop() }
 }
 $UI.EqBtn.Add_Click({ Show-View 'Eq' })
 $UI.BackBtn.Add_Click({ Show-View 'Player' })
@@ -1401,6 +1405,26 @@ function Set-Switch($sw, $knob, [bool]$on) {
     $ma = New-Object Windows.Media.Animation.ThicknessAnimation
     $ma.To = New-Object Windows.Thickness($(if ($on) { 23 } else { 3 }), 0, 0, 0); $ma.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(200)); $ma.EasingFunction = New-Ease 'Out'
     $knob.BeginAnimation([Windows.FrameworkElement]::MarginProperty, $ma)
+}
+function Build-LyricSwatches {
+    $UI.LyricSwatches.Children.Clear()
+    $opts = @(@('white', 'White'), @('album', 'Same colour as the album cover')) + @($AccentList | ForEach-Object { ,@($_, $_) })
+    foreach ($op2 in $opts) {
+        $key = [string]$op2[0]
+        $sw = New-Object Windows.Shapes.Ellipse
+        $sw.Width = 22; $sw.Height = 22; $sw.Margin = New-Object Windows.Thickness(0, 0, 7, 6)
+        $sw.Cursor = [Windows.Input.Cursors]::Hand; $sw.Tag = $key; $sw.ToolTip = [string]$op2[1]
+        if ($key -eq 'white') { $sw.Fill = Brush '#F4F4F8' }
+        elseif ($key -eq 'album') {
+            # shows the actual cover, so it's clear this one follows the album
+            if ($UI.PillArt.ImageSource -and $UI.PillArt.ImageSource -ne $markBmp) { $ib = New-Object Windows.Media.ImageBrush $UI.PillArt.ImageSource; $ib.Stretch = 'UniformToFill'; $sw.Fill = $ib }
+            else { $sw.Fill = Brush (Lyric-Colour) }
+        } else { $sw.Fill = Brush $key }
+        $on = ($S.LyricColor -eq $key)
+        $sw.Stroke = Brush $(if ($on) { '#FFFFFF' } else { '#30FFFFFF' }); $sw.StrokeThickness = $(if ($on) { 2.5 } else { 1 })
+        $sw.Add_MouseLeftButtonDown({ param($src, $e) $S.LyricColor = [string]$src.Tag; Recolour-Lyrics; Build-LyricSwatches; Queue-Save; $e.Handled = $true })
+        [void]$UI.LyricSwatches.Children.Add($sw)
+    }
 }
 function Update-SetSwitches {
     Set-Switch $UI.BeatSw $UI.BeatKnob ([bool]$S.BeatFx)
@@ -1542,6 +1566,7 @@ function Apply-AlbumColour($light, [bool]$has) {
     $UI.PlayGlow.Opacity = $(if ($c) { 0.55 } else { 0.3 })
     $M.AlbumHex = $(if ($c) { '#{0:X2}{1:X2}{2:X2}' -f $light.R, $light.G, $light.B } else { $null })
     if ($MiniOn) { Set-OrbColour }
+    if ($S.LyricColor -eq 'album') { Recolour-Lyrics }
 }
 
 function Set-Tint($bmp) {
@@ -2358,12 +2383,27 @@ function Check-Lyrics {
     if ($times.Count -gt 0) { $Ly.Times = [double[]]$times; $Ly.Texts = $texts; $Ly.Current = -2 }
 }
 
+# the lyric colour from Settings: white, the album cover's colour (follows each song, gliding with it), or a fixed colour
+function Lyric-Colour {
+    if ($S.LyricColor -eq 'album') {
+        if ($M.AlbumHex) { return (Get-Vivid (Col $M.AlbumHex)).ToString() }
+        return '#F4F4F8'
+    }
+    if ($S.LyricColor -match '^#[0-9A-Fa-f]{6}$') { return $S.LyricColor }
+    return '#F4F4F8'
+}
+function Recolour-Lyrics {
+    if ($Ly.Msg) { return }
+    $lc = Brush (Lyric-Colour)
+    foreach ($tb in $UI.FloatA, $UI.FloatB, $UI.CardLyric) { $tb.Foreground = $lc }
+    if ($OrbUI) { foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { if ($tb) { $tb.Foreground = $lc } } }
+}
 function Set-LyricText([string]$text, [switch]$Message) {
     $Ly.Msg = [bool]$Message
     if ($text -eq $Ly.Shown) { return }
     $Ly.Shown = $text
     $UI.CardLyric.Text = $text
-    $UI.CardLyric.Foreground = Brush $(if ($Message) { '#8E8B99' } else { '#C9C6D4' })
+    $UI.CardLyric.Foreground = Brush $(if ($Message) { '#8E8B99' } else { (Lyric-Colour) })
     Keys $UI.CardLyric $OP @(@(0, 0), @(460, 1, 'Soft'))
     Keys $UI.CardLyricY $TY @(@(0, 8), @(520, 0, 'Out'))
     Update-FloatLyric
@@ -2381,7 +2421,7 @@ function Update-FloatLyric([switch]$Force) {
     else          { $incoming = $UI.FloatB; $inY = $UI.FloatBY; $outgoing = $UI.FloatA; $outY = $UI.FloatAY }
     $Ly.Flip = -not $Ly.Flip
     $incoming.Text = $Ly.Shown
-    $incoming.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { '#F4F4F8' })
+    $incoming.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { (Lyric-Colour) })
     $incoming.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 })
     Keys $incoming $OP @(@(0, 0), @(120, 0, 'Linear'), @(600, 1, 'Soft'))
     Keys $inY $TY @(@(0, 16), @(120, 16, 'Linear'), @(700, 0, 'Out'))
@@ -3833,6 +3873,7 @@ function Open-BigEq {
     $k0 = [double]$S.Scale
     $BU.BRoot.LayoutTransform = New-Object Windows.Media.ScaleTransform $k0, $k0
     $bw.Width = $BIG_CW * $k0 + 18; $bw.Height = $BIG_CH * $k0 + 36
+    $BEQ.Side = ''          # decide the side fresh each time it opens, then keep it
     Place-BigEq
     $joinL = ($BEQ.Side -eq 'Left')
     $BU.BClose.Content = [string][char]$(if ($joinL) { 0xE76C } else { 0xE76B })
@@ -3850,7 +3891,7 @@ function Open-BigEq {
     if (-not $S.Expanded) { Expand-Now }
     if ($S.View -ne 'Player') { Show-View 'Player' }
     Set-EqButtons $false
-    $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null; $BEQ.Side = ''
+    $BEQ.Sig = ''; $BEQ.AccSig = ''; $BEQ.Drag = -1; $BEQ.Hover = -1; $BEQ.Curve = $null
     # drag the window by its header; buttons still work
     $BU.BHeader.Add_MouseLeftButtonDown({ param($src, $e)
         if ($e.OriginalSource -is [Windows.Controls.Primitives.ButtonBase]) { return }
@@ -4492,7 +4533,7 @@ function Update-OrbLyric([bool]$redo) {
     else             { $inTb = $OrbUI.OrbLyB; $inT = $OrbUI.OrbLyBY; $outTb = $OrbUI.OrbLyA; $outT = $OrbUI.OrbLyAY }
     $OrbLy.Flip = -not $OrbLy.Flip
     $inTb.Text = $Ly.Shown
-    $inTb.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { '#F4F4F8' })
+    $inTb.Foreground = Brush $(if ($Ly.Msg) { '#B9B6C4' } else { (Lyric-Colour) })
     $inTb.FontSize = $(if ($Ly.Msg) { 13 } else { 15.5 })
     Keys $inTb $OP @(@(0, 0), @(120, 0, 'Linear'), @(600, 1, 'Soft'))
     Keys $inT $TY @(@(0, 14), @(120, 14, 'Linear'), @(700, 0, 'Out'))
@@ -4638,13 +4679,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.6.3'
+$AppVersion = '1.6.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The minimized logo is bigger and much more vibrant: a rich, saturated version of the song's colour with a stronger glow, and a soft shadow so it stands out on light backgrounds
-- Calmer beat visualizer: the logo now just sways slightly and pulses a little, kept steady at the song's tempo
-- The BPM counter is hidden by default
-- New in Settings: "Strong beat effects" and "BPM counter" switches to bring those back if you want them
+- Fixed the seam between the EQ and the widget: the EQ's rounded corners were drawn on the wrong side, leaving square outer corners and dark notches where the panels meet. Now the outer corners are rounded like the card and the join is flat and seamless
+- New in Settings: Lyric colour. Pick white, "same colour as the album cover" (the swatch shows the cover itself, and the colour glides along with each song), or any colour
+- It colours the lyric under the pill, on the card and next to the minimized logo
+- The Settings page now scrolls smoothly as one page, so nothing is squeezed
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
