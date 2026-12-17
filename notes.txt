@@ -1,2 +1,6 @@
-tags: New features
-- "Unmusique, made by xarp" at the bottom of Settings and Keys & tips: click the name to open xarp's Discord profile
+tags: Visual polish, Quality of life
+- Updates now show as a small pill at the bottom of the widget instead of a separate window
+- Red pill with a glowing red symbol: "Restart to update". Click it and the symbol spins while it installs, then Unmusique restarts with your settings kept
+- Blue pill after updating: "Updated · What's new". Click it to read the changes right inside the widget
+- When the card is folded, a small red or blue dot on the artwork shows something's waiting
+- The bottom of the widget now shows "Unmusique, made by xarp" (click the name for Discord); the update pill takes its place only while there's an update

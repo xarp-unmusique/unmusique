@@ -751,6 +751,10 @@ $xaml = @'
           <Border x:Name="PillArtBox" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="9,0,0,0" ClipToBounds="True">
             <Border.Background><ImageBrush x:Name="PillArt" Stretch="UniformToFill"/></Border.Background>
           </Border>
+          <Ellipse x:Name="UpdDot" Width="11" Height="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="44,5,0,0" Visibility="Collapsed"
+                   Fill="#FF3B4E" Stroke="#161519" StrokeThickness="2" IsHitTestVisible="False">
+            <Ellipse.Effect><DropShadowEffect x:Name="UpdDotGlow" BlurRadius="8" ShadowDepth="0" Color="#FF3B4E" Opacity="0.9"/></Ellipse.Effect>
+          </Ellipse>
           <StackPanel VerticalAlignment="Center" Margin="62,0,70,0">
             <TextBlock x:Name="PillTitle" Text="Nothing playing" Foreground="#F4F4F8" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="PillArtist" Text="Unmusique" Foreground="#9C99A8" FontSize="12" TextTrimming="CharacterEllipsis"/>
@@ -870,7 +874,55 @@ $xaml = @'
                 </Grid>
                 <TextBlock Text="&#xE767;" FontFamily="{StaticResource Icons}" Foreground="#C9C6D4" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right"/>
               </Grid>
-              <TextBlock x:Name="VolLabel" Text="" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+              <TextBlock x:Name="VolLabel" Text="" Visibility="Collapsed"/>
+              <!-- the bottom line: who made it, or (when there is one) the update pill in its place -->
+              <Grid Margin="0,6,0,0" Height="24">
+                <StackPanel x:Name="CreditRow" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <StackPanel.RenderTransform><TranslateTransform x:Name="CreditY"/></StackPanel.RenderTransform>
+                  <TextBlock x:Name="CreditLead" Text="Unmusique, made by " Foreground="#5F5C69" FontSize="10.5"/>
+                  <TextBlock x:Name="CreditName" Text="xarp" Foreground="#9C99A8" FontSize="10.5" FontWeight="Bold" TextDecorations="Underline" Cursor="Hand"/>
+                </StackPanel>
+                <Button x:Name="UpdPill" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" Visibility="Collapsed"
+                        Background="#26FF3B4E" BorderBrush="#66FF3B4E" Foreground="#FFD0D5">
+                  <Button.RenderTransform><TranslateTransform x:Name="UpdPillY"/></Button.RenderTransform>
+                  <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                      <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform><ScaleTransform x:Name="sc"/></Grid.RenderTransform>
+                        <Border CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"/>
+                        <Border x:Name="h" CornerRadius="12" Background="#14FFFFFF" Opacity="0"/>
+                        <ContentPresenter Margin="9,3,12,3" VerticalAlignment="Center"/>
+                      </Grid>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                          <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                          <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX" To="0.95" Duration="0:0:0.08"/>
+                            <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleY" To="0.95" Duration="0:0:0.08"/>
+                          </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                          <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2"/>
+                            <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2"/>
+                          </Storyboard></BeginStoryboard></Trigger.ExitActions>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Button.Template>
+                  <StackPanel Orientation="Horizontal">
+                    <Grid Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center">
+                      <Rectangle x:Name="UpdMark" RenderTransformOrigin="0.5,0.5">
+                        <Rectangle.Fill><SolidColorBrush x:Name="UpdMarkFill" Color="#FF3B4E"/></Rectangle.Fill>
+                        <Rectangle.RenderTransform><RotateTransform x:Name="UpdMarkRot"/></Rectangle.RenderTransform>
+                        <Rectangle.Effect><DropShadowEffect x:Name="UpdMarkGlow" BlurRadius="10" ShadowDepth="0" Color="#FF3B4E" Opacity="0.9"/></Rectangle.Effect>
+                      </Rectangle>
+                    </Grid>
+                    <TextBlock x:Name="UpdPillText" Text="" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </Grid>
             </StackPanel>
             <!-- info: every keybind and mouse trick -->
             <Button x:Name="InfoBtn" Style="{StaticResource Round}" Width="24" Height="24" FontSize="11" Content="&#xE946;" Background="#14FFFFFF"
@@ -917,6 +969,40 @@ $xaml = @'
                            VerticalAlignment="Center" IsHitTestVisible="False"/>
               </Grid>
             </StackPanel>
+          </Grid>
+
+          <!-- what's new (after an update) -->
+          <Grid x:Name="NewsView" Opacity="0" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="NewsX" X="40"/></Grid.RenderTransform>
+            <Grid Margin="14,12,8,10">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,6,0">
+                <Button x:Name="NewsBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="44,0,0,0">
+                  <Rectangle x:Name="NewsMark" Width="18" Height="18" Fill="#5AA8FF" Margin="0,0,8,0">
+                    <Rectangle.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#3B8EFF" Opacity="0.9"/></Rectangle.Effect>
+                  </Rectangle>
+                  <TextBlock x:Name="NewsTitle" Text="What's new" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Grid>
+              <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                  <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
+                    <Setter Property="Template"><Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                            <Border CornerRadius="2" Background="#408AC4FF" MinHeight="20"/>
+                          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value></Setter>
+                  </Style>
+                </ScrollViewer.Resources>
+                <StackPanel x:Name="NewsList" Margin="0,0,8,6"/>
+              </ScrollViewer>
+            </Grid>
           </Grid>
 
           <!-- keys & tips view -->
@@ -1078,7 +1164,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1370,7 +1456,7 @@ $UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
 function Show-View([string]$name, [switch]$Instant) {
     $S.View = $name
     $ms = if ($Instant) { 1 } else { 320 }
-    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX), @('Info', $UI.InfoView, $UI.InfoX))
+    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX), @('Info', $UI.InfoView, $UI.InfoX), @('News', $UI.NewsView, $UI.NewsX))
     foreach ($vw in $views) {
         if ($vw[0] -eq $name) {
             Anim $vw[1] $OP 1 $ms 60 'Soft'; Anim $vw[2] $TX 0 $ms 60; $vw[1].IsHitTestVisible = $true
@@ -1381,6 +1467,7 @@ function Show-View([string]$name, [switch]$Instant) {
     if ($name -eq 'Eq') { Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch }
     else { $UI.SaveRow.Visibility = 'Collapsed' }
     if ($name -eq 'Info') { Build-Info }
+    if ($name -eq 'News') { Build-News }
     if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn; Update-SetSwitches; Build-LyricSwatches; $UI.SetScroll.ScrollToTop() }
 }
 $UI.EqBtn.Add_Click({ Show-View 'Eq' })
@@ -2166,6 +2253,7 @@ function Refresh-Volume {
     if ($v -ge 0) { $M.Vol = $v }
     $M.AppVol = [UmAudio]::HasApp($M.Proc)
     $UI.VolLabel.Text = $(if ($M.AppVol) { $M.App + ' volume' } else { 'PC volume' })
+    $UI.VolTrack.ToolTip = $UI.VolLabel.Text
     Draw-Volume
 }
 function Vol-FromX([double]$x) {
@@ -5337,10 +5425,14 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.8.4'
+$AppVersion = '1.8.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- "Unmusique, made by xarp" at the bottom of Settings and Keys & tips: click the name to open xarp's Discord profile
+- Updates now show as a small pill at the bottom of the widget instead of a separate window
+- Red pill with a glowing red symbol: "Restart to update". Click it and the symbol spins while it installs, then Unmusique restarts with your settings kept
+- Blue pill after updating: "Updated · What's new". Click it to read the changes right inside the widget
+- When the card is folded, a small red or blue dot on the artwork shows something's waiting
+- The bottom of the widget now shows "Unmusique, made by xarp" (click the name for Discord); the update pill takes its place only while there's an update
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -5667,6 +5759,117 @@ function Close-UpdWin {
 }
 $LastVerPath = Join-Path $DataDir 'last-version.txt'
 $JustUpdated = $false
+# ---- updates live in a small pill at the bottom of the card, in place of the credit line.
+#   red  = an update is ready: "Restart to update to 1.x" (the symbol glows red; click to install and restart)
+#   blue = it just updated:    "Updated to 1.x · What's new" (click to read the changes)
+# While the card is folded, a matching red / blue dot sits on the pill's artwork.
+$UpdState = ''
+$UpdLook = @{
+    ready = @{ Hot = '#FF3B4E'; Bg = '#26FF3B4E'; Bd = '#66FF3B4E'; Fg = '#FFD0D5' }
+    done  = @{ Hot = '#3B8EFF'; Bg = '#263B8EFF'; Bd = '#663B8EFF'; Fg = '#D2E6FF' }
+}
+if ($markBmp) { foreach ($mk in $UI.UpdMark, $UI.NewsMark) { $mb0 = New-Object Windows.Media.ImageBrush $markBmp; $mb0.Stretch = 'Uniform'; $mk.OpacityMask = $mb0 } }
+function Show-UpdatePill([string]$mode) {
+    $script:UpdState = $mode
+    $lk = $UpdLook[$mode]
+    $UI.UpdPill.Background = Brush $lk.Bg; $UI.UpdPill.BorderBrush = Brush $lk.Bd; $UI.UpdPill.Foreground = Brush $lk.Fg
+    $UI.UpdMarkFill.Color = Col $lk.Hot; $UI.UpdMarkGlow.Color = Col $lk.Hot
+    $UI.UpdDot.Fill = Brush $lk.Hot; $UI.UpdDotGlow.Color = Col $lk.Hot
+    $UI.UpdPill.IsEnabled = $true
+    $UI.UpdMarkRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null); $UI.UpdMarkRot.Angle = 0
+    if ($mode -eq 'ready') {
+        $UI.UpdPillText.Text = 'Restart to update to ' + $Upd.Version
+        $tg = @($Upd.Tags | Where-Object { $_ })
+        $UI.UpdPill.ToolTip = $(if ($tg.Count) { ($tg -join '  ·  ') + '. Your settings carry over.' } else { 'Your settings carry over.' })
+    } else {
+        $UI.UpdPillText.Text = 'Updated to ' + $AppVersion + '  ·  What''s new'
+        $UI.UpdPill.ToolTip = 'See what changed in this version'
+        $updDoneTimer.Stop(); $updDoneTimer.Start()
+    }
+    # the credit steps aside, the pill rises into its place
+    Keys $UI.CreditRow $OP @(@(0, $UI.CreditRow.Opacity), @(220, 0, 'Soft'))
+    Keys $UI.CreditY $TY @(@(0, 0), @(260, -6, 'Out'))
+    $UI.CreditRow.IsHitTestVisible = $false
+    $UI.UpdPill.Visibility = 'Visible'
+    Keys $UI.UpdPill $OP @(@(0, 0), @(160, 0, 'Linear'), @(460, 1, 'Soft'))
+    Keys $UI.UpdPillY $TY @(@(0, 8), @(160, 8, 'Linear'), @(560, 0, 'Back'))
+    # the symbol breathes in its colour
+    $gp = New-Object Windows.Media.Animation.DoubleAnimation
+    $gp.From = 5; $gp.To = 14; $gp.AutoReverse = $true; $gp.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    $gp.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1100)); $gp.EasingFunction = New-Ease 'Soft'
+    $UI.UpdMarkGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $gp)
+    # and the dot on the folded pill, pulsing gently
+    $UI.UpdDot.Visibility = 'Visible'
+    $dp = New-Object Windows.Media.Animation.DoubleAnimation
+    $dp.From = 0.55; $dp.To = 1; $dp.AutoReverse = $true; $dp.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    $dp.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1100)); $dp.EasingFunction = New-Ease 'Soft'
+    $UI.UpdDot.BeginAnimation($OP, $dp)
+}
+function Hide-UpdatePill {
+    $script:UpdState = ''
+    $updDoneTimer.Stop()
+    Keys $UI.UpdPill $OP @(@(0, $UI.UpdPill.Opacity), @(220, 0, 'Soft'))
+    Keys $UI.UpdPillY $TY @(@(0, 0), @(260, 6, 'Out'))
+    $UI.UpdDot.BeginAnimation($OP, $null); $UI.UpdDot.Visibility = 'Collapsed'
+    $UI.CreditRow.IsHitTestVisible = $true
+    Keys $UI.CreditRow $OP @(@(0, 0), @(200, 0, 'Linear'), @(480, 1, 'Soft'))
+    Keys $UI.CreditY $TY @(@(0, 6), @(200, 6, 'Linear'), @(520, 0, 'Out'))
+    $updPillGone.Stop(); $updPillGone.Start()
+}
+$updPillGone = New-Object Windows.Threading.DispatcherTimer
+$updPillGone.Interval = [TimeSpan]::FromMilliseconds(300)
+$updPillGone.Add_Tick({ $updPillGone.Stop(); if (-not $UpdState) { $UI.UpdPill.Visibility = 'Collapsed' } })
+# the blue "updated" pill tidies itself away after a minute if you don't open it
+$updDoneTimer = New-Object Windows.Threading.DispatcherTimer
+$updDoneTimer.Interval = [TimeSpan]::FromSeconds(60)
+$updDoneTimer.Add_Tick({ $updDoneTimer.Stop(); if ($UpdState -eq 'done') { Hide-UpdatePill } })
+$UI.UpdPill.Add_Click({
+    if ($UpdState -eq 'done') { Hide-UpdatePill; Show-View 'News'; return }
+    if ($UpdState -ne 'ready') { return }
+    # installing: the symbol spins while the new version goes in, then Unmusique restarts
+    $script:UpdState = 'installing'
+    $UI.UpdPill.IsEnabled = $false
+    $UI.UpdPillText.Text = 'Updating...'
+    Tween $UI.UpdMarkRot ([Windows.Media.RotateTransform]::AngleProperty) 0 360 900 0 'Linear' -Forever
+    $UI.UpdPill.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
+    if (-not (Apply-Update)) {
+        $UI.UpdMarkRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
+        $UI.UpdPillText.Text = "Couldn't update - click to try again"
+        $UI.UpdPill.IsEnabled = $true; $script:UpdState = 'ready'
+        $Upd.Ready = $true
+    }
+})
+$UI.CreditName.Add_MouseEnter({ $UI.CreditName.Foreground = Brush '#FFFFFF' })
+$UI.CreditName.Add_MouseLeave({ $UI.CreditName.Foreground = Brush '#9C99A8' })
+$UI.CreditName.Add_MouseLeftButtonUp({ param($src, $e) try { Start-Process $MakerUrl } catch {}; $e.Handled = $true })
+$UI.CreditName.ToolTip = 'Open xarp on Discord'
+$UI.NewsBackBtn.Add_Click({ Show-View 'Player' })
+# what's new: this version's notes, one line each, in blue
+function Build-News {
+    $UI.NewsTitle.Text = 'What''s new in ' + $AppVersion
+    $UI.NewsList.Children.Clear()
+    $card = New-Object Windows.Controls.Border
+    $card.CornerRadius = New-Object Windows.CornerRadius(14); $card.Background = Brush '#123B8EFF'; $card.BorderBrush = Brush '#283B8EFF'
+    $card.BorderThickness = New-Object Windows.Thickness(1); $card.Padding = New-Object Windows.Thickness(14, 8, 14, 8)
+    $inner = New-Object Windows.Controls.StackPanel; $card.Child = $inner
+    $lines = @(([string]$AppNotes) -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if (-not $lines.Count) { $lines = @('Fixes and improvements') }
+    $ni = 0
+    foreach ($ln in $lines) {
+        $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 6, 0, 6)
+        $dotN = New-Object Windows.Shapes.Ellipse; $dotN.Width = 6; $dotN.Height = 6; $dotN.Fill = Brush '#5AA8FF'
+        $dotN.VerticalAlignment = 'Top'; $dotN.HorizontalAlignment = 'Left'; $dotN.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
+        $nt = New-Object Windows.Controls.TextBlock; $nt.Text = ($ln -replace '^[-\u2022]\s*', ''); $nt.TextWrapping = 'Wrap'
+        $nt.Foreground = Brush '#DCE9FF'; $nt.FontSize = 12; $nt.Margin = New-Object Windows.Thickness(14, 0, 0, 0)
+        [void]$row.Children.Add($dotN); [void]$row.Children.Add($nt)
+        $rt = New-Object Windows.Media.TranslateTransform 0, 8; $row.RenderTransform = $rt
+        Keys $row $OP @(@(0, 0), @((120 + $ni * 70), 0, 'Linear'), @((420 + $ni * 70), 1, 'Soft'))
+        Tween $rt $TY 8 0 420 (120 + $ni * 70) 'Out'
+        [void]$inner.Children.Add($row); $ni++
+    }
+    [void]$UI.NewsList.Children.Add($card)
+    [void]$UI.NewsList.Children.Add((New-Credit))
+}
 try {
     if (Test-Path $LastVerPath) { $JustUpdated = ((Get-Content -Path $LastVerPath -Raw).Trim() -ne $AppVersion) }
     Set-Content -Path $LastVerPath -Value $AppVersion
@@ -5676,9 +5879,9 @@ $updTimer = New-Object Windows.Threading.DispatcherTimer
 $updTimer.Interval = [TimeSpan]::FromSeconds(5)
 $updTimer.Add_Tick({
     $script:UpdTicks++
-    if ($UpdTicks -eq 1 -and $JustUpdated) { Show-UpdatePrompt -Done }
+    if ($UpdTicks -eq 1 -and $JustUpdated) { Show-UpdatePill 'done' }
     if ($S.AutoUpdate -and ($UpdTicks -eq 3 -or ($UpdTicks % 4320) -eq 0)) { Start-UpdateCheck }      # ~15 s after start, then every 6 h
-    if ($Upd.Ready -and $Upd.Prompted -ne $Upd.Version -and -not $UpdWin) { $Upd.Prompted = $Upd.Version; Show-UpdatePrompt }
+    if ($Upd.Ready -and $Upd.Prompted -ne $Upd.Version) { $Upd.Prompted = $Upd.Version; Show-UpdatePill 'ready' }
 })
 $updTimer.Start()
 
