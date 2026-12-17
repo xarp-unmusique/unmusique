@@ -1,6 +1,8 @@
-tags: New features, Visual polish
-- Make the minimized logo yours (Settings > Minimized logo), with a live preview over a light and a dark background:
-- Style: Solid, Glass (see-through tinted glass with a light sheen), Neon (a faint body inside a bright glow) or Transparent
-- Colour: the album cover's colour (changes with each song), your accent colour, or one of nine colours, plus a Two-tone option that blends into a neighbouring shade. Every style follows the colour you pick
-- Opacity (100% down to 50%), Glow (off, soft, strong) and Shadow
-- Steadier pulse: new "Pulse with" setting. Tempo gives exactly one evenly spaced pulse per beat at the song's BPM (real beats only nudge it into line, they never add extra pulses). Music makes the logo swell and settle smoothly with the sound itself
+tags: New features, Bug fixes
+Community presets: browse EQ presets other listeners shared, try one with a click, save it to yours, or publish your own. Look for the gold Community button in the EQ, the full EQ and its preset list.
+Per-app EQ (new green section in Settings): Spotify, Browser and All audio EQs can all play at the same time with a free virtual audio cable. Explains why the download is needed and walks you through it.
+The EQ no longer switches by itself; the corner button just picks which EQ you're editing.
+Minimized logo: new Style setting with Mi amor, Fete de la vanille and Ciao (a snake that circles the logo while music plays). Each has its own colours, or use the album / any colour.
+The card now shows what's actually playing it: iTunes, Apple Music, VLC, Deezer, SoundCloud or YouTube in your browser, and more.
+Clicking xarp in the credit now opens the Discord profile.
+App volume keeps working when an app plays through a virtual cable.
