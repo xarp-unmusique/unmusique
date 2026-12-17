@@ -897,6 +897,8 @@ $xaml = @'
       </TextBlock>
     </Grid>
 
+    <!-- effects layer for the opening animation -->
+    <Canvas x:Name="Fx" IsHitTestVisible="False"/>
     <!-- opening animation: just the logo -->
     <Grid x:Name="Splash" IsHitTestVisible="False">
       <Grid x:Name="SplashHolder" Width="170" Height="170" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="101,150,0,0"
@@ -936,7 +938,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
-               'Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
+               'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
     $UI[$n] = $window.FindName($n)
 }
 
@@ -959,6 +961,8 @@ function Load-Bitmap([string]$path) {
 function New-Ease([string]$mode) {
     if ($mode -eq 'InOut') { $e3 = New-Object Windows.Media.Animation.QuinticEase; $e3.EasingMode = 'EaseInOut' }
     elseif ($mode -eq 'Soft') { $e3 = New-Object Windows.Media.Animation.SineEase; $e3.EasingMode = 'EaseInOut' }
+    elseif ($mode -eq 'Back') { $e3 = New-Object Windows.Media.Animation.BackEase; $e3.EasingMode = 'EaseOut'; $e3.Amplitude = 0.4 }
+    elseif ($mode -eq 'In') { $e3 = New-Object Windows.Media.Animation.CubicEase; $e3.EasingMode = 'EaseIn' }
     else { $e3 = New-Object Windows.Media.Animation.QuinticEase; $e3.EasingMode = 'EaseOut' }
     return $e3
 }
@@ -990,6 +994,125 @@ function Keys($target, $prop, $frames, [switch]$Forever) {
 $OP = [Windows.UIElement]::OpacityProperty
 $TX = [Windows.Media.TranslateTransform]::XProperty
 $TY = [Windows.Media.TranslateTransform]::YProperty
+
+# ------------------------------------------------------------------ effects kit (opening, update and minimize animations)
+# Everything here is drawn on a Canvas: shockwave rings, spark bursts, orbiting arcs, a logo that slams together
+# from slices, a scan line. Each effect animates itself once and is cleared before the next sequence.
+function Tween($target, $prop, [double]$from, [double]$to, [int]$ms, [int]$delay = 0, [string]$ease = 'Out', [switch]$Forever) {
+    $tw = New-Object Windows.Media.Animation.DoubleAnimation
+    $tw.From = $from; $tw.To = $to
+    $tw.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds([Math]::Max(1, $ms)))
+    if ($delay -gt 0) { $tw.BeginTime = [TimeSpan]::FromMilliseconds($delay) }
+    if ($ease -ne 'Linear') { $tw.EasingFunction = New-Ease $ease }
+    if ($Forever) { $tw.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever }
+    $target.BeginAnimation($prop, $tw)
+}
+function Fx-Brush([string]$hex) { $fb = New-Object Windows.Media.SolidColorBrush (Col $hex); $fb.Freeze(); return $fb }
+function Fx-Place($fxCanvas, $el, [double]$x, [double]$y) {
+    [Windows.Controls.Canvas]::SetLeft($el, $x); [Windows.Controls.Canvas]::SetTop($el, $y)
+    [void]$fxCanvas.Children.Add($el)
+}
+# an expanding (or, with toS < fromS, collapsing) ring
+function Fx-Ring($fxCanvas, [double]$cx, [double]$cy, [double]$size, [string]$hex, [int]$delay, [int]$ms,
+                 [double]$fromS, [double]$toS, [double]$peak = 0.85, [double]$thick = 2, [string]$ease = 'Out') {
+    $ring = New-Object Windows.Shapes.Ellipse
+    $ring.Width = $size; $ring.Height = $size; $ring.Stroke = Fx-Brush $hex; $ring.StrokeThickness = $thick
+    $ring.Opacity = 0; $ring.IsHitTestVisible = $false
+    $ring.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+    $rs = New-Object Windows.Media.ScaleTransform $fromS, $fromS; $ring.RenderTransform = $rs
+    Fx-Place $fxCanvas $ring ($cx - $size / 2) ($cy - $size / 2)
+    Tween $rs ([Windows.Media.ScaleTransform]::ScaleXProperty) $fromS $toS $ms $delay $ease
+    Tween $rs ([Windows.Media.ScaleTransform]::ScaleYProperty) $fromS $toS $ms $delay $ease
+    Keys $ring $OP @(@(0, 0), @([Math]::Max(1, $delay), 0, 'Linear'), @(($delay + $ms * 0.18), $peak, 'Soft'), @(($delay + $ms), 0, 'Soft'))
+}
+# sparks: thin glowing streaks that fly outward and shrink
+function Fx-Burst($fxCanvas, [double]$cx, [double]$cy, [int]$count, [string[]]$hexes, [int]$delay, [double]$dist, [int]$ms = 700) {
+    for ($si = 0; $si -lt $count; $si++) {
+        $ang = (2 * [Math]::PI * $si / $count) + ((Get-Random -Minimum -100 -Maximum 100) / 100.0) * (0.5 * [Math]::PI / $count)
+        $far = $dist * (0.55 + (Get-Random -Maximum 100) / 160.0)
+        $len = 7 + (Get-Random -Maximum 10)
+        $spark = New-Object Windows.Shapes.Rectangle
+        $spark.Width = 2.2; $spark.Height = $len; $spark.RadiusX = 1.1; $spark.RadiusY = 1.1
+        $spark.Fill = Fx-Brush $hexes[$si % $hexes.Count]; $spark.Opacity = 0; $spark.IsHitTestVisible = $false
+        $spark.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+        $sg = New-Object Windows.Media.TransformGroup
+        $ssc = New-Object Windows.Media.ScaleTransform 1, 1
+        $srot = New-Object Windows.Media.RotateTransform ($ang * 180 / [Math]::PI + 90)
+        $smv = New-Object Windows.Media.TranslateTransform 0, 0
+        $sg.Children.Add($ssc); $sg.Children.Add($srot); $sg.Children.Add($smv); $spark.RenderTransform = $sg
+        Fx-Place $fxCanvas $spark ($cx - 1.1) ($cy - $len / 2)
+        $sd = $delay + (Get-Random -Maximum 70)
+        $sms = [int]($ms * (0.75 + (Get-Random -Maximum 50) / 100.0))
+        Tween $smv $TX ([Math]::Cos($ang) * 10) ([Math]::Cos($ang) * $far) $sms $sd 'Out'
+        Tween $smv $TY ([Math]::Sin($ang) * 10) ([Math]::Sin($ang) * $far) $sms $sd 'Out'
+        Tween $ssc ([Windows.Media.ScaleTransform]::ScaleYProperty) 1.6 0.15 $sms $sd 'Out'
+        Keys $spark $OP @(@(0, 0), @([Math]::Max(1, $sd), 0, 'Linear'), @(($sd + 60), 1, 'Linear'), @(($sd + $sms), 0, 'Soft'))
+    }
+}
+# a glowing arc sweeping around a centre; with -Forever it keeps orbiting
+function Fx-Arc($fxCanvas, [double]$cx, [double]$cy, [double]$r, [string]$hex, [int]$delay, [int]$ms,
+                [double]$sweep = 110, [double]$spin = 360, [double]$peak = 0.9, [double]$thick = 2, [switch]$Forever) {
+    $a1 = $sweep * [Math]::PI / 180
+    $fig = New-Object Windows.Media.PathFigure
+    $fig.StartPoint = New-Object Windows.Point((2 * $r), $r)
+    $seg = New-Object Windows.Media.ArcSegment((New-Object Windows.Point(($r + $r * [Math]::Cos($a1)), ($r + $r * [Math]::Sin($a1)))),
+                                               (New-Object Windows.Size($r, $r)), 0, ($sweep -gt 180), 'Clockwise', $true)
+    $fig.Segments.Add($seg)
+    $geo = New-Object Windows.Media.PathGeometry; $geo.Figures.Add($fig)
+    $arc = New-Object Windows.Shapes.Path
+    $arc.Data = $geo; $arc.Width = 2 * $r; $arc.Height = 2 * $r; $arc.StrokeThickness = $thick
+    $arc.StrokeStartLineCap = 'Round'; $arc.StrokeEndLineCap = 'Round'; $arc.IsHitTestVisible = $false; $arc.Opacity = 0
+    $ag = New-Object Windows.Media.LinearGradientBrush
+    $ag.StartPoint = New-Object Windows.Point(1, 0.5); $ag.EndPoint = New-Object Windows.Point(0.2, 1)
+    $ag.GradientStops.Add((New-Object Windows.Media.GradientStop((Col $hex), 0)))
+    $ag.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#00' + $hex.TrimStart('#').Substring([Math]::Max(0, $hex.TrimStart('#').Length - 6)))), 1)))
+    $arc.Stroke = $ag
+    $arc.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+    $arot = New-Object Windows.Media.RotateTransform 0; $arc.RenderTransform = $arot
+    Fx-Place $fxCanvas $arc ($cx - $r) ($cy - $r)
+    $angP = [Windows.Media.RotateTransform]::AngleProperty
+    if ($Forever) {
+        Tween $arot $angP 0 $spin $ms $delay 'Linear' -Forever
+        Tween $arc $OP 0 $peak 700 $delay 'Soft'
+    } else {
+        Tween $arot $angP 0 $spin $ms $delay 'Out'
+        Keys $arc $OP @(@(0, 0), @([Math]::Max(1, $delay), 0, 'Linear'), @(($delay + $ms * 0.2), $peak, 'Soft'), @(($delay + $ms), 0, 'Soft'))
+    }
+}
+# the logo arrives as horizontal slices that slam in from alternating sides and lock together
+function Fx-Slices($holder, [scriptblock]$make, [int]$n, [double]$w, [double]$h, [int]$delay, [int]$stagger, [double]$off, [int]$lock, [int]$ms = 420) {
+    $band = $h / $n
+    for ($bi = 0; $bi -lt $n; $bi++) {
+        $piece = & $make
+        $piece.IsHitTestVisible = $false
+        $piece.Clip = New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0, ($bi * $band - 0.5), $w, ($band + 1))))
+        $pm = New-Object Windows.Media.TranslateTransform 0, 0; $piece.RenderTransform = $pm
+        $piece.Opacity = 0
+        [void]$holder.Children.Add($piece)
+        $side = $(if ($bi % 2) { 1 } else { -1 })
+        $pd = $delay + $bi * $stagger
+        Tween $pm $TX ($side * $off * (0.8 + 0.4 * (($bi * 37) % 10) / 10.0)) 0 $ms $pd 'Out'
+        Keys $piece $OP @(@(0, 0), @([Math]::Max(1, $pd), 0, 'Linear'), @(($pd + 110), 1, 'Soft'), @($lock, 1, 'Linear'), @(($lock + 40), 0, 'Linear'))
+    }
+}
+# a bright line that scans down over the logo while it assembles
+function Fx-Scan($holder, [double]$w, [double]$h, [int]$delay, [int]$ms, [string]$hex = '#FFFFFF') {
+    $line = New-Object Windows.Shapes.Rectangle
+    $line.Height = 2; $line.Width = $w * 1.1; $line.VerticalAlignment = 'Top'; $line.IsHitTestVisible = $false; $line.Opacity = 0
+    $lg = New-Object Windows.Media.LinearGradientBrush
+    $lg.StartPoint = New-Object Windows.Point(0, 0.5); $lg.EndPoint = New-Object Windows.Point(1, 0.5)
+    $core = $hex.TrimStart('#'); $core = $core.Substring([Math]::Max(0, $core.Length - 6))
+    $lg.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#00' + $core)), 0)))
+    $lg.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#FF' + $core)), 0.5)))
+    $lg.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#00' + $core)), 1)))
+    $line.Fill = $lg
+    $line.Effect = New-Object Windows.Media.Effects.DropShadowEffect -Property @{ Color = (Col ('#' + $core)); BlurRadius = 12; ShadowDepth = 0; Opacity = 1 }
+    $lm = New-Object Windows.Media.TranslateTransform 0, 0; $line.RenderTransform = $lm
+    [void]$holder.Children.Add($line)
+    Tween $lm $TY 0 $h $ms $delay 'Soft'
+    Keys $line $OP @(@(0, 0), @([Math]::Max(1, $delay), 0, 'Linear'), @(($delay + 80), 0.9, 'Soft'), @(($delay + $ms - 80), 0.9, 'Linear'), @(($delay + $ms), 0, 'Soft'))
+}
+
 
 $saveTimer = New-Object Windows.Threading.DispatcherTimer
 $saveTimer.Interval = [TimeSpan]::FromMilliseconds(50)
@@ -3090,6 +3213,7 @@ $orbXaml = @'
         <TextBlock.RenderTransform><TranslateTransform x:Name="OrbLyBY"/></TextBlock.RenderTransform>
       </TextBlock>
     </Grid>
+    <Canvas x:Name="OrbFx" IsHitTestVisible="False"/>
     <Grid x:Name="Orb" Width="64" Height="64" HorizontalAlignment="Right" Margin="0,0,24,0" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
       <Grid.RenderTransform><ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
       <Ellipse x:Name="OrbGlow" Margin="-6" Opacity="0" IsHitTestVisible="False">
@@ -3109,14 +3233,17 @@ $orbXaml = @'
         </Ellipse.Stroke>
         <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.55" Color="#000000"/></Ellipse.Effect>
       </Ellipse>
-      <Image x:Name="OrbLogo" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+      <Image x:Name="OrbLogo" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+        <Image.RenderTransform><RotateTransform x:Name="OrbLogoRot" Angle="0"/></Image.RenderTransform>
+      </Image>
+      <Ellipse x:Name="OrbFlash" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
   </Grid>
 </Window>
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY') { $OrbUI[$n] = $OrbWin.FindName($n) }
+foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash') { $OrbUI[$n] = $OrbWin.FindName($n) }
 $OrbUI.OrbLogo.Source = $markBmp
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
 $OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
@@ -3172,9 +3299,17 @@ function Collapse-Now {
     Snap $UI.CardLayer $OP 0; Snap $UI.PillLayer $OP 1
 }
 
+$orbHider = New-Object Windows.Threading.DispatcherTimer
+$orbHider.Interval = [TimeSpan]::FromMilliseconds(560)
+$orbHider.Add_Tick({ $orbHider.Stop(); if (-not $MiniOn) { $OrbWin.Hide(); $OrbUI.OrbFx.Children.Clear() } })
+$mainFxDone = New-Object Windows.Threading.DispatcherTimer
+$mainFxDone.Interval = [TimeSpan]::FromMilliseconds(520)
+$mainFxDone.Add_Tick({ $mainFxDone.Stop(); if (-not $MiniOn) { $UI.WinGrid.Effect = $null } })
+
 function Minimize-ToLogo {
     if ($MiniOn) { return }
     $script:MiniOn = $true
+    $orbHider.Stop(); $mainFxDone.Stop()
     $k = [double]$S.Scale
     $OrbScaleT.ScaleX = $k; $OrbScaleT.ScaleY = $k
     $OrbWin.Width = $ORB_W * $k; $OrbWin.Height = 112 * $k
@@ -3182,22 +3317,41 @@ function Minimize-ToLogo {
     $OrbWin.Left = $window.Left + $spot.X - $ORB_CX * $k
     $OrbWin.Top = $window.Top + $spot.Y - 56 * $k
     if ($window.IsVisible) {
-        # the card shrinks into the button while the logo pops up in its place
+        # the card gets sucked into the button: it shrinks, blurs and fades in one quick pull
         Set-ZoomCenter
-        Zoom-Main 1 0.6 200 'Out'
+        Zoom-Main 1 0.18 300 'In'
+        $mb = New-Object Windows.Media.Effects.BlurEffect; $mb.Radius = 0; $mb.RenderingBias = 'Performance'
+        $UI.WinGrid.Effect = $mb
+        Tween $mb ([Windows.Media.Effects.BlurEffect]::RadiusProperty) 0 16 300 0 'In'
         $hideMain = New-Object Windows.Media.Animation.DoubleAnimation
-        $hideMain.To = 0; $hideMain.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(170))
+        $hideMain.From = 1; $hideMain.To = 0; $hideMain.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(300))
+        $hideMain.EasingFunction = New-Ease 'In'
         $hideMain.Add_Completed({
             if (-not $MiniOn) { return }
             $window.Hide()
+            $UI.WinGrid.Effect = $null
             Snap $UI.WinGrid $OP 1; Snap $MainZoom $ZoomSX 1; Snap $MainZoom $ZoomSY 1
             Collapse-Now })
         $UI.WinGrid.BeginAnimation($OP, $hideMain)
     } else { Collapse-Now }
-    $OrbWin.BeginAnimation($OP, $null); $OrbWin.Opacity = 0
+    # the logo forms where it went: rings pull in, then it bursts into place spinning, with a flash and sparks
+    $fxc = $OrbUI.OrbFx; $fxc.Children.Clear()
+    $ocx = $ORB_CX; $ocy = 56
+    $acc = Acc
+    $OrbWin.BeginAnimation($OP, $null); $OrbWin.Opacity = 1
+    $OrbUI.Orb.Opacity = 0
     $OrbWin.Show()
-    Anim $OrbWin $OP 1 180 90
-    Pop-Orb 0.6 1 380
+    Fx-Ring $fxc $ocx $ocy 100 '#FFFFFF' 60 300 1.9 0.35 0.5 1.4 'In'
+    Fx-Ring $fxc $ocx $ocy 100 $acc 140 280 1.6 0.35 0.45 1.2 'In'
+    Keys $OrbUI.Orb $OP @(@(0, 0), @(300, 0, 'Linear'), @(340, 1, 'Linear'))
+    $OrbUI.OrbScale.BeginAnimation($OrbSX, $null); $OrbUI.OrbScale.BeginAnimation($OrbSY, $null)
+    Keys $OrbUI.OrbScale $OrbSX @(@(0, 0.15), @(300, 0.15, 'Linear'), @(780, 1, 'Back'))
+    Keys $OrbUI.OrbScale $OrbSY @(@(0, 0.15), @(300, 0.15, 'Linear'), @(780, 1, 'Back'))
+    Keys $OrbUI.OrbLogoRot ([Windows.Media.RotateTransform]::AngleProperty) @(@(0, -220), @(300, -220, 'Linear'), @(860, 0, 'Out'))
+    Keys $OrbUI.OrbFlash $OP @(@(0, 0), @(300, 0, 'Linear'), @(340, 0.9, 'Linear'), @(700, 0, 'Soft'))
+    Fx-Ring $fxc $ocx $ocy 64 '#FFFFFF' 320 600 0.8 1.7 0.8 1.8
+    Fx-Burst $fxc $ocx $ocy 12 @($acc, '#FFFFFF') 330 42 520
+    Fx-Arc $fxc $ocx $ocy 40 $acc 340 700 120 300 0.85 1.6
     Update-Orb
     $Ly.Current = -2; Update-OrbLyric $true
     Queue-Save
@@ -3205,6 +3359,7 @@ function Minimize-ToLogo {
 function Restore-FromLogo {
     if (-not $MiniOn) { return }
     $script:MiniOn = $false
+    $orbHider.Stop(); $mainFxDone.Stop()
     $k = [double]$S.Scale
     # open the card first (hidden) so the button sits exactly under the logo
     Snap $UI.WinGrid $OP 0
@@ -3216,17 +3371,32 @@ function Restore-FromLogo {
     $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - ($CARD_H + 30) * $k))
     $window.Left = $nl; $window.Top = $nt
     $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 1
-    $window.Show(); [void]$window.Activate()
-    # the logo melts away as the card grows out of it
-    Set-ZoomCenter
-    Zoom-Main 0.6 1 300 'Out'
-    Anim $UI.WinGrid $OP 1 200
-    $orbOut = New-Object Windows.Media.Animation.DoubleAnimation
-    $orbOut.To = 0; $orbOut.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(150))
-    $orbOut.Add_Completed({ if (-not $MiniOn) { $OrbWin.Hide() } })
-    $OrbWin.BeginAnimation($OP, $orbOut)
+    # the logo winds up and bursts: it spins, shrinks and flashes while a shockwave rolls out
+    $fxc = $OrbUI.OrbFx; $fxc.Children.Clear()
+    $ocx = $ORB_CX; $ocy = 56
+    $acc = Acc
+    $OrbUI.OrbScale.BeginAnimation($OrbSX, $null); $OrbUI.OrbScale.BeginAnimation($OrbSY, $null)
+    Keys $OrbUI.OrbScale $OrbSX @(@(0, $OrbUI.OrbScale.ScaleX), @(90, 1.18, 'Out'), @(300, 0.1, 'In'))
+    Keys $OrbUI.OrbScale $OrbSY @(@(0, $OrbUI.OrbScale.ScaleY), @(90, 1.18, 'Out'), @(300, 0.1, 'In'))
+    Tween $OrbUI.OrbLogoRot ([Windows.Media.RotateTransform]::AngleProperty) 0 240 300 0 'In'
+    Keys $OrbUI.OrbFlash $OP @(@(0, 0), @(120, 0.85, 'Soft'), @(300, 0, 'Soft'))
+    Keys $OrbUI.Orb $OP @(@(0, 1), @(240, 1, 'Linear'), @(300, 0, 'Linear'))
     Update-OrbLyric $false
-    Pop-Orb $OrbUI.OrbScale.ScaleX 0.8 150
+    Fx-Ring $fxc $ocx $ocy 90 '#FFFFFF' 200 460 0.5 1.2 0.8 2
+    Fx-Ring $fxc $ocx $ocy 90 $acc 260 420 0.5 1.15 0.5 1.2
+    Fx-Burst $fxc $ocx $ocy 10 @($acc, '#FFFFFF') 230 44 420
+    $orbHider.Start()
+    # ...and the card blooms out of that spot: springs up from small, sharpening from a blur
+    $window.Show(); [void]$window.Activate()
+    Set-ZoomCenter
+    $rb = New-Object Windows.Media.Effects.BlurEffect; $rb.Radius = 14; $rb.RenderingBias = 'Performance'
+    $UI.WinGrid.Effect = $rb
+    $MainZoom.BeginAnimation($ZoomSX, $null); $MainZoom.BeginAnimation($ZoomSY, $null)
+    Keys $MainZoom $ZoomSX @(@(0, 0.18), @(200, 0.18, 'Linear'), @(680, 1, 'Back'))
+    Keys $MainZoom $ZoomSY @(@(0, 0.18), @(200, 0.18, 'Linear'), @(680, 1, 'Back'))
+    Keys $rb ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 14), @(200, 14, 'Linear'), @(560, 0, 'Out'))
+    Keys $UI.WinGrid $OP @(@(0, 0), @(200, 0, 'Linear'), @(380, 1, 'Soft'))
+    $mainFxDone.Interval = [TimeSpan]::FromMilliseconds(620); $mainFxDone.Start()
     Queue-Save
 }
 $OrbLy = @{ Text = ''; Flip = $false }
@@ -3308,14 +3478,17 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.4.12'
+$AppVersion = '1.5.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- When Unmusique is minimized to the logo with lyrics on, the current lyric line now shows right next to it, on the left
-- Lyrics keep following the song while minimized and fade from line to line like the pill does
+- Brand new opening animation: energy rings pull in, the logo slams together from slices under a scan line, then flashes with a shockwave, sparks and sweeping arcs before spinning off into the pill with a motion trail, and the pill unfurls out of it
+- Brand new update screens: the mark charges up, assembles from slices, hits with a flash and shockwaves, and keeps two arcs orbiting it; the card springs up and its contents cascade in with a light sweep. Closing it implodes everything back into the mark
+- Brand new minimize: the card gets pulled into the button with a blur, and the logo forms out of collapsing rings with a spin, flash and sparks
+- Brand new restore: the logo winds up and bursts with a shockwave as the card springs back out of it, sharpening from a blur
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
+$UpdUU = $null
 $Upd = [hashtable]::Synchronized(@{ Busy = $false; Ready = $false; Version = ''; Notes = ''; Tags = @(); Staged = $null; Error = ''; Prompted = '' })
 function Start-UpdateCheck {
     if ($Upd.Busy -or $Upd.Ready) { return }
@@ -3440,13 +3613,26 @@ $updXaml = @'
           </LinearGradientBrush>
         </Rectangle.Fill>
       </Rectangle>
+      <Rectangle x:Name="MarkFlash" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
+    <!-- effects layer: rings, sparks, orbiting arcs -->
+    <Canvas x:Name="Fx" IsHitTestVisible="False"/>
     <!-- the prompt card -->
     <Border x:Name="Card" VerticalAlignment="Bottom" Margin="10,0,10,10" CornerRadius="22" Padding="22,20,22,20" Opacity="0"
             Background="#F20B0B0E" BorderBrush="#40FF3B4E" BorderThickness="1">
       <Border.RenderTransform><TranslateTransform x:Name="CardY" Y="24"/></Border.RenderTransform>
       <Border.Effect><DropShadowEffect Color="#FF2A3A" BlurRadius="30" ShadowDepth="0" Opacity="0.35"/></Border.Effect>
-      <StackPanel>
+      <Grid>
+      <!-- a light sweep that runs across the card once it lands -->
+      <Rectangle x:Name="CardSheen" IsHitTestVisible="False" Opacity="0">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.6">
+            <LinearGradientBrush.RelativeTransform><TranslateTransform x:Name="CardSheenX" X="-1.2"/></LinearGradientBrush.RelativeTransform>
+            <GradientStop Color="#00FFFFFF" Offset="0.38"/><GradientStop Color="#22FFFFFF" Offset="0.5"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <StackPanel x:Name="CardBody">
         <TextBlock Text="Update available" Foreground="#FFFFFF" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center"/>
         <TextBlock x:Name="Ver" Foreground="#FF8A94" FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
         <WrapPanel x:Name="Tags" HorizontalAlignment="Center" Margin="0,14,0,2"/>
@@ -3463,6 +3649,7 @@ $updXaml = @'
           </Button>
         </StackPanel>
       </StackPanel>
+      </Grid>
     </Border>
   </Grid>
 </Window>
@@ -3478,20 +3665,20 @@ function Show-UpdatePrompt([switch]$Done) {
     }
     $uw = [Windows.Markup.XamlReader]::Parse($xml)
     $UU = @{}
-    foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','Card','CardY','Ver','Tags','NotesBox','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
+    foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','MarkFlash','Fx','CardBody','CardSheen','CardSheenX','Card','CardY','Ver','Tags','NotesBox','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
     # the mark's shape, filled red
     $markPng = Join-Path $AppDir 'mark.png'
     if (Test-Path $markPng) {
         $mb = New-Object Windows.Media.Imaging.BitmapImage
         $mb.BeginInit(); $mb.UriSource = New-Object Uri $markPng; $mb.CacheOption = 'OnLoad'; $mb.EndInit()
         $ib = New-Object Windows.Media.ImageBrush $mb; $ib.Stretch = 'Uniform'
-        $UU.MarkRed.OpacityMask = $ib
+        $UU.MarkRed.OpacityMask = $ib; $UU.MarkFlash.OpacityMask = $ib
     }
     if ($Done) {
         $UU.Ver.Text = 'Now on v' + $AppVersion
         $UU.Notes.Text = $(if ($AppNotes.Trim()) { $AppNotes.Trim() } else { 'Fixes and improvements.' })
         $UU.Later.Visibility = 'Collapsed'; $UU.Install.Content = 'Got it'; $UU.Tags.Visibility = 'Collapsed'
-        $UU.Install.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
+        $UU.Install.Add_Click({ Close-UpdWin })
     } else {
         $UU.Ver.Text = 'v' + $AppVersion + '  >  v' + $Upd.Version
         # the red prompt only sums the update up ("Bug fixes", "New features"...); the full list shows in the blue window afterwards
@@ -3511,28 +3698,86 @@ function Show-UpdatePrompt([switch]$Done) {
         }
         $UU.NotesBox.Visibility = 'Collapsed'
     }
-    $UU.Later.Add_Click({ param($src, $e) $w = [Windows.Window]::GetWindow($src); $w.Close() })
+    $UU.Later.Add_Click({ Close-UpdWin })
     if (-not $Done) {
         $UU.Install.Add_Click({ param($src, $e)
             $src.IsEnabled = $false; $src.Content = 'Installing...'
+            Tween $UpdUU.MarkRot ([Windows.Media.RotateTransform]::AngleProperty) 0 360 900 0 'Linear' -Forever
+            $UpdUU.Fx.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
             if (-not (Apply-Update)) { $src.Content = 'Already up to date' }
         })
     }
     $uw.Add_MouseLeftButtonDown({ param($src, $e) try { $src.DragMove() } catch {} })
     $uw.Add_Closed({ $script:UpdWin = $null })
     $script:UpdWin = $uw
+    $script:UpdUU = $UU
     $uw.Show()
-    # spin in (like the opening animation), then a slow red pulse; the card rises in after
+    $uw.UpdateLayout()
+    # colours for this variant (red = update available, blue = updated)
+    $hot = $(if ($Done) { '#3B8EFF' } else { '#FF3B4E' }); $soft = $(if ($Done) { '#8AC4FF' } else { '#FF8A94' })
     $sx = [Windows.Media.ScaleTransform]::ScaleXProperty; $sy = [Windows.Media.ScaleTransform]::ScaleYProperty
-    Anim $UU.Mark $OP 1 500 0 'Soft'
-    Anim $UU.MarkScale $sx 1 900 0 'Out'; Anim $UU.MarkScale $sy 1 900 0 'Out'
-    Anim $UU.MarkRot ([Windows.Media.RotateTransform]::AngleProperty) 0 1000 0 'Out'
+    $angP = [Windows.Media.RotateTransform]::AngleProperty
+    $mc = $UU.Mark.TranslatePoint((New-Object Windows.Point(75, 75)), $uw.Content)
+    $cx = $mc.X; $cy = $mc.Y
+    $lock = 820
+    # 1) energy gathers: rings collapse inward and a charge line circles once
+    $UU.Mark.BeginAnimation($OP, $null); $UU.Mark.Opacity = 1
+    $UU.MarkRed.Opacity = 0
+    foreach ($ri in 0, 1, 2) { Fx-Ring $UU.Fx $cx $cy 180 $soft (30 + $ri * 100) 540 2.2 0.3 0.55 1.4 'InOut' }
+    Fx-Arc $UU.Fx $cx $cy 92 $hot 60 700 300 340 0.8 1.6
+    # 2) the mark slams together from slices, tilting into place, with a scan line
+    $mkU = { $pc = New-Object Windows.Shapes.Rectangle; $pc.Width = 150; $pc.Height = 150
+             $pc.Fill = $UU.MarkRed.Fill; $pc.OpacityMask = $UU.MarkRed.OpacityMask; $pc }
+    Fx-Slices $UU.Mark $mkU 6 150 150 380 44 150 $lock 440
+    Fx-Scan $UU.Mark 150 150 400 560 $soft
+    Keys $UU.MarkRed $OP @(@(0, 0), @($lock, 0, 'Linear'), @(($lock + 30), 1, 'Linear'))
+    Keys $UU.MarkScale $sx @(@(0, 1.3), @(380, 1.3, 'Linear'), @(($lock + 160), 1, 'Back'))
+    Keys $UU.MarkScale $sy @(@(0, 1.3), @(380, 1.3, 'Linear'), @(($lock + 160), 1, 'Back'))
+    Keys $UU.MarkRot $angP @(@(0, -28), @(380, -28, 'Linear'), @(($lock + 160), 0, 'Back'))
+    # 3) impact: white flash, two shockwaves, sparks; then two arcs keep orbiting while the prompt is open
+    Keys $UU.MarkFlash $OP @(@(0, 0), @($lock, 0, 'Linear'), @(($lock + 40), 0.95, 'Linear'), @(($lock + 420), 0, 'Soft'))
+    Fx-Ring $UU.Fx $cx $cy 150 '#FFFFFF' $lock 620 0.5 1.9 0.9 2.2
+    Fx-Ring $UU.Fx $cx $cy 150 $hot ($lock + 80) 820 0.5 2.6 0.6 1.4
+    Fx-Burst $UU.Fx $cx $cy 26 @($hot, $soft, '#FFFFFF') ($lock + 10) 150 780
+    Fx-Arc $UU.Fx $cx $cy 86 $soft ($lock + 200) 3400 100 360 0.55 1.6 -Forever
+    Fx-Arc $UU.Fx $cx $cy 98 $hot ($lock + 350) 5200 60 -360 0.4 1.2 -Forever
     $pulse = New-Object Windows.Media.Animation.DoubleAnimation
     $pulse.From = 22; $pulse.To = 58; $pulse.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1300))
     $pulse.AutoReverse = $true; $pulse.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-    $pulse.BeginTime = [TimeSpan]::FromMilliseconds(900)
+    $pulse.BeginTime = [TimeSpan]::FromMilliseconds($lock + 100)
     $UU.MarkGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $pulse)
-    Anim $UU.Card $OP 1 420 650 'Soft'; Anim $UU.CardY $TY 0 520 650 'Out'
+    # 4) the card rises, then its contents cascade in one by one and a light sweeps across it
+    $UU.CardY.Y = 34
+    Anim $UU.Card $OP 1 380 ($lock + 40) 'Soft'; Anim $UU.CardY $TY 0 620 ($lock + 40) 'Back'
+    $ci = 0
+    foreach ($kid in @($UU.CardBody.Children)) {
+        if ($kid.Visibility -ne 'Visible') { continue }
+        $kt = New-Object Windows.Media.TranslateTransform 0, 12; $kid.RenderTransform = $kt
+        $kd = $lock + 200 + $ci * 70
+        Keys $kid $OP @(@(0, 0), @($kd, 0, 'Linear'), @(($kd + 300), 1, 'Soft'))
+        Tween $kt $TY 12 0 420 $kd 'Out'
+        $ci++
+    }
+    $UU.CardSheen.Opacity = 1
+    Tween $UU.CardSheenX $TX -1.2 1.2 1100 ($lock + 520) 'Soft'
+}
+# the prompt leaves by imploding back into the mark
+$updCloser = New-Object Windows.Threading.DispatcherTimer
+$updCloser.Interval = [TimeSpan]::FromMilliseconds(460)
+$updCloser.Add_Tick({ $updCloser.Stop(); if ($UpdWin) { try { $UpdWin.Close() } catch {} } })
+function Close-UpdWin {
+    if (-not $UpdWin -or -not $UpdUU) { return }
+    if ($updCloser.IsEnabled) { return }
+    $u = $UpdUU
+    $mc = $u.Mark.TranslatePoint((New-Object Windows.Point(75, 75)), $UpdWin.Content)
+    Anim $u.Card $OP 0 220 0 'Soft'; Anim $u.CardY $TY 26 300 0 'In'
+    Anim $u.MarkScale ([Windows.Media.ScaleTransform]::ScaleXProperty) 0.2 380 60 'In'
+    Anim $u.MarkScale ([Windows.Media.ScaleTransform]::ScaleYProperty) 0.2 380 60 'In'
+    Anim $u.MarkRot ([Windows.Media.RotateTransform]::AngleProperty) 120 380 60 'In'
+    Anim $u.Mark $OP 0 200 240 'Soft'
+    foreach ($fk in @($u.Fx.Children)) { Anim $fk $OP 0 200 }
+    Fx-Ring $u.Fx $mc.X $mc.Y 150 '#FFFFFF' 60 380 1.6 0.2 0.6 1.6 'In'
+    $updCloser.Start()
 }
 $LastVerPath = Join-Path $DataDir 'last-version.txt'
 $JustUpdated = $false
@@ -3553,33 +3798,76 @@ $updTimer.Start()
 
 # ------------------------------------------------------------------ opening animation
 $introTimer = New-Object Windows.Threading.DispatcherTimer
-$introTimer.Interval = [TimeSpan]::FromMilliseconds(2150)
-$introTimer.Add_Tick({ $introTimer.Stop(); $UI.Splash.Visibility = 'Collapsed'; $mediaTimer.Start(); $volTimer.Start(); Update-FloatLyric -Force
+$introTimer.Interval = [TimeSpan]::FromMilliseconds(2750)
+$introTimer.Add_Tick({ $introTimer.Stop(); $UI.Splash.Visibility = 'Collapsed'; $UI.Fx.Children.Clear(); $mediaTimer.Start(); $volTimer.Start(); Update-FloatLyric -Force
     if ($S.Mini) { Minimize-ToLogo } })
 
 function Start-Intro {
     $UI.WinGrid.UpdateLayout()
+    $UI.Fx.Children.Clear()
     # where the logo lands: the artwork spot on the left of the pill
     $land = $UI.PillArtBox.TranslatePoint((New-Object Windows.Point(21, 21)), $UI.WinGrid)
     $from = $UI.SplashHolder.TranslatePoint((New-Object Windows.Point(85, 85)), $UI.WinGrid)
     $dx = $land.X - $from.X; $dy = $land.Y - $from.Y
+    $cx = $from.X; $cy = $from.Y
     $end = 42.0 / 170.0
     $sx = [Windows.Media.ScaleTransform]::ScaleXProperty; $sy = [Windows.Media.ScaleTransform]::ScaleYProperty
     $ang = [Windows.Media.RotateTransform]::AngleProperty
+    $lock = 780; $fly = 1550; $arrive = 2250
+    $chrome = @('#FFFFFF', '#E6E8EF', '#A9AEC0')
 
-    # 1) the logo appears alone, settling in with a turn  2) a chrome glint crosses it
-    # 3) it spins a full turn while shrinking into the pill, which fades in around it
-    Keys $UI.SplashHolder $OP     @(@(0, 0), @(520, 1, 'Out'), @(1900, 1, 'Linear'), @(2080, 0, 'Out'))
-    Keys $UI.SplashScale $sx      @(@(0, 0.55), @(780, 1, 'Out'), @(1200, 1, 'Linear'), @(2050, $end, 'InOut'))
-    Keys $UI.SplashScale $sy      @(@(0, 0.55), @(780, 1, 'Out'), @(1200, 1, 'Linear'), @(2050, $end, 'InOut'))
-    Keys $UI.SplashRot $ang       @(@(0, -120), @(780, 0, 'Out'), @(1200, 0, 'Linear'), @(2050, 360, 'InOut'))
-    Keys $UI.SplashMove $TX       @(@(0, 0), @(1200, 0, 'Linear'), @(2050, $dx, 'InOut'))
-    Keys $UI.SplashMove $TY       @(@(0, 0), @(1200, 0, 'Linear'), @(2050, $dy, 'InOut'))
-    Keys $UI.SplashGlow ([Windows.Media.Effects.DropShadowEffect]::OpacityProperty) @(@(0, 0), @(180, 0, 'Linear'), @(800, 0.55, 'Soft'), @(1250, 0.55, 'Linear'), @(1950, 0, 'Soft'))
-    Keys $UI.SplashSheenX $TX     @(@(0, -1.3), @(470, -1.3, 'Linear'), @(1180, 1.3, 'Soft'))
-    Keys $UI.SplashSheenX $TY     @(@(0, -1.3), @(470, -1.3, 'Linear'), @(1180, 1.3, 'Soft'))
-    Keys $UI.Shell $OP            @(@(0, 0), @(1500, 0, 'Linear'), @(2000, 1, 'Out'))
-    Keys $UI.PillArtBox $OP       @(@(0, 0), @(1980, 0, 'Linear'), @(2150, 1, 'Out'))
+    # 1) energy gathers: rings collapse onto the centre
+    foreach ($ri in 0, 1, 2) { Fx-Ring $UI.Fx $cx $cy 190 '#FFFFFF' (40 + $ri * 95) 520 2.1 0.3 0.45 1.4 'InOut' }
+    # 2) the logo slams together from slices while a scan line runs over it
+    $mk = { $pc = New-Object Windows.Controls.Image; $pc.Source = $markBmp; $pc.Stretch = 'Uniform'; $pc.Width = 170; $pc.Height = 170
+            [Windows.Media.RenderOptions]::SetBitmapScalingMode($pc, 'HighQuality'); $pc }
+    Fx-Slices $UI.SplashHolder $mk 7 170 170 300 42 130 $lock 430
+    Fx-Scan $UI.SplashHolder 170 170 320 560
+    Keys $UI.SplashMark $OP       @(@(0, 0), @($lock, 0, 'Linear'), @(($lock + 30), 1, 'Linear'))
+    Keys $UI.SplashHolder $OP     @(@(0, 0), @(280, 0, 'Linear'), @(330, 1, 'Linear'), @(($arrive - 90), 1, 'Linear'), @(($arrive + 40), 0, 'Out'))
+    Keys $UI.SplashScale $sx      @(@(0, 1.2), @(300, 1.2, 'Linear'), @(($lock + 140), 1, 'Back'), @($fly, 1, 'Linear'), @($arrive, $end, 'InOut'))
+    Keys $UI.SplashScale $sy      @(@(0, 1.2), @(300, 1.2, 'Linear'), @(($lock + 140), 1, 'Back'), @($fly, 1, 'Linear'), @($arrive, $end, 'InOut'))
+    Keys $UI.SplashRot $ang       @(@(0, 0), @($fly, 0, 'Linear'), @($arrive, 360, 'InOut'))
+    Keys $UI.SplashMove $TX       @(@(0, 0), @($fly, 0, 'Linear'), @($arrive, $dx, 'InOut'))
+    Keys $UI.SplashMove $TY       @(@(0, 0), @($fly, 0, 'Linear'), @($arrive, $dy, 'InOut'))
+    # 3) impact: a flash, two shockwaves, a ring of sparks and two arcs whipping round it
+    Keys $UI.SplashGlow ([Windows.Media.Effects.DropShadowEffect]::OpacityProperty) @(@(0, 0), @(($lock - 10), 0, 'Linear'), @(($lock + 40), 1, 'Out'), @(($lock + 420), 0.5, 'Soft'), @(($fly + 100), 0.5, 'Linear'), @(($arrive - 100), 0, 'Soft'))
+    Keys $UI.SplashGlow ([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty) @(@(0, 34), @(($lock - 10), 34, 'Linear'), @(($lock + 40), 70, 'Out'), @(($lock + 500), 34, 'Soft'))
+    Fx-Ring $UI.Fx $cx $cy 170 '#FFFFFF' $lock 650 0.45 1.9 0.85 2.2
+    Fx-Ring $UI.Fx $cx $cy 170 '#C9CDDA' ($lock + 90) 800 0.45 2.5 0.45 1.1
+    Fx-Burst $UI.Fx $cx $cy 24 $chrome ($lock + 10) 150 760
+    Fx-Arc $UI.Fx $cx $cy 104 '#FFFFFF' ($lock + 30) 900 120 320 0.9 2.2
+    Fx-Arc $UI.Fx $cx $cy 118 '#A9AEC0' ($lock + 100) 950 80 -280 0.7 1.4
+    # 4) a chrome glint, then the logo spins off into the pill, leaving a motion trail
+    Keys $UI.SplashSheenX $TX     @(@(0, -1.3), @(($lock + 200), -1.3, 'Linear'), @(($lock + 800), 1.3, 'Soft'))
+    Keys $UI.SplashSheenX $TY     @(@(0, -1.3), @(($lock + 200), -1.3, 'Linear'), @(($lock + 800), 1.3, 'Soft'))
+    foreach ($gi in 1, 2, 3) {
+        $gh = New-Object Windows.Controls.Image
+        $gh.Source = $markBmp; $gh.Stretch = 'Uniform'; $gh.Width = 170; $gh.Height = 170
+        $gh.HorizontalAlignment = 'Left'; $gh.VerticalAlignment = 'Top'; $gh.Margin = $UI.SplashHolder.Margin; $gh.Opacity = 0
+        $gh.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+        $gg = New-Object Windows.Media.TransformGroup
+        $gsc = New-Object Windows.Media.ScaleTransform 1, 1; $grt = New-Object Windows.Media.RotateTransform 0; $gmv = New-Object Windows.Media.TranslateTransform 0, 0
+        $gg.Children.Add($gsc); $gg.Children.Add($grt); $gg.Children.Add($gmv); $gh.RenderTransform = $gg
+        $UI.Splash.Children.Insert(0, $gh)
+        $lag = $gi * 48
+        Keys $gsc $sx @(@(0, 1), @(($fly + $lag), 1, 'Linear'), @(($arrive + $lag), $end, 'InOut'))
+        Keys $gsc $sy @(@(0, 1), @(($fly + $lag), 1, 'Linear'), @(($arrive + $lag), $end, 'InOut'))
+        Keys $grt $ang @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($arrive + $lag), 360, 'InOut'))
+        Keys $gmv $TX @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($arrive + $lag), $dx, 'InOut'))
+        Keys $gmv $TY @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($arrive + $lag), $dy, 'InOut'))
+        Keys $gh $OP @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($fly + $lag + 160), (0.42 / $gi), 'Soft'), @(($arrive + $lag), 0, 'Soft'))
+    }
+    # 5) touchdown: the pill unfurls sideways out of the logo with a small shockwave
+    $ShellPop = New-Object Windows.Media.ScaleTransform 0.12, 0.7
+    $ShellPop.CenterX = 30; $ShellPop.CenterY = 30
+    $UI.Shell.RenderTransform = $ShellPop
+    Keys $ShellPop $sx            @(@(0, 0.12), @(($arrive - 60), 0.12, 'Linear'), @(($arrive + 420), 1, 'Back'))
+    Keys $ShellPop $sy            @(@(0, 0.7), @(($arrive - 60), 0.7, 'Linear'), @(($arrive + 300), 1, 'Back'))
+    Keys $UI.Shell $OP            @(@(0, 0), @(($arrive - 120), 0, 'Linear'), @(($arrive + 120), 1, 'Out'))
+    Keys $UI.PillArtBox $OP       @(@(0, 0), @(($arrive - 30), 0, 'Linear'), @(($arrive + 80), 1, 'Out'))
+    Fx-Ring $UI.Fx $land.X $land.Y 60 '#FFFFFF' ($arrive - 20) 620 0.5 2.0 0.7 1.6
+    Fx-Burst $UI.Fx $land.X $land.Y 10 $chrome ($arrive - 10) 46 520
     $introTimer.Start()
 }
 
@@ -3593,7 +3881,7 @@ $window.Add_ContentRendered({
         Start-Intro
     } catch {
         $UI.Splash.Visibility = 'Collapsed'
-        $UI.Shell.BeginAnimation($OP, $null); $UI.Shell.Opacity = 1
+        $UI.Shell.BeginAnimation($OP, $null); $UI.Shell.Opacity = 1; $UI.Shell.RenderTransform = $null
         $UI.PillArtBox.BeginAnimation($OP, $null); $UI.PillArtBox.Opacity = 1
         $mediaTimer.Start(); $frameTimer.Start()
         throw

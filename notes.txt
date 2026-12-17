@@ -1,3 +1,5 @@
-tags: New features
-- When Unmusique is minimized to the logo with lyrics on, the current lyric line now shows right next to it, on the left
-- Lyrics keep following the song while minimized and fade from line to line like the pill does
+tags: New features, Visual polish
+- Brand new opening animation: energy rings pull in, the logo slams together from slices under a scan line, then flashes with a shockwave, sparks and sweeping arcs before spinning off into the pill with a motion trail, and the pill unfurls out of it
+- Brand new update screens: the mark charges up, assembles from slices, hits with a flash and shockwaves, and keeps two arcs orbiting it; the card springs up and its contents cascade in with a light sweep. Closing it implodes everything back into the mark
+- Brand new minimize: the card gets pulled into the button with a blur, and the logo forms out of collapsing rings with a spin, flash and sparks
+- Brand new restore: the logo winds up and bursts with a shockwave as the card springs back out of it, sharpening from a blur
