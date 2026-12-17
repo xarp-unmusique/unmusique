@@ -1,6 +1,5 @@
-tags: Visual polish, Bug fixes
-- The full EQ and the widget are now one connected panel: no gap, square corners where they join, same height
-- The full EQ now uses the same album-art colours as the widget (blurred art, shade and tint) and changes with every song
-- The boost now goes all the way to 400% (+12 dB) in both the full EQ and the widget
-- Tidier full EQ: the EQ picker sits in the header, the on/off button is a small pill next to it, and the tips moved into a tooltip so nothing overlaps
-- Removed the "osu! clarity" preset and the Bass lift button from the full EQ toolbar
+tags: New features, Visual polish
+- New Settings page: the gear on the album art opens it
+- Fonts: switch Unmusique to a different font, choose from good ones that come with Windows, or add your own .ttf / .otf files. Each font previews itself, and right-click removes one you added
+- Lyrics and Accent colour moved into Settings, so the album art only has four roomier buttons: video, EQ, settings and minimize
+- Cleaner preset menu in the full EQ: built-in and your own presets in separate sections, a tiny preview of each curve, and the one in use lit up with a check

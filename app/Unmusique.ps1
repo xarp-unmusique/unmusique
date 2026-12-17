@@ -478,7 +478,7 @@ $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF';
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
-    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false
+    Profiles = $null; Edit = 'Other'; Active = 'Other'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -503,6 +503,7 @@ try {
         if ($o.Target -in @('Spotify', 'Browser', 'Other')) { $S.Active = [string]$o.Target; $S.Edit = $S.Active }
         if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
         if ($o.Mini) { $S.Mini = $true }
+        if ($o.Font) { $S.Font = [string]$o.Font }
         if ($o.Scale) { $S.Scale = [Math]::Min([double]1.8, [Math]::Max([double]0.7, [double]$o.Scale)) }
         if ($o.Profiles) {
             $S.Profiles = @{}
@@ -557,7 +558,7 @@ function Apply-Eq {
 function Save-State {
     try {
         @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
-           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn } |
+           Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = $window.Top; Target = $S.Active; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font } |
             ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
     } catch {}
 }
@@ -759,11 +760,10 @@ $xaml = @'
                   <Button x:Name="PopOutBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE8A7;" Visibility="Collapsed" ToolTip="Pop the video out into its own player"/>
                 </StackPanel>
                 <StackPanel x:Name="ArtButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0">
-                  <Button x:Name="VideoBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE714;" Margin="0,0,5,0" ToolTip="Live YouTube video from your browser"/>
-                  <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE790;" Margin="0,0,5,0" ToolTip="Accent colour"/>
-                  <Button x:Name="LyricsBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE720;" Margin="0,0,5,0" ToolTip="Lyrics"/>
-                  <Button x:Name="EqBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE9E9;" Margin="0,0,5,0" ToolTip="Equalizer"/>
-                  <Button x:Name="MiniBtn" Style="{StaticResource Round}" Width="28" Height="28" Content="&#xE921;" ToolTip="Minimize to the logo (click the logo to bring it back)"/>
+                  <Button x:Name="VideoBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE714;" Margin="0,0,8,0" ToolTip="Live YouTube video from your browser"/>
+                  <Button x:Name="EqBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE9E9;" Margin="0,0,8,0" ToolTip="Equalizer"/>
+                  <Button x:Name="SetBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE713;" Margin="0,0,8,0" ToolTip="Settings: lyrics, colour and fonts"/>
+                  <Button x:Name="MiniBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE921;" ToolTip="Minimize to the logo (click the logo to bring it back)"/>
                 </StackPanel>
               </Grid>
             </Border>
@@ -870,6 +870,66 @@ $xaml = @'
               </Grid>
             </StackPanel>
           </Grid>
+
+          <!-- settings view -->
+          <Grid x:Name="SetView" Opacity="0" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="SetX" X="40"/></Grid.RenderTransform>
+            <Grid Margin="14,12,14,14">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <Grid Grid.Row="0">
+                <Button x:Name="SetBackBtn" Style="{StaticResource Round}" Content="&#xE76B;" HorizontalAlignment="Left"/>
+                <TextBlock Text="Settings" Foreground="#F4F4F8" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="44,0,0,0"/>
+              </Grid>
+              <!-- lyrics + accent, each a calm row -->
+              <Border Grid.Row="1" CornerRadius="14" Background="#10FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="14,4">
+                <StackPanel>
+                  <Grid Height="44">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Lyrics" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="Synced lyrics under the pill and on the card" Foreground="#77747F" FontSize="11"/>
+                    </StackPanel>
+                    <Button x:Name="LyricsBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE720;" HorizontalAlignment="Right" ToolTip="Lyrics on / off"/>
+                  </Grid>
+                  <Border Height="1" Background="#10FFFFFF"/>
+                  <Grid Height="44">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Accent colour" Foreground="#ECECF2" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="Pick one, or match the album art" Foreground="#77747F" FontSize="11"/>
+                    </StackPanel>
+                    <Button x:Name="PaletteBtn" Style="{StaticResource Round}" Width="30" Height="30" Content="&#xE790;" HorizontalAlignment="Right" ToolTip="Accent colour"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <!-- fonts -->
+              <Grid Grid.Row="2" Margin="4,16,0,6">
+                <TextBlock Text="FONT" Foreground="#77747F" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SetPreview" Text="Aa" Foreground="#F4F4F8" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+              </Grid>
+              <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                  <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
+                    <Setter Property="Template"><Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                            <Border CornerRadius="2" Background="#40FFFFFF" MinHeight="20"/>
+                          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value></Setter>
+                  </Style>
+                </ScrollViewer.Resources>
+                <WrapPanel x:Name="FontChips" Margin="0,0,6,0"/>
+              </ScrollViewer>
+              <StackPanel Grid.Row="4" Margin="0,8,0,0">
+                <Button x:Name="AddFontBtn" Style="{StaticResource Chip}" Content="+  Add a font file (.ttf / .otf)" HorizontalAlignment="Stretch" Margin="0"/>
+                <TextBlock x:Name="SetNote" Text="Right-click a font you added to remove it" Foreground="#5F5C69" FontSize="10.5" HorizontalAlignment="Center" Margin="0,7,0,0"/>
+              </StackPanel>
+            </Grid>
+          </Grid>
         </Grid>
       </Grid>
     </Border>
@@ -936,7 +996,7 @@ foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','
                'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
-               'EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
+               'SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
                'Chips','SaveRow','SaveName','SaveHint','FloatLyric','FloatA','FloatB','FloatAY','FloatBY','CardLyricY',
 
                'Fx','Splash','SplashHolder','SplashScale','SplashRot','SplashMove','SplashMark','SplashGlow','SplashSheen','SplashSheenX') {
@@ -1179,7 +1239,7 @@ $leaveTimer = New-Object Windows.Threading.DispatcherTimer
 $leaveTimer.Interval = [TimeSpan]::FromMilliseconds(900)
 $leaveTimer.Add_Tick({
     $leaveTimer.Stop()
-    if (-not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
+    if (-not $DialogOpen -and -not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
 })
 $UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded) { $hoverTimer.Start() } })
 $UI.Shell.Add_MouseLeave({ $hoverTimer.Stop(); $leaveTimer.Start() })
@@ -1195,20 +1255,123 @@ $UI.Shell.Add_MouseLeftButtonDown({ param($src, $e)
 function Show-View([string]$name, [switch]$Instant) {
     $S.View = $name
     $ms = if ($Instant) { 1 } else { 320 }
-    if ($name -eq 'Eq') {
-        Anim $UI.PlayerView $OP 0 ([Math]::Min($ms, 180)); Anim $UI.PlayerX $TX -40 $ms
-        Anim $UI.EqView $OP 1 $ms 60 'Soft'; Anim $UI.EqX $TX 0 $ms 60
-        $UI.PlayerView.IsHitTestVisible = $false; $UI.EqView.IsHitTestVisible = $true
-        Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch
-    } else {
-        Anim $UI.EqView $OP 0 ([Math]::Min($ms, 180)); Anim $UI.EqX $TX 40 $ms
-        Anim $UI.PlayerView $OP 1 $ms 60 'Soft'; Anim $UI.PlayerX $TX 0 $ms 60
-        $UI.EqView.IsHitTestVisible = $false; $UI.PlayerView.IsHitTestVisible = $true
-        $UI.SaveRow.Visibility = 'Collapsed'
+    $views = @(@('Player', $UI.PlayerView, $UI.PlayerX), @('Eq', $UI.EqView, $UI.EqX), @('Settings', $UI.SetView, $UI.SetX))
+    foreach ($vw in $views) {
+        if ($vw[0] -eq $name) {
+            Anim $vw[1] $OP 1 $ms 60 'Soft'; Anim $vw[2] $TX 0 $ms 60; $vw[1].IsHitTestVisible = $true
+        } else {
+            Anim $vw[1] $OP 0 ([Math]::Min($ms, 180)); Anim $vw[2] $TX $(if ($vw[0] -eq 'Player') { -40 } else { 40 }) $ms; $vw[1].IsHitTestVisible = $false
+        }
     }
+    if ($name -eq 'Eq') { Build-Graph; Build-Chips; Update-Preamp; Update-EqSwitch }
+    else { $UI.SaveRow.Visibility = 'Collapsed' }
+    if ($name -eq 'Settings') { Build-Fonts; Update-LyricsBtn }
 }
 $UI.EqBtn.Add_Click({ Show-View 'Eq' })
 $UI.BackBtn.Add_Click({ Show-View 'Player' })
+$UI.SetBtn.Add_Click({ Show-View 'Settings' })
+# ---- fonts: the default, a few good ones that come with Windows, and any .ttf / .otf you add
+$DialogOpen = $false
+$FontDir = Join-Path $DataDir 'fonts'
+$FontGone = Join-Path $FontDir 'removed.txt'
+# fonts you removed are deleted at the next start (Windows keeps a loaded font file locked until then)
+try {
+    if (Test-Path $FontGone) {
+        foreach ($gf in @(Get-Content -Path $FontGone)) { if ($gf) { Remove-Item -LiteralPath (Join-Path $FontDir $gf) -Force -ErrorAction SilentlyContinue } }
+        Remove-Item -LiteralPath $FontGone -Force -ErrorAction SilentlyContinue
+    }
+} catch {}
+$SysFontPicks = @('Bahnschrift', 'Segoe UI', 'Georgia', 'Consolas', 'Trebuchet MS', 'Segoe Print', 'Cascadia Code', 'Palatino Linotype')
+$SysFonts = @{}
+try { foreach ($sf in [Windows.Media.Fonts]::SystemFontFamilies) { $SysFonts[[string]$sf.Source] = $true } } catch {}
+function Get-UserFonts {
+    $list = @()
+    if (-not (Test-Path $FontDir)) { return $list }
+    $gone = @(); if (Test-Path $FontGone) { $gone = @(Get-Content -Path $FontGone) }
+    foreach ($ff in @(Get-ChildItem -LiteralPath $FontDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.ttf', '.otf' })) {
+        if ($gone -contains $ff.Name) { continue }
+        try {
+            $gt = New-Object Windows.Media.GlyphTypeface (New-Object Uri $ff.FullName)
+            $fam = [string]($gt.Win32FamilyNames.Values | Select-Object -First 1)
+            if (-not $fam) { $fam = [string]($gt.FamilyNames.Values | Select-Object -First 1) }
+            if ($fam) { $list += @{ Name = $fam; File = $ff.Name } }
+        } catch {}
+    }
+    return $list
+}
+function Get-FontFor([string]$key) {
+    try {
+        if ($key -like 'sys:*') { return (New-Object Windows.Media.FontFamily ($key.Substring(4))) }
+        if ($key -like 'file:*') { return (New-Object Windows.Media.FontFamily ((New-Object Uri ($FontDir.TrimEnd('\') + '\')), ('./#' + $key.Substring(5)))) }
+    } catch {}
+    return (New-Object Windows.Media.FontFamily 'Segoe UI Variable Display, Segoe UI')
+}
+function Apply-Font([string]$key) {
+    $fam = Get-FontFor $key
+    $S.Font = $key
+    $window.FontFamily = $fam
+    if ($BigEq) { $BigEq.FontFamily = $fam }
+    if ($OrbUI) { foreach ($ot in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { if ($ot) { $ot.FontFamily = $fam } } }
+    $UI.SetPreview.FontFamily = $fam
+    $UI.SetPreview.Text = $(if ($M -and $M.Title) { $M.Title } else { 'Unmusique' })
+}
+function Set-Note([string]$text) { $UI.SetNote.Text = $text; Keys $UI.SetNote $OP @(@(0, 0.2), @(260, 1, 'Soft')) }
+function New-FontChip([string]$label, [string]$key, [bool]$mine) {
+    $fc = New-Object Windows.Controls.Button
+    $fc.Style = $window.FindResource('Chip')
+    $fc.Content = $label; $fc.Tag = $key; $fc.FontFamily = Get-FontFor $key; $fc.FontSize = 12.5
+    $fc.Margin = New-Object Windows.Thickness(0, 0, 6, 7)
+    if ($S.Font -eq $key) { $fc.Background = $window.FindResource('Chrome'); $fc.Foreground = Brush '#0C0B10' }
+    $fc.Add_Click({ param($src, $e) Apply-Font ([string]$src.Tag); Build-Fonts; Queue-Save })
+    if ($mine) {
+        $fc.ToolTip = 'Right-click to remove'
+        $fc.Add_MouseRightButtonUp({ param($src, $e) Remove-UserFont ([string]$src.Tag); $e.Handled = $true })
+    }
+    [void]$UI.FontChips.Children.Add($fc)
+}
+function Build-Fonts {
+    $UI.FontChips.Children.Clear()
+    New-FontChip 'Default' 'default' $false
+    foreach ($sp in $SysFontPicks) { if ($SysFonts.ContainsKey($sp)) { New-FontChip $sp ('sys:' + $sp) $false } }
+    foreach ($uf in @(Get-UserFonts)) { New-FontChip $uf.Name ('file:' + $uf.Name) $true }
+    $UI.SetPreview.FontFamily = Get-FontFor $S.Font
+    $UI.SetPreview.Text = $(if ($M -and $M.Title) { $M.Title } else { 'Unmusique' })
+}
+function Remove-UserFont([string]$key) {
+    $nm = $key.Substring(5)
+    $hit = @(Get-UserFonts | Where-Object { $_.Name -eq $nm })
+    if (-not $hit.Count) { return }
+    if ($S.Font -eq $key) { Apply-Font 'default'; Queue-Save }
+    foreach ($h in $hit) {
+        $fp = Join-Path $FontDir $h.File
+        try { Remove-Item -LiteralPath $fp -Force -ErrorAction Stop } catch { Add-Content -Path $FontGone -Value $h.File }
+    }
+    Build-Fonts; Set-Note ('Removed ' + $nm)
+}
+$UI.AddFontBtn.Add_Click({
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Filter = 'Fonts (*.ttf, *.otf)|*.ttf;*.otf'; $dlg.Multiselect = $true; $dlg.Title = 'Add fonts to Unmusique'
+    $script:DialogOpen = $true
+    $picked = $dlg.ShowDialog($window)
+    $script:DialogOpen = $false
+    if (-not $picked) { return }
+    if (-not (Test-Path $FontDir)) { New-Item -ItemType Directory -Path $FontDir -Force | Out-Null }
+    $added = @(); $bad = 0
+    foreach ($fp in $dlg.FileNames) {
+        try {
+            $gt = New-Object Windows.Media.GlyphTypeface (New-Object Uri $fp)
+            $fam = [string]($gt.Win32FamilyNames.Values | Select-Object -First 1)
+            if (-not $fam) { throw 'no name' }
+            Copy-Item -LiteralPath $fp -Destination (Join-Path $FontDir ([IO.Path]::GetFileName($fp))) -Force
+            $added += $fam
+        } catch { $bad++ }
+    }
+    if ($added.Count) { Apply-Font ('file:' + $added[-1]); Queue-Save }
+    Build-Fonts
+    Set-Note $(if ($added.Count -and -not $bad) { 'Added ' + ($added -join ', ') } elseif ($added.Count) { 'Added ' + ($added -join ', ') + " (some files weren't fonts)" } else { "That file isn't a font Unmusique can use" })
+})
+try { if ($S.Font -and $S.Font -ne 'default') { Apply-Font $S.Font } } catch {}
+$UI.SetBackBtn.Add_Click({ Show-View 'Player' })
 
 # ------------------------------------------------------------------ now playing (Windows media controls)
 $M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''
@@ -2974,6 +3137,36 @@ $bigEqXaml = @'
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="4"/><Setter Property="MinWidth" Value="4"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Track x:Name="PART_Track" IsDirectionReversed="True">
+            <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+              <Border CornerRadius="2" Background="#40FFFFFF" MinHeight="20"/>
+            </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          </Track>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="BRow" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#E4E4EC"/><Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid>
+            <Border CornerRadius="11" Background="{TemplateBinding Background}"/>
+            <Border x:Name="h" CornerRadius="11" Background="#14FFFFFF" Opacity="0"/>
+            <ContentPresenter Margin="10,8,12,8"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+              <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="h" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
     <Style x:Key="BIcon" TargetType="Button" BasedOn="{StaticResource BBtn}">
       <Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="11"/>
       <Setter Property="Width" Value="34"/><Setter Property="Height" Value="30"/><Setter Property="Padding" Value="0"/>
@@ -3090,7 +3283,8 @@ $bigEqXaml = @'
             <Button x:Name="BPresetBtn" MinWidth="140" HorizontalContentAlignment="Stretch">
               <Grid MinWidth="112">
                 <TextBlock x:Name="BPresetName" Text="Flat" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" MaxWidth="100"/>
-                <TextBlock Text="&#x25BE;" HorizontalAlignment="Right" Foreground="#A9A6B4"/>
+                <TextBlock x:Name="BPresetChev" Text="&#xE70E;" FontFamily="{StaticResource Icons}" FontSize="9" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Foreground="#A9A6B4" RenderTransformOrigin="0.5,0.5"><TextBlock.RenderTransform><RotateTransform x:Name="BPresetChevRot"/></TextBlock.RenderTransform></TextBlock>
               </Grid>
             </Button>
             <Grid Margin="0,0,6,6">
@@ -3104,10 +3298,13 @@ $bigEqXaml = @'
             <Button x:Name="BExport" Content="Export"/>
             <Button x:Name="BImport" Content="Import"/>
           </WrapPanel>
-          <Popup x:Name="BPresetPopup" PlacementTarget="{Binding ElementName=BPresetBtn}" Placement="Top" VerticalOffset="-6"
-                 AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade">
-            <Border Background="#F2121016" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="200">
-              <StackPanel x:Name="BPresetList"/>
+          <Popup x:Name="BPresetPopup" PlacementTarget="{Binding ElementName=BPresetBtn}" Placement="Top" VerticalOffset="8" HorizontalOffset="-14"
+                 AllowsTransparency="True" StaysOpen="False" PopupAnimation="None">
+            <Border Margin="14" Background="#F5141217" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="16" Padding="6" Width="268">
+              <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.6" Color="#000000"/></Border.Effect>
+              <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="BPresetList"/>
+              </ScrollViewer>
             </Border>
           </Popup>
         </Grid>
@@ -3308,18 +3505,69 @@ function Build-BigTargets {
     }
 }
 function Build-BigPresets {
+    # a clean list: a section for the built-in presets and one for yours; each row shows a tiny preview of
+    # its curve, and the one in use is lit in the album colour with a check
     $BU.BPresetList.Children.Clear()
-    $all = @(); foreach ($pk in $BuiltIn.Keys) { $all += ,@($pk, $false) }; foreach ($pk in $UserPresets.Keys) { $all += ,@($pk, $true) }
-    foreach ($pe in $all) {
-        $pb2 = New-Object Windows.Controls.Button
-        $pb2.Style = $BigEq.FindResource('BBtn'); $pb2.Margin = New-Object Windows.Thickness(0, 0, 0, 3)
-        $pb2.HorizontalContentAlignment = 'Left'; $pb2.Padding = New-Object Windows.Thickness(14, 7, 14, 7)
-        $pb2.Content = [string]$pe[0] + $(if ($pe[1]) { '   (yours)' } else { '' })
-        $pb2.Tag = [string]$pe[0]
-        $pb2.Background = $(if ($S.Preset -eq $pe[0]) { Brush (Acc '55') } else { Brush '#00FFFFFF' })
-        $pb2.Add_Click({ param($src, $e) $BU.BPresetPopup.IsOpen = $false; Apply-Preset ([string]$src.Tag); Refresh-Big -Force })
-        [void]$BU.BPresetList.Children.Add($pb2)
+    $acc = Acc
+    $sections = @(@('PRESETS', @($BuiltIn.Keys), $BuiltIn), @('YOURS', @($UserPresets.Keys), $UserPresets))
+    $ri = 0
+    foreach ($sec in $sections) {
+        if (-not $sec[1].Count) { continue }
+        $hd = New-Object Windows.Controls.TextBlock
+        $hd.Text = $sec[0]; $hd.Foreground = Brush '#77747F'; $hd.FontSize = 10; $hd.FontWeight = [Windows.FontWeights]::SemiBold
+        $hd.Margin = New-Object Windows.Thickness(12, $(if ($ri) { 10 } else { 4 }), 0, 4)
+        [void]$BU.BPresetList.Children.Add($hd)
+        foreach ($pk in $sec[1]) {
+            $on = ([string]$S.Preset -eq [string]$pk)
+            $row = New-Object Windows.Controls.Button
+            $row.Style = $BigEq.FindResource('BRow'); $row.Tag = [string]$pk
+            $row.HorizontalContentAlignment = 'Stretch'
+            if ($on) { $row.Background = Brush (Acc '33') }
+            $rg = New-Object Windows.Controls.Grid
+            foreach ($cw in 20, -1, 64) {
+                $cd = New-Object Windows.Controls.ColumnDefinition
+                $cd.Width = $(if ($cw -lt 0) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength($cw) })
+                $rg.ColumnDefinitions.Add($cd)
+            }
+            $ck = New-Object Windows.Controls.TextBlock
+            $ck.Text = $(if ($on) { [string][char]0xE73E } else { '' }); $ck.FontFamily = $BigEq.FindResource('Icons'); $ck.FontSize = 11
+            $ck.Foreground = Brush $acc; $ck.VerticalAlignment = 'Center'
+            [void]$rg.Children.Add($ck)
+            $nm = New-Object Windows.Controls.TextBlock
+            $nm.Text = [string]$pk; $nm.FontSize = 12.5; $nm.FontWeight = $(if ($on) { [Windows.FontWeights]::Bold } else { [Windows.FontWeights]::SemiBold })
+            $nm.Foreground = Brush $(if ($on) { '#FFFFFF' } else { '#D9D7E2' }); $nm.VerticalAlignment = 'Center'; $nm.TextTrimming = 'CharacterEllipsis'
+            [Windows.Controls.Grid]::SetColumn($nm, 1); [void]$rg.Children.Add($nm)
+            # the preset's curve in miniature
+            $pg = @($sec[2][$pk].Gains)
+            $spark = New-Object Windows.Shapes.Polyline
+            $spark.StrokeThickness = 1.6; $spark.StrokeLineJoin = 'Round'; $spark.StrokeStartLineCap = 'Round'; $spark.StrokeEndLineCap = 'Round'
+            $spark.Stroke = Brush $(if ($on) { $acc } else { '#77747F' })
+            $pc = New-Object Windows.Media.PointCollection
+            for ($pi2 = 0; $pi2 -lt 10; $pi2++) { $pc.Add((New-Object Windows.Point(($pi2 * 6.6), (9 - [double]$pg[$pi2] / 12.0 * 8)))) }
+            $spark.Points = $pc; $spark.Width = 62; $spark.Height = 18; $spark.VerticalAlignment = 'Center'; $spark.HorizontalAlignment = 'Right'
+            $mid = New-Object Windows.Shapes.Line
+            $mid.X1 = 0; $mid.X2 = 60; $mid.Y1 = 9; $mid.Y2 = 9; $mid.Stroke = Brush '#1AFFFFFF'; $mid.StrokeThickness = 1
+            $mid.HorizontalAlignment = 'Right'; $mid.VerticalAlignment = 'Center'
+            [Windows.Controls.Grid]::SetColumn($mid, 2); [void]$rg.Children.Add($mid)
+            [Windows.Controls.Grid]::SetColumn($spark, 2); [void]$rg.Children.Add($spark)
+            $row.Content = $rg
+            $row.Add_Click({ param($src, $e) Close-BigPresets; Apply-Preset ([string]$src.Tag); Refresh-Big -Force })
+            # rows drift in one after another
+            $rt = New-Object Windows.Media.TranslateTransform 0, 6; $row.RenderTransform = $rt
+            Keys $row $OP @(@(0, 0), @((20 + $ri * 28), 0, 'Linear'), @((200 + $ri * 28), 1, 'Soft'))
+            Tween $rt $TY 6 0 260 (20 + $ri * 28) 'Out'
+            [void]$BU.BPresetList.Children.Add($row)
+            $ri++
+        }
     }
+}
+function Open-BigPresets {
+    Build-BigPresets
+    $BU.BPresetPopup.IsOpen = $true
+    Anim $BU.BPresetChevRot ([Windows.Media.RotateTransform]::AngleProperty) 180 220
+}
+function Close-BigPresets {
+    $BU.BPresetPopup.IsOpen = $false
 }
 function Big-Note([string]$text) {
     if (-not $BigEq) { return }
@@ -3458,10 +3706,11 @@ function Open-BigEq {
     $script:BU = @{}
     foreach ($bn in 'BRoot','BRootScale','BRootSkew','BClip','BBackdrop','BShade','BTint','BTintA','BTintB','BHeader','BLogo','BDot','BDotGlow','BLive','BClose',
                     'BRow1','BTargets','BMixer','BVolPanel','BVolTrack','BVolFill','BVolThumb','BVolGlow','BVolText','BVolDb','BGraphPanel','BGraph','BToolRow','BTools',
-                    'BPresetBtn','BPresetName','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BPresetPopup','BPresetList',
+                    'BPresetBtn','BPresetName','BPresetChevRot','BNameBox','BNameHint','BSave','BDelete','BReset','BExport','BImport','BPresetPopup','BPresetList',
                     'BPower','BStatus') { $BU[$bn] = $bw.FindName($bn) }
     $BU.BLogo.Source = $markBmp
     try { $bw.Icon = $window.Icon } catch {}
+    $bw.FontFamily = $window.FontFamily
     # it's part of the widget: no taskbar entry of its own, stays with the widget, swings out from the card's edge
     $bw.Owner = $window
     $k0 = [double]$S.Scale
@@ -3516,7 +3765,8 @@ function Open-BigEq {
     $BU.BVolTrack.Add_MouseLeftButtonUp({ param($src, $e) $BEQ.VolDrag = $false; $BU.BVolTrack.ReleaseMouseCapture(); $e.Handled = $true })
     $BU.BVolTrack.Add_SizeChanged({ try { Update-BigVol } catch { Big-Fail $_ } })
     # presets and tools
-    $BU.BPresetBtn.Add_Click({ Build-BigPresets; $BU.BPresetPopup.IsOpen = -not $BU.BPresetPopup.IsOpen })
+    $BU.BPresetBtn.Add_Click({ if ($BU.BPresetPopup.IsOpen) { Close-BigPresets } else { Open-BigPresets } })
+    $BU.BPresetPopup.Add_Closed({ Anim $BU.BPresetChevRot ([Windows.Media.RotateTransform]::AngleProperty) 0 220 })
     $BU.BNameBox.Add_TextChanged({ $BU.BNameHint.Visibility = $(if ($BU.BNameBox.Text) { 'Collapsed' } else { 'Visible' }) })
     $BU.BNameBox.Add_KeyDown({ param($src, $e) if ($e.Key -eq 'Return') { $BU.BSave.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $e.Handled = $true } })
     $BU.BSave.Add_Click({
@@ -3928,6 +4178,7 @@ $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
 foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbGlowBrush','OrbLogo','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash') { $OrbUI[$n] = $OrbWin.FindName($n) }
 $OrbUI.OrbLogo.Source = $markBmp
+foreach ($ot in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $ot.FontFamily = $window.FontFamily }
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
 $OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
 $OrbSX = [Windows.Media.ScaleTransform]::ScaleXProperty
@@ -3936,7 +4187,7 @@ $OrbSY = [Windows.Media.ScaleTransform]::ScaleYProperty
 function Get-LogoSpot {
     # the centre of the minimize button: the logo appears right where you clicked it, and the widget
     # comes back with that button under the logo
-    try { $UI.WinGrid.UpdateLayout(); return $UI.MiniBtn.TranslatePoint((New-Object Windows.Point(14, 14)), $window) }
+    try { $UI.WinGrid.UpdateLayout(); return $UI.MiniBtn.TranslatePoint((New-Object Windows.Point(15, 15)), $window) }
     catch { return (New-Object Windows.Point((310 * $S.Scale), (56 * $S.Scale))) }
 }
 function Pop-Orb([double]$from, [double]$to, [int]$ms) {
@@ -3956,7 +4207,7 @@ function Snap($el, $prop, [double]$val) { $el.BeginAnimation($prop, $null); $el.
 function Set-ZoomCenter {
     try {
         $UI.WinGrid.UpdateLayout()
-        $zc = $UI.MiniBtn.TranslatePoint((New-Object Windows.Point(14, 14)), $UI.WinGrid)
+        $zc = $UI.MiniBtn.TranslatePoint((New-Object Windows.Point(15, 15)), $UI.WinGrid)
         $MainZoom.CenterX = $zc.X; $MainZoom.CenterY = $zc.Y
     } catch {}
 }
@@ -4163,14 +4414,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.5.4'
+$AppVersion = '1.6.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- The full EQ and the widget are now one connected panel: no gap, square corners where they join, same height
-- The full EQ now uses the same album-art colours as the widget (blurred art, shade and tint) and changes with every song
-- The boost now goes all the way to 400% (+12 dB) in both the full EQ and the widget
-- Tidier full EQ: the EQ picker sits in the header, the on/off button is a small pill next to it, and the tips moved into a tooltip so nothing overlaps
-- Removed the "osu! clarity" preset and the Bass lift button from the full EQ toolbar
+- New Settings page: the gear on the album art opens it
+- Fonts: switch Unmusique to a different font, choose from good ones that come with Windows, or add your own .ttf / .otf files. Each font previews itself, and right-click removes one you added
+- Lyrics and Accent colour moved into Settings, so the album art only has four roomier buttons: video, EQ, settings and minimize
+- Cleaner preset menu in the full EQ: built-in and your own presets in separate sections, a tiny preview of each curve, and the one in use lit up with a check
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
