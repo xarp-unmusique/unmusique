@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.15.2",
+  "date": "2026-12-17",
+  "tags": "volume",
+  "notes": [
+   "The volume slider now goes from 0% (silent) all the way up to 400%, and shows the % right on it.",
+   "It moves in even steps of 5% (scroll over it for the same steps). Hover the number to see it in dB."
+  ]
+ },
+ {
   "version": "1.15.1",
   "date": "2026-12-17",
   "tags": "channels, cables",

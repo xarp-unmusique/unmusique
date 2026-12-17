@@ -41,6 +41,14 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 $VOL_MIN = 100; $VOL_MAX = 400
 $EQ_MAX = 12
 $PRE_TOP = 12.04   # exactly 4x louder = 400%
+$PRE_MIN = -100.0  # 0% = silent
+# the volume slider is in % (0 to 400, straight line); underneath it's a preamp in dB
+function Pre-Pct([double]$db) { if ($db -le -99) { return 0 }; return [Math]::Round([Math]::Pow(10, $db / 20.0) * 100) }
+function Pre-Frac([double]$db) { return [Math]::Min(1.0, [Math]::Max(0.0, (Pre-Pct $db) / 400.0)) }
+function Pre-FromPct([double]$pct) { $pct = [Math]::Min(400.0, [Math]::Max(0.0, $pct)); if ($pct -le 0) { return $PRE_MIN }; if ($pct -ge 400) { return $PRE_TOP }; return 20 * [Math]::Log10($pct / 100.0) }
+function Pre-FromFrac([double]$f) { return Pre-FromPct ([Math]::Round([Math]::Min(1.0, [Math]::Max(0.0, $f)) * 80) * 5) }
+function Pre-Step([int]$dir) { $p0 = Pre-Pct ([double]$S.Preamp); return Pre-FromPct ([Math]::Round(($p0 + 5 * $dir) / 5.0) * 5) }
+function Pre-Db([double]$db) { if ($db -le -99) { return 'muted' }; return $(if ($db -ge 0) { '+' } else { '' }) + $db.ToString('0.0', $inv) + ' dB' }
 $Freqs  = [double[]](32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 $FreqLabels = '32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'
 $BandQ = 1.41
@@ -558,7 +566,7 @@ try {
             elseif ($o.Volume) { $S.Preamp = 20 * [Math]::Log10([Math]::Max(100.0, [double]$o.Volume) / 100.0) }   # older versions stored a %
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, $S.Preamp))
+            $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max($PRE_MIN, $S.Preamp))
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.Gains -and @($o.Gains).Count -eq 10) { $S.Gains = [double[]]@($o.Gains) }
@@ -715,7 +723,7 @@ try {
                         $po = $o.Profiles.$src
                         if ($po -and @($po.Gains).Count -eq 10) {
                             $S.Profiles[$pn] = @{ Gains = [double[]]@($po.Gains); Bass = [bool]$po.Bass; Preset = [string]$po.Preset
-                                                  Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$po.Preamp))
+                                                  Preamp = [Math]::Min($PRE_TOP, [Math]::Max($PRE_MIN, [double]$po.Preamp))
                                                   Vol = $(if ($null -ne $po.Vol) { [Math]::Max(0.0, [Math]::Min(1.0, [double]$po.Vol)) } else { 1.0 })
                                                   Mute = [bool]$po.Mute; On = $(if ($null -ne $po.On) { [bool]$po.On } elseif ($pn -eq 'Master') { [bool]$S.Enabled } else { $true }) }
                             break
@@ -4534,17 +4542,18 @@ $UI.SaveName.Add_KeyDown({ param($src, $e)
     $e.Handled = $true })
 
 
-# preamp = the volume boost (0 to +12 dB)
+# preamp = the volume, 0% (silent) to 400% (+12 dB)
 function Update-Preamp {
-    $Sl.Pre.Tgt = [Math]::Min(1.0, [double]$S.Preamp / $PRE_TOP)
+    $Sl.Pre.Tgt = Pre-Frac ([double]$S.Preamp)
     $Sl.Pre.Fast = $M.PreDrag
-    $UI.PreText.Text = '+' + $S.Preamp.ToString('0.0', $inv) + ' dB'
+    $UI.PreText.Text = [string](Pre-Pct ([double]$S.Preamp)) + '%'
+    $UI.PreText.ToolTip = Pre-Db ([double]$S.Preamp)
 }
 function Pre-FromX([double]$x) {
     $w = $UI.PreTrack.ActualWidth
     if ($w -le 16) { return }
     $pf = [Math]::Min([double]1.0, [Math]::Max([double]0.0, ([double]$x - 8) / ($w - 16)))
-    $S.Preamp = $(if ($pf -ge 0.985) { $PRE_TOP } else { [Math]::Round($pf * 24) / 2 })
+    $S.Preamp = Pre-FromFrac $pf
     Update-Preamp; Queue-Save
 }
 $UI.PreTrack.Add_MouseLeftButtonDown({ param($src, $e) $M.PreDrag = $true; [void]$UI.PreTrack.CaptureMouse(); Pre-FromX ($e.GetPosition($UI.PreTrack).X); $e.Handled = $true })
@@ -6702,7 +6711,7 @@ $commTimer.Add_Tick({
                 $gg = @($cp.gains | ForEach-Object { [Math]::Max(-12.0, [Math]::Min(12.0, [double]$_)) })
                 if ($gg.Count -ne 10 -or -not $cp.name) { continue }
                 $list += @{ Id = [int]$cp.id; Name = [string]$cp.name; Author = [string]$cp.author; Github = [string]$cp.github; Owner = [string]$cp.owner; Note = [string]$cp.note; Gains = [double[]]$gg
-                            Preamp = [Math]::Max(0.0, [Math]::Min($PRE_TOP, [double]$cp.preamp)); Bass = [bool]$cp.bass; Made = [string]$cp.made }
+                            Preamp = [Math]::Max($PRE_MIN, [Math]::Min($PRE_TOP, [double]$cp.preamp)); Bass = [bool]$cp.bass; Made = [string]$cp.made }
             }
             $Comm.Items = $list; $Comm.Loaded = $true
             # creators' public profiles, by their GitHub name
@@ -6833,7 +6842,7 @@ function Build-CommItems {
         $spk = New-Spark $it.Gains 92 32 $CommGold; $spk.HorizontalAlignment = 'Right'; $spk.VerticalAlignment = 'Center'; [void]$top.Children.Add($spk)
         [void]$cs.Children.Add($top)
         if ($it.Note) { $nn = New-CommText $it.Note '#A9A6B4' 11 $null; $nn.Margin = New-Object Windows.Thickness(0, 5, 0, 0); [void]$cs.Children.Add($nn) }
-        $extra = @(); if ($it.Preamp -gt 0) { $extra += ('+' + $it.Preamp.ToString('0.#', $inv) + ' dB boost') }; if ($it.Bass) { $extra += 'bass shelf' }
+        $extra = @(); if ([Math]::Abs([double]$it.Preamp) -gt 0.05) { $extra += ('volume ' + (Pre-Pct ([double]$it.Preamp)) + '%') }; if ($it.Bass) { $extra += 'bass shelf' }
         if ($extra.Count) { $ex = New-CommText ($extra -join '  ·  ') '#77747F' 10.5 $null; $ex.Margin = New-Object Windows.Thickness(0, 3, 0, 0); [void]$cs.Children.Add($ex) }
         $bw = New-Object Windows.Controls.WrapPanel; $bw.Margin = New-Object Windows.Thickness(0, 9, 0, 0)
         [void]$bw.Children.Add((New-CommBtn 'Use it' ('use|' + $it.Id) $false)); [void]$bw.Children.Add((New-CommBtn 'Save to mine' ('save|' + $it.Id) $false))
@@ -7430,18 +7439,18 @@ function Update-BigVol {
     if (-not $BigEq) { return }
     $vh = $BU.BVolTrack.ActualHeight
     if ($vh -le 30) { return }
-    $frac = [Math]::Min(1.0, [Math]::Max(0.0, [double]$S.Preamp / $PRE_TOP)) * (Big-Intro)
+    $frac = (Pre-Frac ([double]$S.Preamp)) * (Big-Intro)
     $BU.BVolFill.Height = 9 + $frac * ($vh - 18)
     $BU.BVolThumb.Margin = New-Object Windows.Thickness(0, 0, 0, ($frac * ($vh - 18)))
-    $pct = [Math]::Round([Math]::Pow(10, [double]$S.Preamp / 20.0) * 100)
+    $pct = Pre-Pct ([double]$S.Preamp)
     $BU.BVolText.Text = [string]$pct + '%'
-    $BU.BVolDb.Text = '+' + ([double]$S.Preamp).ToString('0.0', $inv) + ' dB'
+    $BU.BVolDb.Text = Pre-Db ([double]$S.Preamp)
 }
 function Big-VolFromY([double]$y) {
     $vh = $BU.BVolTrack.ActualHeight
     if ($vh -le 30) { return }
     $v = 1 - ([double]$y - 9) / ($vh - 18)
-    $S.Preamp = $(if ($v -ge 0.985) { $PRE_TOP } else { [Math]::Round([Math]::Min(1.0, [Math]::Max(0.0, $v)) * 24) / 2 })
+    $S.Preamp = Pre-FromFrac $v
     Update-Preamp; Update-BigVol; Queue-Save
 }
 
@@ -7747,8 +7756,7 @@ function Open-BigEq {
         if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) { return }   # Ctrl + scroll = resize, handled by the widget
         $step = 0.5 * [Math]::Sign($e.Delta)
         if ($BU.BGraph.IsMouseOver -and $BEQ.Hover -ge 0) { Big-SetGain $BEQ.Hover ($S.Gains[$BEQ.Hover] + $step); Big-Tip $BEQ.Hover }
-        else { $np2 = [double]$S.Preamp + $step; if ($np2 -ge 12) { $np2 = $PRE_TOP }; if ($step -lt 0 -and $S.Preamp -gt 12) { $np2 = 11.5 }
-               $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, $np2)); Update-Preamp; Update-BigVol; Queue-Save }
+        else { $S.Preamp = Pre-Step ([Math]::Sign($e.Delta)); Update-Preamp; Update-BigVol; Queue-Save }
         $e.Handled = $true })
     # boost slider
     $BU.BVolTrack.Add_MouseLeftButtonDown({ param($src, $e) $BEQ.VolDrag = $true; [void]$BU.BVolTrack.CaptureMouse(); Big-VolFromY ($e.GetPosition($BU.BVolTrack).Y); $e.Handled = $true })
@@ -7806,7 +7814,7 @@ function Open-BigEq {
                 if ($BuiltIn.Contains($pn) -or $pn -eq 'Custom') { $pn = $pn + ' (imported)' }
                 $UserPresets[$pn] = @{ Gains = [double[]]$ig; Bass = [bool]$jo.Bass }
                 Save-Presets
-                if ($null -ne $jo.Preamp) { $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max(0.0, [double]$jo.Preamp)); Update-Preamp }
+                if ($null -ne $jo.Preamp) { $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max($PRE_MIN, [double]$jo.Preamp)); Update-Preamp }
                 Apply-Preset $pn
                 Big-Note ('Imported "' + $pn + '"'); Refresh-Big -Force
             } catch { Big-Note "That file isn't an EQ preset" }
@@ -7901,7 +7909,7 @@ $Sl = @{
     Pre  = @{ Tgt = 0.0; Disp = 0.0; Fast = $false; Track = $UI.PreTrack;  Fill = $UI.PreFill;  Thumb = $UI.PreThumb;  Half = 8.0 }
 }
 $Sl.Vol.Tgt = [double]$M.Vol; $Sl.Vol.Disp = $Sl.Vol.Tgt
-$Sl.Pre.Tgt = [Math]::Min(1.0, [double]$S.Preamp / $PRE_TOP); $Sl.Pre.Disp = $Sl.Pre.Tgt
+$Sl.Pre.Tgt = Pre-Frac ([double]$S.Preamp); $Sl.Pre.Disp = $Sl.Pre.Tgt
 $Smooth = @{ Last = [DateTime]::Now }
 
 function Draw-Slider($d) {
@@ -7948,8 +7956,7 @@ $UI.PreTrack.Add_MouseEnter({ Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $U
 $UI.PreTrack.Add_MouseLeave({ if (-not $M.PreDrag) { Hover-Slider $UI.PreBg $UI.PreFill $UI.PreThumb $UI.PreThumbScale 4 6 $false $true } })
 # scroll the wheel over the preamp for half-dB steps
 $UI.PreTrack.Add_MouseWheel({ param($src, $e)
-    $wp = [double]$S.Preamp + 0.5 * [Math]::Sign($e.Delta); if ($wp -ge 12) { $wp = $PRE_TOP } elseif ($e.Delta -lt 0 -and $S.Preamp -gt 12) { $wp = 11.5 }
-    $S.Preamp = [Math]::Min($PRE_TOP, [Math]::Max([double]0.0, $wp))
+    $S.Preamp = Pre-Step ([Math]::Sign($e.Delta))
     Update-Preamp; Queue-Save; $e.Handled = $true })
 
 # ------------------------------------------------------------------ timers
@@ -8928,12 +8935,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.15.1'
+$AppVersion = '1.15.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-After Download all cables, everything turns on by itself: Channels switch on, Game, Spotify and Mic each get their cable, and the games and Spotify you have open move into their channels right away.
-If a cable only appears after a restart, Unmusique finishes the setup by itself the next time it starts, naming included.
-A cable that shows up later (for example one you installed yourself) goes straight to its empty channel.
+The volume slider now goes from 0% (silent) all the way up to 400%, and shows the % right on it.
+It moves in even steps of 5% (scroll over it for the same steps). Hover the number to see it in dB.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

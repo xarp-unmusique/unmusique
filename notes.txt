@@ -1,4 +1,3 @@
-tags: channels, cables
-After Download all cables, everything turns on by itself: Channels switch on, Game, Spotify and Mic each get their cable, and the games and Spotify you have open move into their channels right away.
-If a cable only appears after a restart, Unmusique finishes the setup by itself the next time it starts, naming included.
-A cable that shows up later (for example one you installed yourself) goes straight to its empty channel.
+tags: volume
+The volume slider now goes from 0% (silent) all the way up to 400%, and shows the % right on it.
+It moves in even steps of 5% (scroll over it for the same steps). Hover the number to see it in dB.
