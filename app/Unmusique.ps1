@@ -4740,10 +4740,14 @@ $window.Add_PreviewKeyDown({ param($src, $e)
 # A small floating Unmusique mark. Drag it anywhere; click it to bring the full widget back.
 # It glows in the accent colour while something is playing.
 $MiniOn = $false
-$ORB_W = 412; $ORB_CX = 356
+$ORB_LY = 290; $ORB_HW = 122; $ORB_HC = 66     # lyric column width, logo part width, logo centre inside it
 $OrbFlip = $false
-# where the logo's centre is across the logo window (it moves to the left end when the lyrics flip to the right)
-function Orb-CX { if ($OrbFlip) { return ($ORB_W - $ORB_CX) } return $ORB_CX }
+# the logo window: a fixed-size lyric column + the logo part scaled by the logo size
+function Orb-W([double]$ko) { return ($ORB_LY + $ORB_HW * $ko) }
+function Orb-H([double]$ko) { return [Math]::Max(112.0, 112 * $ko) }
+# where the logo's centre sits inside that window (the logo moves to the left end when the lyrics flip to the right)
+function Orb-OffX([double]$ko) { if ($OrbFlip) { return ($ORB_HC * $ko) } return ($ORB_LY + $ORB_HC * $ko) }
+function Orb-OffY([double]$ko) { return ((Orb-H $ko) / 2) }
 $orbXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -4781,9 +4785,10 @@ $orbXaml = @'
       </Setter.Value></Setter>
     </Style>
   </Window.Resources>
-  <Grid x:Name="OrbRoot" Width="412" Height="112">
-    <!-- the current lyric line, to the left of the logo -->
-    <Grid x:Name="OrbLyric" Width="290" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0" ClipToBounds="False">
+  <Grid x:Name="OrbRoot">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <!-- the current lyric line, beside the logo. Its size follows Settings > Lyric size only, never the logo size -->
+    <Grid x:Name="OrbLyric" Grid.Column="0" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0" ClipToBounds="False">
       <Grid.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.95" Color="#000000"/></Grid.Effect>
       <TextBlock x:Name="OrbLyA" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15.5" FontWeight="Bold"
                  TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" Opacity="0">
@@ -4794,6 +4799,8 @@ $orbXaml = @'
         <TextBlock.RenderTransform><TranslateTransform x:Name="OrbLyBY"/></TextBlock.RenderTransform>
       </TextBlock>
     </Grid>
+    <!-- the logo part: this is what the logo size scales -->
+    <Grid x:Name="OrbHost" Grid.Column="1" Width="122" Height="112" VerticalAlignment="Center">
     <Canvas x:Name="OrbFx" IsHitTestVisible="False"/>
     <!-- live tempo under the logo (Settings > BPM counter) -->
     <TextBlock x:Name="OrbBpm" Visibility="Collapsed" Text="" Width="80" TextAlignment="Center" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,0"
@@ -4824,12 +4831,13 @@ $orbXaml = @'
       </Rectangle>
       <Rectangle x:Name="OrbFlash" Width="80" Height="80" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
+    </Grid>
   </Grid>
 </Window>
 '@
 $OrbWin = [Windows.Markup.XamlReader]::Parse($orbXaml)
 $OrbUI = @{}
-foreach ($n in 'OrbRoot','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbShadow','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
+foreach ($n in 'OrbRoot','OrbHost','Orb','OrbScale','OrbGlow','OrbTint','OrbLogo','OrbShadow','OrbLyric','OrbLyA','OrbLyB','OrbLyAY','OrbLyBY','OrbFx','OrbLogoRot','OrbFlash','OrbShake','OrbRed','OrbCyan','OrbRedX','OrbCyanX','OrbBpm') { $OrbUI[$n] = $OrbWin.FindName($n) }
 if ($markBmp) { foreach ($gh in $OrbUI.OrbRed, $OrbUI.OrbCyan, $OrbUI.OrbLogo, $OrbUI.OrbFlash, $OrbUI.OrbShadow) { $gb = New-Object Windows.Media.ImageBrush $markBmp; $gb.Stretch = 'Uniform'; $gh.OpacityMask = $gb } }
 $OrbGlowP = [Windows.Media.Effects.DropShadowEffect]::OpacityProperty
 # the symbol's colour: the song's colour (or your accent when there's no art)
@@ -4855,7 +4863,7 @@ function Get-Vivid($c) {
 }
 foreach ($ot in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $ot.FontFamily = $window.FontFamily }
 $OrbScaleT = New-Object Windows.Media.ScaleTransform 1, 1
-$OrbUI.OrbRoot.LayoutTransform = $OrbScaleT
+$OrbUI.OrbHost.LayoutTransform = $OrbScaleT
 $OrbSX = [Windows.Media.ScaleTransform]::ScaleXProperty
 $OrbSY = [Windows.Media.ScaleTransform]::ScaleYProperty
 
@@ -4924,8 +4932,8 @@ function Minimize-ToLogo {
     Size-Orb
     $ko = [double]$S.LogoScale
     $spot = Get-LogoSpot
-    $OrbWin.Left = $window.Left + $spot.X - (Orb-CX) * $ko
-    $OrbWin.Top = $window.Top + $spot.Y - 56 * $ko
+    $OrbWin.Left = $window.Left + $spot.X - (Orb-OffX $ko)
+    $OrbWin.Top = $window.Top + $spot.Y - (Orb-OffY $ko)
     Update-OrbSide
     if ($window.IsVisible) {
         # the card gets sucked into the button: it shrinks, blurs and fades in one quick pull
@@ -4947,7 +4955,7 @@ function Minimize-ToLogo {
     } else { Collapse-Now }
     # the logo forms where it went: rings pull in, then it bursts into place spinning, with a flash and sparks
     $fxc = $OrbUI.OrbFx; $fxc.Children.Clear()
-    $ocx = $ORB_CX; $ocy = 56
+    $ocx = $ORB_HC; $ocy = 56
     $acc = Acc
     $OrbWin.BeginAnimation($OP, $null); $OrbWin.Opacity = 1
     $OrbUI.Orb.Opacity = 0
@@ -4978,14 +4986,14 @@ function Restore-FromLogo {
     $spot = Get-LogoSpot
     $wa = [Windows.SystemParameters]::WorkArea
     $ko = [double]$S.LogoScale
-    $nl = $OrbWin.Left + (Orb-CX) * $ko - $spot.X; $nt = $OrbWin.Top + 56 * $ko - $spot.Y
+    $nl = $OrbWin.Left + (Orb-OffX $ko) - $spot.X; $nt = $OrbWin.Top + (Orb-OffY $ko) - $spot.Y
     $nl = [Math]::Max($wa.Left - 26 * $k, [Math]::Min($nl, $wa.Right - $window.Width + 4))
     $nt = [Math]::Max($wa.Top - 22 * $k, [Math]::Min($nt, $wa.Bottom - ($CARD_H + 30) * $k))
     $window.Left = $nl; $window.Top = $nt
     $window.BeginAnimation([Windows.Window]::OpacityProperty, $null); $window.Opacity = 1
     # the logo winds up and bursts: it spins, shrinks and flashes while a shockwave rolls out
     $fxc = $OrbUI.OrbFx; $fxc.Children.Clear()
-    $ocx = $ORB_CX; $ocy = 56
+    $ocx = $ORB_HC; $ocy = 56
     $acc = Acc
     $OrbUI.OrbScale.BeginAnimation($OrbSX, $null); $OrbUI.OrbScale.BeginAnimation($OrbSY, $null)
     Keys $OrbUI.OrbScale $OrbSX @(@(0, $OrbUI.OrbScale.ScaleX), @(90, 1.18, 'Out'), @(300, 0.1, 'In'))
@@ -5183,7 +5191,7 @@ function Orb-HitStrong([double]$hit) {
     if ($hit -gt 0.35) {
         $fxc = $OrbUI.OrbFx
         while ($fxc.Children.Count -gt 10) { $fxc.Children.RemoveAt(0) }
-        Fx-Ring $fxc $ORB_CX 56 84 (Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))).ToString() 0 420 0.9 1.5 (0.7 * $amp) 1.8
+        Fx-Ring $fxc $ORB_HC 56 84 (Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))).ToString() 0 420 0.9 1.5 (0.7 * $amp) 1.8
     }
 }
 function Orb-Hit {
@@ -5213,7 +5221,7 @@ $OrbUI.Orb.Add_MouseLeftButtonDown({ param($src, $e)
         # remember the spot: the widget comes back (and starts next time) right where the logo is
         $ko = [double]$S.LogoScale; $spot = Get-LogoSpot
         Update-OrbSide
-        $window.Left = $OrbWin.Left + (Orb-CX) * $ko - $spot.X; $window.Top = $OrbWin.Top + 56 * $ko - $spot.Y
+        $window.Left = $OrbWin.Left + (Orb-OffX $ko) - $spot.X; $window.Top = $OrbWin.Top + (Orb-OffY $ko) - $spot.Y
         Queue-Save
     }
     $e.Handled = $true })
@@ -5226,40 +5234,40 @@ $OrbWin.Add_PreviewMouseWheel({ param($src, $e)
 function Set-OrbFlip([bool]$flip) {
     if ($flip -eq $OrbFlip) { return }
     $ko = [double]$S.LogoScale
-    $oldCX = Orb-CX
+    $oldCX = Orb-OffX $ko
     $script:OrbFlip = $flip
     # mirror the layout (logo + lyric swap ends), but keep the logo and the text themselves the right way round
     $OrbUI.OrbRoot.FlowDirection = $(if ($flip) { 'RightToLeft' } else { 'LeftToRight' })
-    $OrbUI.Orb.FlowDirection = 'LeftToRight'
+    $OrbUI.OrbHost.FlowDirection = 'LeftToRight'
     foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB, $OrbUI.OrbBpm) { $tb.FlowDirection = 'LeftToRight' }
     foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $tb.TextAlignment = $(if ($flip) { 'Left' } else { 'Right' }) }
     # the logo stays exactly where it is on screen
-    $OrbWin.Left = $OrbWin.Left + ($oldCX - (Orb-CX)) * $ko
+    $OrbWin.Left = $OrbWin.Left + ($oldCX - (Orb-OffX $ko))
 }
 function Update-OrbSide {
     if ($S.LogoLyricSide -eq 'left') { Set-OrbFlip $false; return }
     if ($S.LogoLyricSide -eq 'right') { Set-OrbFlip $true; return }
     $ko = [double]$S.LogoScale
-    $ocx = $OrbWin.Left + (Orb-CX) * $ko; $ocy = $OrbWin.Top + 56 * $ko
+    $ocx = $OrbWin.Left + (Orb-OffX $ko); $ocy = $OrbWin.Top + (Orb-OffY $ko)
     $wa0 = Get-AreaAt $ocx $ocy
-    $need = 330 * $ko
+    $need = $ORB_LY + 40
     if (($ocx - $wa0.Left) -lt $need -and ($wa0.Right - $ocx) -ge $need) { Set-OrbFlip $true }
     elseif (($wa0.Right - $ocx) -lt $need -and ($ocx - $wa0.Left) -ge $need) { Set-OrbFlip $false }
 }
 function Size-Orb {
     $ko = [double]$S.LogoScale
     $OrbScaleT.ScaleX = $ko; $OrbScaleT.ScaleY = $ko
-    $OrbWin.Width = $ORB_W * $ko; $OrbWin.Height = 112 * $ko
+    $OrbWin.Width = Orb-W $ko; $OrbWin.Height = Orb-H $ko
 }
 function Set-LogoScale([double]$v) {
     $v = [Math]::Round([Math]::Min(2.2, [Math]::Max(0.5, $v)), 2)
     $old = [double]$S.LogoScale
     # grow / shrink around the logo's centre so it stays where you put it
-    $cx = $OrbWin.Left + (Orb-CX) * $old; $cy = $OrbWin.Top + 56 * $old
+    $cx = $OrbWin.Left + (Orb-OffX $old); $cy = $OrbWin.Top + (Orb-OffY $old)
     $S.LogoScale = $v
     Size-Orb
     if ($MiniOn) {
-        $OrbWin.Left = $cx - (Orb-CX) * $v; $OrbWin.Top = $cy - 56 * $v; Update-OrbSide
+        $OrbWin.Left = $cx - (Orb-OffX $v); $OrbWin.Top = $cy - (Orb-OffY $v); Update-OrbSide
         $spot = Get-LogoSpot
         $window.Left = $cx - $spot.X; $window.Top = $cy - $spot.Y
     }
@@ -5281,12 +5289,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.8.1'
+$AppVersion = '1.8.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-- Rebuilt the BPM reader: instead of timing single loud peaks, it now looks at the last 8 seconds of the music and finds the beat spacing that repeats most strongly, so the tempo is accurate and steady
-- Fast songs no longer get read as half speed, slow songs aren't doubled, and the number doesn't jump around (a big change has to show up twice before it's believed)
-- The pulse on the minimized logo follows the new, steadier tempo
+- The lyric next to the minimized logo no longer grows and shrinks with the logo: the logo size only changes the logo, and the lyric follows Settings > Lyric size
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

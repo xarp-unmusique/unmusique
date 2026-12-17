@@ -1,4 +1,2 @@
 tags: Bug fixes
-- Rebuilt the BPM reader: instead of timing single loud peaks, it now looks at the last 8 seconds of the music and finds the beat spacing that repeats most strongly, so the tempo is accurate and steady
-- Fast songs no longer get read as half speed, slow songs aren't doubled, and the number doesn't jump around (a big change has to show up twice before it's believed)
-- The pulse on the minimized logo follows the new, steadier tempo
+- The lyric next to the minimized logo no longer grows and shrinks with the logo: the logo size only changes the logo, and the lyric follows Settings > Lyric size
