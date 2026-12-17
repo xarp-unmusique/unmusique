@@ -3877,8 +3877,8 @@ function Build-EqTargets {
         $tb.Margin = New-Object Windows.Thickness(0); $tb.HorizontalContentAlignment = 'Center'; $tb.Height = 28
         $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
         $ic = New-Object Windows.Controls.TextBlock; $ic.Text = $ProfileIcons[$tn]; $ic.FontFamily = $window.FindResource('Icons'); $ic.FontSize = 11; $ic.VerticalAlignment = 'Center'; $ic.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
-        $tx = New-Object Windows.Controls.TextBlock; $tx.Text = Profile-Label $tn; $tx.FontSize = 12; $tx.FontWeight = [Windows.FontWeights]::Bold; $tx.VerticalAlignment = 'Center'
-        [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tx); $tb.Content = $sp
+        $tlab = New-Object Windows.Controls.TextBlock; $tlab.Text = Profile-Label $tn; $tlab.FontSize = 12; $tlab.FontWeight = [Windows.FontWeights]::Bold; $tlab.VerticalAlignment = 'Center'
+        [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tlab); $tb.Content = $sp
         if ($S.Edit -eq $tn) { $tb.Background = $window.FindResource('Chrome'); $tb.Foreground = Brush '#0C0B10' }
         else { $tb.Background = Brush '#00FFFFFF'; $tb.Foreground = Brush '#C9C6D4' }
         $tb.ToolTip = $(if ($tn -eq 'Other') { 'Edit the EQ for everything you hear' } else { 'Edit the ' + $tn + ' EQ' })
