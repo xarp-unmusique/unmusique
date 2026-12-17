@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.19.2",
+  "date": "2026-12-17",
+  "tags": "fixes, channels",
+  "notes": [
+   "Browser fix: a browser is now sent to Windows' default output (which is the Browser cable while Browser is on), clearing an old setting that kept Chrome pinned to the Spotify cable. If Chrome doesn't move straight away, close and reopen it once."
+  ]
+ },
+ {
   "version": "1.19.1",
   "date": "2026-12-17",
   "tags": "channels, speed",

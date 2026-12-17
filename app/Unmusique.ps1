@@ -5431,7 +5431,7 @@ $appCheckTimer.Add_Tick({ $appCheckTimer.Stop(); try {
     $it = @(Get-ChanSessions | Where-Object { $_.Proc -eq $AppCheck.Proc } | Select-Object -First 1)
     if ($it.Count -and [string]$it[0].Chan -ne [string]$AppCheck.Want) {
         $an = Get-AppName $AppCheck.Proc
-        Set-Note ($an + ' picks its own output device, so it stayed put. In ' + $an + '''s audio settings, pick the "' + $(if ($AppCheck.Want) { Cable-NameFor $AppCheck.Want } else { 'Default' }) + '" output instead.')
+        Set-Note $(if ($AppCheck.Proc -match '^(chrome|msedge|firefox|opera|brave|vivaldi|arc)$') { $an + ' moves once its sound restarts: close and reopen ' + $an + ' (or stop everything playing in it for a few seconds).' } else { $an + ' picks its own output device, so it stayed put. In ' + $an + '''s audio settings, pick the "' + $(if ($AppCheck.Want) { Cable-NameFor $AppCheck.Want } else { 'Default' }) + '" output instead.' })
         $AppPending.Remove($AppCheck.Proc.ToLowerInvariant())
         Write-Log 'channels' ($AppCheck.Proc + ' didn''t move to ' + $(if ($AppCheck.Want) { $AppCheck.Want } else { 'speakers' }))
     }
@@ -5456,6 +5456,9 @@ function Chan-OfDevice([string]$dev) {
 function Assign-App([string]$proc, [string]$cn) {
     if (-not (Load-Router)) { return $false }
     $dev = $(if ($cn) { [string]$S[('Route' + $cn)] } else { Speaker-Target })
+    # Browser rides Windows' default output, so a browser is sent to "default" (clearing any old pick that pinned it to
+    # another cable), and follows the Browser cable from there
+    if ($cn -eq 'Browser' -and (Browser-Default)) { $dev = '' }
     if ($cn -and -not $dev) { Set-Note ('Pick a cable for ' + $cn + ' first'); return $false }
     $n = [UmRoute]::SetAppOutput($proc, $dev)
     if ($n -lt 0) { Set-Note 'Windows didn''t let Unmusique move that app. Use App volume settings instead.'; try { Start-Process 'ms-settings:apps-volume' } catch {}; return $false }
@@ -9107,13 +9110,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.1'
+$AppVersion = '1.19.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The Channels page is much faster: Unmusique reads which apps are playing in the background, so the widget no longer stalls, and the "Playing right now" list updates on its own every second or two.
-Your picks show straight away and stick: an app you put on a channel stays there, even after it restarts.
-Automatic sorting now fixes apps that are on the wrong channel (like a browser stuck on Spotify): games to Game, voice chat to Chat, music to Spotify, browsers to Browser. Apps that choose their own output (like Discord set to a cable) are left alone.
-Removed the "Sort everything now" button; sorting just happens.
+Browser fix: a browser is now sent to Windows' default output (which is the Browser cable while Browser is on), clearing an old setting that kept Chrome pinned to the Spotify cable. If Chrome doesn't move straight away, close and reopen it once.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
