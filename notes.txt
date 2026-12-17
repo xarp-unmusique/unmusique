@@ -1,2 +1,4 @@
-tags: fixes, eq
-Keep it simple: fixed the EQ (bass and all) not being heard after switching back from channels. Windows' default output is put back on your real speakers or headphones if it was left on one of Unmusique's cables, and apps still pinned to those cables go back to your speakers, so Equalizer APO shapes everything again.
+tags: channels, games
+Much less delay on the Game and Chat channels: they now keep only about 15 ms of sound queued (instead of 50) and check far more often, so game sounds (osu! hit sounds included) and voices line up with what you see. Spotify, Browser and Mic stay as they were.
+osu! (stable and lazer) is recognised as a game and goes to Game.
+Medal, OBS and other recorders and overlays are no longer treated as games: they stay on your speakers and don't take Game's place.

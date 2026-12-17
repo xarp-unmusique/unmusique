@@ -666,7 +666,7 @@ try {
             if ($o.CableAsked) { $S.CableAsked = $true }
             if ($o.RebootFor) { $S.RebootFor = [string]$o.RebootFor }
             if ($o.ChannelsDeclined) { $S.ChannelsDeclined = $true }
-            if ($o.UserPicked) { $S.UserPicked = @{}; foreach ($pq in $o.UserPicked.PSObject.Properties) { $S.UserPicked[$pq.Name] = [string]$pq.Value } }
+            if ($o.UserPicked) { $S.UserPicked = @{}; foreach ($pq in $o.UserPicked.PSObject.Properties) { if ($pq.Name -match '^medal' -and [string]$pq.Value -eq 'Game') { continue }; $S.UserPicked[$pq.Name] = [string]$pq.Value } }
             if ($o.CardH) { $S.CardH = [int]$o.CardH }
             if ($o.ChatFixed) { $S.ChatFixed = @{}; foreach ($pq in $o.ChatFixed.PSObject.Properties) { if ($pq.Value) { $S.ChatFixed[$pq.Name] = $true } } }
             if ($o.ChanOff) { $S.ChanOff = @{}; foreach ($pq in $o.ChanOff.PSObject.Properties) { if ($pq.Value) { $S.ChanOff[$pq.Name] = $true } } }
@@ -5120,8 +5120,11 @@ public static class UmRoute
         // (a starved path plays gaps, which a friend hears as crackling)
         IntPtr mm = IntPtr.Zero; uint mmIdx = 0;
         try { mm = AvSetMmThreadCharacteristics("Pro Audio", ref mmIdx); } catch { }
+        // Game and Chat run tight (games and voices must line up with what you see): a 1 ms timer while they run
+        bool fast = r.Name == "Game" || r.Name == "Chat";
+        if (fast) { try { timeBeginPeriod(1); } catch { } }
         try { RunLoop(r); }
-        finally { try { if (mm != IntPtr.Zero) AvRevertMmThreadCharacteristics(mm); } catch { } }
+        finally { if (fast) { try { timeEndPeriod(1); } catch { } } try { if (mm != IntPtr.Zero) AvRevertMmThreadCharacteristics(mm); } catch { } }
     }
     static void RunLoop(Route r) {
         while (!r.Stop) {
@@ -5157,7 +5160,8 @@ public static class UmRoute
         Marshal.ThrowExceptionForHR(spk.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o));
         var outC = (IAudioClient)o;
         // the speakers take the cable's format; Windows converts rate / channels if they differ
-        Marshal.ThrowExceptionForHR(outC.Initialize(SHARED, AUTOCONVERT | SRC_QUALITY, 1000000, 0, fmt, IntPtr.Zero));
+        bool fast = r.Name == "Game" || r.Name == "Chat";
+        Marshal.ThrowExceptionForHR(outC.Initialize(SHARED, AUTOCONVERT | SRC_QUALITY, fast ? 400000 : 1000000, 0, fmt, IntPtr.Zero));
         uint outFrames; outC.GetBufferSize(out outFrames);
         g = IID_Render; Marshal.ThrowExceptionForHR(outC.GetService(ref g, out o));
         var ren = (IAudioRenderClient)o;
@@ -5168,10 +5172,11 @@ public static class UmRoute
         double[,] z1 = null, z2 = null;
         var ring = new float[rate * ch];            // 1 s
         int rHead = 0, rCount = 0;
-        int lowWater = rate * ch * 30 / 1000, highWater = rate * ch * 250 / 1000;
+        int lowWater = rate * ch * (fast ? 8 : 30) / 1000, highWater = rate * ch * (fast ? 120 : 250) / 1000;
         // the two devices' clocks never run at exactly the same speed: keep about 40 ms queued by quietly adding or
         // skipping a single frame now and then, instead of letting it run dry (gaps) or dropping big chunks (clicks)
-        int tgtF = rate * 50 / 1000, hiF = rate * 85 / 1000, loF = rate * 25 / 1000;
+        // low-latency channels keep ~15 ms queued, the rest ~50 ms
+        int tgtF = rate * (fast ? 15 : 50) / 1000, hiF = rate * (fast ? 30 : 85) / 1000, loF = rate * (fast ? 7 : 25) / 1000;
         float[] tmp = new float[0];
         bool started = false;
         float lvl = r.Level, peak = 0f;
@@ -5251,7 +5256,7 @@ public static class UmRoute
                         ren.ReleaseBuffer((uint)w, 0);
                     }
                 }
-                Thread.Sleep(10);   // ~100 wake-ups a second is plenty with a 50 ms cushion (cheap on the CPU)
+                Thread.Sleep(fast ? 2 : 10);   // tight channels check often; the others ~100 times a second (cheap)
                 if (pk == 0) r.Peak *= 0.9f;
                 // following the default output and it changed (e.g. headphones plugged in): rebuild
                 IMMDevice now; if (r.OutId == "" && en.GetDefaultAudioEndpoint(eRender, 1, out now) == 0 && now != null) {
@@ -5525,9 +5530,12 @@ function Guess-Channel([string]$proc) {
 function Guess-ChannelNow([string]$proc) {
     $pl = $proc.ToLowerInvariant()
     foreach ($cn in 'Chat', 'Media', 'Browser') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
+    # recorders and overlays (Medal, OBS...) aren't games: they stay on your speakers and never take Game's place
+    if ($pl -match '^(medal|medalencoder|obs64|obs32|obs|streamlabs obs|nvcontainer|nvidia share|nvsphelper64|outplayed|overwolf|xboxgamebarwidgets|gamebar|gamebarftserver|insights capture|plays|action|bandicam|fraps)$') { return '*speakers' }
+    if ($pl -match '^osu!?$|^osu!\.exe$|^osulazer$') { return 'Game' }
     try {
         $path = [string](Get-Process -Name $proc -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
-        if ($path -match '(?i)steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
+        if ($path -match '(?i)\\osu!\\|\\osulazer\\|steamapps\\common|Epic Games|Riot Games|\\Games\\|EA Games|Ubisoft Game Launcher\\games|Battle\.net|Rockstar Games|GOG Galaxy\\Games|XboxGames|Minecraft|Roblox') { return 'Game' }
     } catch {}
     if ($pl -match 'robloxplayer|javaw|minecraft|valorant|cs2|fortnite|overwatch|r5apex|league of legends|dota2|gta5|eldenring|cod') { return 'Game' }
     return ''
@@ -5595,6 +5603,7 @@ function Get-ChanSessions {
     foreach ($it in $list) {
         $k = $it.Proc.ToLowerInvariant()
         $want = $(if ($S.UserPicked -and $S.UserPicked.ContainsKey($k)) { [string]$S.UserPicked[$k] } else { Guess-Channel $it.Proc })
+        if ($want -eq '*speakers') { $want = '' }
         $playing = @($it.All | Where-Object { $_[1] })
         $pick = $null
         # if any of its sound sits in the channel it belongs in, that's where it is (Discord keeps its voice on Chat
@@ -5617,9 +5626,11 @@ function Auto-SortApps([switch]$All) {
     foreach ($it in @(Get-ChanSessions)) {
         $key = $it.Proc.ToLowerInvariant()
         $want = $(if ($S.UserPicked.ContainsKey($key)) { [string]$S.UserPicked[$key] } else { Guess-Channel $it.Proc })
+        $known = $S.UserPicked.ContainsKey($key)
+        if ($want -eq '*speakers') { $want = ''; $known = $true }
         if ($want -and -not [string]$S[('Route' + $want)]) { continue }          # that channel is off
         if ([string]$it.Chan -eq [string]$want) { continue }
-        if (-not $want -and -not $S.UserPicked.ContainsKey($key)) { continue }   # nothing known about it: leave it be
+        if (-not $want -and -not $known) { continue }   # nothing known about it: leave it be
         # one try per app every 30 s: an app that sets its own output won't move, and that's fine
         if ($SortTried[$key] -and ([DateTime]::Now - $SortTried[$key]).TotalSeconds -lt 30) { continue }
         $SortTried[$key] = [DateTime]::Now
@@ -9337,10 +9348,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.21.2'
+$AppVersion = '1.21.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Keep it simple: fixed the EQ (bass and all) not being heard after switching back from channels. Windows' default output is put back on your real speakers or headphones if it was left on one of Unmusique's cables, and apps still pinned to those cables go back to your speakers, so Equalizer APO shapes everything again.
+Much less delay on the Game and Chat channels: they now keep only about 15 ms of sound queued (instead of 50) and check far more often, so game sounds (osu! hit sounds included) and voices line up with what you see. Spotify, Browser and Mic stay as they were.
+osu! (stable and lazer) is recognised as a game and goes to Game.
+Medal, OBS and other recorders and overlays are no longer treated as games: they stay on your speakers and don't take Game's place.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
