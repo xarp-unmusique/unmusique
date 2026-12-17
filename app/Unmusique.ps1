@@ -2923,17 +2923,13 @@ function Set-PlayIcon {
 
 function Update-ModeButtons {
     $offBg = $(if ($BtnLook) { New-Object Windows.Media.SolidColorBrush $BtnLook.Bg } else { Brush '#1FFFFFFF' })
-    # Spotify can always be driven (through its own shortcuts), even though it doesn't say so to Windows
-    $canS = ($M.CanShuffle -or $M.App -eq 'Spotify'); $canR = ($M.CanRepeat -or $M.App -eq 'Spotify')
-    $UI.ShuffleBtn.Background = $(if ($M.Shuffle -and $canS) { Brush (Acc 'CC') } else { $offBg })
-    $UI.RepeatBtn.Background = $(if ($M.Repeat -gt 0 -and $canR) { Brush (Acc 'CC') } else { $offBg })
-    $UI.ShuffleBtn.Opacity = $(if ($canS) { 1.0 } else { 0.35 })
-    $UI.RepeatBtn.Opacity = $(if ($canR) { 1.0 } else { 0.35 })
+    $UI.ShuffleBtn.Background = $(if ($M.Shuffle -and $M.CanShuffle) { Brush (Acc 'CC') } else { $offBg })
+    $UI.RepeatBtn.Background = $(if ($M.Repeat -gt 0 -and $M.CanRepeat) { Brush (Acc 'CC') } else { $offBg })
+    $UI.ShuffleBtn.Opacity = $(if ($M.CanShuffle) { 1.0 } else { 0.35 })
+    $UI.RepeatBtn.Opacity = $(if ($M.CanRepeat) { 1.0 } else { 0.35 })
     $who = if ($M.App) { $M.App } else { 'This app' }
-    $UI.ShuffleBtn.ToolTip = $(if ($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) { switch ([string]$M.ShuffleMode) { 'smart' { 'Smart Shuffle is on (click: off)' } 'on' { 'Shuffle is on (click: Smart Shuffle)' } default { 'Shuffle (click: on, again: Smart Shuffle)' } } } elseif ($M.CanShuffle -or $M.App -eq 'Spotify') { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
-    $smartOn = (($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) -and [string]$M.ShuffleMode -eq 'smart')
-    if ($smartOn -and $UI.SmartBadge.Visibility -ne 'Visible') { $UI.SmartBadge.Visibility = 'Visible'; Keys $UI.SmartBadge $OP @(@(0, 0), @(260, 1, 'Soft')) }
-    elseif (-not $smartOn) { $UI.SmartBadge.Visibility = 'Collapsed' }
+    $UI.ShuffleBtn.ToolTip = $(if ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
+    $UI.SmartBadge.Visibility = 'Collapsed'
     $UI.RepeatBtn.ToolTip = $(if ($M.CanRepeat) { 'Repeat: off, all, one' } else { "$who doesn't let other apps change repeat" })
     $UI.RepeatBtn.Content = $(if ($M.Repeat -eq 1) { [string][char]0xE8ED } else { [string][char]0xE8EE })
     $UI.RepeatBadge.Visibility = $(if ($M.Repeat -eq 1) { 'Visible' } else { 'Collapsed' })
@@ -2954,182 +2950,11 @@ $UI.PlayBtn.Add_Click({
 $UI.NextBtn.Add_Click({ Media-Call { param($x) $x.TrySkipNextAsync() } })
 $UI.PrevBtn.Add_Click({ Media-Call { param($x) $x.TrySkipPreviousAsync() } })
 $UI.ShuffleBtn.Add_Click({
-    if (Use-SmartShuffle) {
-        # Spotify: off -> shuffle -> Smart Shuffle -> off, pressed on Spotify's own button
-        $M.ShuffleMode = switch ([string]$M.ShuffleMode) { 'off' { 'on' } 'on' { 'smart' } default { 'off' } }
-        $M.Shuffle = ($M.ShuffleMode -ne 'off'); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
-        $Smart.Want = $true; $Smart.Click = $true
-        return
-    }
-    Toggle-PlainShuffle })
-# Spotify doesn't take shuffle / repeat from Windows' media controls, so for it Unmusique presses Spotify's own
-# shortcut (Ctrl+S / Ctrl+R) when its shuffle button can't be reached directly
-$KeysOk = $null
-$keysCs = @'
-using System;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Threading;
-// Presses one of a player's own keyboard shortcuts (Spotify: Ctrl+S shuffle, Ctrl+R repeat) for apps that don't take
-// shuffle / repeat through Windows' media controls. The player comes forward for a split second, then the window you
-// were in goes back to the front.
-public static class UmKeys {
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
-    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
-    const uint KEYUP = 2;
-    static IntPtr WindowOf(string proc) {
-        foreach (var p in Process.GetProcessesByName(proc)) {
-            try { if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle; } catch { }
-        }
-        return IntPtr.Zero;
-    }
-    // returns "ok", "no window" (the player is closed to the tray) or "busy" (you're holding a key)
-    public static string Press(string proc, byte vk, bool ctrl) {
-        IntPtr h = WindowOf(proc);
-        if (h == IntPtr.Zero) return "no window";
-        // never fight the person's own keys: if Ctrl/Shift/Alt are held, try later
-        foreach (int k in new[] { 0x10, 0x11, 0x12 }) if ((GetAsyncKeyState(k) & 0x8000) != 0) return "busy";
-        IntPtr back = GetForegroundWindow();
-        bool wasMin = IsIconic(h);
-        uint dummy; uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(GetForegroundWindow(), out dummy);
-        bool attached = theirs != mine && AttachThreadInput(mine, theirs, true);
-        try {
-            if (wasMin) ShowWindow(h, 4 /* SW_SHOWNOACTIVATE */);
-            SetForegroundWindow(h);
-            Thread.Sleep(70);
-            if (ctrl) keybd_event(0x11, 0, 0, UIntPtr.Zero);
-            keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, KEYUP, UIntPtr.Zero);
-            if (ctrl) keybd_event(0x11, 0, KEYUP, UIntPtr.Zero);
-            Thread.Sleep(90);
-            if (wasMin) ShowWindow(h, 7 /* SW_SHOWMINNOACTIVE */);
-            if (back != IntPtr.Zero && back != h) SetForegroundWindow(back);
-        } finally { if (attached) AttachThreadInput(mine, theirs, false); }
-        return "ok";
-    }
-}
-'@
-$keysPre = [powershell]::Create()
-[void]$keysPre.AddScript({ param($src) Start-Sleep -Seconds 8; try { Add-Type -TypeDefinition $src -Language CSharp -ErrorAction Stop } catch {} }).AddArgument($keysCs)
-[void]$keysPre.BeginInvoke()
-function Press-PlayerKey([string]$proc, [byte]$vk) {
-    if ($null -eq $KeysOk -and ('UmKeys' -as [type])) { $script:KeysOk = $true }
-    if ($null -eq $KeysOk) { try { Add-Type -TypeDefinition $keysCs -Language CSharp -ErrorAction Stop; $script:KeysOk = $true } catch { $script:KeysOk = $false; Write-Log 'keys' $_.Exception.Message } }
-    if (-not $KeysOk) { return 'failed' }
-    $r = [string][UmKeys]::Press($proc, $vk, $true)
-    if ($r -eq 'no window') { Set-Note 'Open the Spotify window (not just the tray icon) so Unmusique can change shuffle' }
-    elseif ($r -eq 'busy') { Set-Note 'Let go of Ctrl / Shift / Alt and try again' }
-    try { [void]$window.Activate() } catch {}
-    return $r
-}
-function Toggle-PlainShuffle {
-    if ($M.App -eq 'Spotify' -and -not $M.CanShuffle) {
-        if ((Press-PlayerKey 'Spotify' 0x53) -eq 'ok') {
-            $cur = $(if ([string]$M.ShuffleMode -in 'on', 'smart') { [string]$M.ShuffleMode } elseif ($M.Shuffle) { 'on' } else { 'off' })
-            $M.ShuffleMode = switch ($cur) { 'on' { $(if ($Smart.Seen) { 'smart' } else { 'off' }) } 'smart' { 'off' } default { 'on' } }
-            $M.Shuffle = ($M.ShuffleMode -ne 'off'); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
-        }
-        return
-    }
-    if (-not $M.CanShuffle) { Set-Note ($(if ($M.App) { $M.App } else { 'This app' }) + ' doesn''t let other apps change shuffle'); return }
-    $M.Shuffle = -not $M.Shuffle; $M.ShuffleMode = $(if ($M.Shuffle) { 'on' } else { 'off' }); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
+    if (-not $M.CanShuffle) { return }
+    $M.Shuffle = -not $M.Shuffle; $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
     $want = $M.Shuffle
-    Media-Call { param($x) $x.TryChangeShuffleActiveAsync($want) }
-}
-# ---- Spotify Smart Shuffle. Windows' media controls only know shuffle on/off, so for Spotify Unmusique reads and
-# presses Spotify's own shuffle button through Windows accessibility (in the background, no keystrokes). Spotify's
-# button goes off -> shuffle -> Smart Shuffle -> off, so the button here does the same and shows which one is on.
-$Smart = [hashtable]::Synchronized(@{ Want = $false; Click = $false; State = ''; Seen = $false; Stop = $false; Failed = $false; NoUntil = [DateTime]::MinValue })
-try {
-    $smartPs = [powershell]::Create()
-    [void]$smartPs.AddScript({
-        param($sy)
-        try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { $sy.State = ''; return }
-        $btn = $null; $lastFind = [DateTime]::MinValue
-        $AE = [Windows.Automation.AutomationElement]
-        $isBtn = New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-        function Read-State([string]$nm) {
-            # Spotify names the button after what pressing it does next
-            if ($nm -match '(?i)disable') { return 'smart' } elseif ($nm -match '(?i)smart') { return 'on' } elseif ($nm -match '(?i)enable') { return 'off' } else { return '' }
-        }
-        while (-not $sy.Stop) {
-            try {
-                if (-not $sy.Want) { Start-Sleep -Milliseconds 700; continue }
-                $name = ''
-                if ($btn) { try { $name = [string]$btn.Current.Name } catch { $btn = $null } }
-                if ($name -notmatch '(?i)shuffle') { $btn = $null }
-                # searching Spotify's whole window is heavy: when the button isn't there, look less and less often (up to once a minute)
-                if (-not $findGap) { $findGap = 5 }
-                if (-not $btn -and ([DateTime]::Now - $lastFind).TotalSeconds -gt $findGap) {
-                    $lastFind = [DateTime]::Now
-                    $sp = Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
-                    if ($sp) {
-                        $root = $AE::FromHandle($sp.MainWindowHandle)
-                        # the player bar's own shuffle button (a playlist page has one too): prefer the one inside
-                        # "Player controls", else the lowest one on screen (the player bar is at the bottom)
-                        $pc = $null
-                        try { $pc = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.PropertyCondition($AE::NameProperty, 'Player controls'))) } catch {}
-                        $scope = $(if ($pc) { $pc } else { $root })
-                        $best = $null; $bestY = -1e9
-                        foreach ($b in $scope.FindAll([Windows.Automation.TreeScope]::Descendants, $isBtn)) {
-                            $bn = [string]$b.Current.Name
-                            if ($bn -notmatch '(?i)shuffle' -or $bn -match '(?i)\bplay\b') { continue }
-                            $y = 0.0; try { $y = $b.Current.BoundingRectangle.Y } catch {}
-                            if ($y -gt $bestY) { $best = $b; $bestY = $y }
-                        }
-                        if ($best) { $btn = $best; $name = [string]$best.Current.Name; $findGap = 5 } else { $findGap = [Math]::Min(60, $findGap * 2) }
-                    }
-                }
-                if ($btn) {
-                    if ($sy.Click) {
-                        $sy.Click = $false
-                        $before = $name; $pressed = $false
-                        try { ($btn.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke(); $pressed = $true } catch {}
-                        if (-not $pressed) { try { ($btn.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)).Toggle(); $pressed = $true } catch {} }
-                        Start-Sleep -Milliseconds 450
-                        try { $name = [string]$btn.Current.Name } catch {}
-                        # nothing changed: tell Unmusique to use the normal shuffle instead
-                        if (-not $pressed -or $name -eq $before) { $sy.Failed = $true }
-                    }
-                    $sy.State = Read-State $name
-                    $sy.Seen = ($sy.State -ne '')
-                } else { $sy.Seen = $false; $sy.State = ''; if ($sy.Click) { $sy.Click = $false; $sy.Failed = $true } }
-            } catch { $btn = $null }
-            Start-Sleep -Milliseconds 900
-        }
-    }).AddArgument($Smart)
-    [void]$smartPs.BeginInvoke()
-} catch {}
-function Use-SmartShuffle { return ($M.App -eq 'Spotify' -and $Smart.Seen -and [DateTime]::Now -gt $Smart.NoUntil) }
-$smartTimer = New-Object Windows.Threading.DispatcherTimer
-$smartTimer.Interval = [TimeSpan]::FromMilliseconds(600)
-$smartTimer.Add_Tick({ try {
-    $Smart.Want = ($M.App -eq 'Spotify' -and ($S.Expanded -or $Smart.Click))
-    if ($Smart.Failed) {
-        # Spotify's button couldn't be pressed: do a normal shuffle now, and use normal shuffle for a while
-        $Smart.Failed = $false; $Smart.NoUntil = [DateTime]::Now.AddMinutes(10)
-        $M.Shuffle = -not ([string]$M.ShuffleMode -in 'on', 'smart'); Toggle-PlainShuffle
-    }
-    if ($Smart.Seen -and $M.App -eq 'Spotify' -and [DateTime]::Now -gt $M.ModeHold) {
-        $was = [string]$M.ShuffleMode
-        $M.ShuffleMode = [string]$Smart.State
-        if ($M.ShuffleMode -ne $was) { $M.Shuffle = ($M.ShuffleMode -ne 'off'); Update-ModeButtons }
-    }
-} catch {} })
-$smartTimer.Start()
+    Media-Call { param($x) $x.TryChangeShuffleActiveAsync($want) } })
 $UI.RepeatBtn.Add_Click({
-    if ($M.App -eq 'Spotify' -and -not $M.CanRepeat) {
-        # Spotify: its own Ctrl+R goes off -> list -> this song -> off too
-        if ((Press-PlayerKey 'Spotify' 0x52) -eq 'ok') { $M.Repeat = switch ($M.Repeat) { 0 { 2 } 2 { 1 } default { 0 } }; $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons }
-        return
-    }
     if (-not $M.CanRepeat) { return }
     # Windows' values: 0 = off, 1 = this song, 2 = whole list. Cycle off -> list -> song -> off
     $M.Repeat = switch ($M.Repeat) { 0 { 2 } 2 { 1 } default { 0 } }
@@ -4684,8 +4509,9 @@ $ChanList = @('Master', 'Game', 'Media', 'Mic')
 $ChanRouted = @('Game', 'Media', 'Mic')
 $ChanApp = @('Game', 'Media')
 # which cables a channel may use
-function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable') { return 'vb' }; return '' }
-function Cable-Fits([string]$cn, [string]$name) { $k0 = Cable-Kind $name; if ($cn -eq 'Mic') { return ($k0 -eq 'vb') }; return ($k0 -eq 'vm') }
+function Cable-Kind([string]$name) { if ($name -match 'Voicemeeter') { return 'vm' }; if ($name -match '^CABLE (Input|Output)|VB-Audio Virtual Cable|VB-Audio Cable\b|\bVB-CABLE\b') { return 'vb' }; return '' }
+# a device can be passed in whole (its driver name counts too), or just a name
+function Cable-Fits([string]$cn, $dev) { $nm = $(if ($dev -is [hashtable]) { [string]$dev.Name + ' ' + [string]$dev.Iface } else { [string]$dev }); $k0 = Cable-Kind $nm; if ($cn -eq 'Mic') { return ($k0 -eq 'vb') }; return ($k0 -eq 'vm') }
 $ChanInfo = @{
     Master = @{ Label = 'Master'; Icon = [string][char]0xE995; Tip = 'Everything you hear, shaped last (on your speakers)' }
     Game   = @{ Label = 'Game';   Icon = [string][char]0xE7FC; Tip = 'Your games' }
@@ -4820,6 +4646,21 @@ public static class UmRoute
         string s = (v.vt == 31 && v.p != IntPtr.Zero) ? Marshal.PtrToStringUni(v.p) : "";
         PropVariantClear(ref v);
         return s ?? "";
+    }
+
+    // the driver's own name for a device ("VB-Audio Virtual Cable", "VB-Audio Voicemeeter VAIO"): unlike the
+    // device's name it doesn't change when the device is renamed
+    static PROPERTYKEY PKEY_IfaceName = new PROPERTYKEY { fmtid = new Guid("026e516e-b814-414b-83cd-856d6fef4822"), pid = 2 };
+    public static string IfaceOfId(string id) {
+        try {
+            IMMDevice d; if (Enum().GetDevice(id, out d) != 0 || d == null) return "";
+            IPropertyStore ps; if (d.OpenPropertyStore(0, out ps) != 0 || ps == null) return "";
+            PROPVARIANT v; PROPERTYKEY k = PKEY_IfaceName;
+            if (ps.GetValue(ref k, out v) != 0) return "";
+            string s = (v.vt == 31 && v.p != IntPtr.Zero) ? Marshal.PtrToStringUni(v.p) : "";
+            PropVariantClear(ref v);
+            return s ?? "";
+        } catch { return ""; }
     }
 
     // renames a playback device (what apps show in their output list), e.g. a virtual cable to "Unmusique Game".
@@ -5278,7 +5119,7 @@ function Get-Outputs([switch]$Fresh) {
 }
 function Get-OutputsNow {
     $list = @(); if (-not (Load-Router)) { return $list }
-    foreach ($ln in @([UmRoute]::Outputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $list += @{ Id = $pp[0]; Name = $pp[1]; Cable = (Is-CableName $pp[1]) } } }
+    foreach ($ln in @([UmRoute]::Outputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $if0 = [string][UmRoute]::IfaceOfId($pp[0]); $list += @{ Id = $pp[0]; Name = $pp[1]; Iface = $if0; Cable = (Is-CableName ($pp[1] + ' ' + $if0)) } } }
     return $list
 }
 function Get-Inputs([switch]$Fresh) {
@@ -5288,7 +5129,7 @@ function Get-Inputs([switch]$Fresh) {
 }
 function Get-InputsNow {
     $list = @(); if (-not (Load-Router)) { return $list }
-    foreach ($ln in @([UmRoute]::Inputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $list += @{ Id = $pp[0]; Name = $pp[1]; Cable = (Is-CableName $pp[1]) } } }
+    foreach ($ln in @([UmRoute]::Inputs())) { $pp = ([string]$ln).Split('|', 2); if ($pp.Count -eq 2) { $if0 = [string][UmRoute]::IfaceOfId($pp[0]); $list += @{ Id = $pp[0]; Name = $pp[1]; Iface = $if0; Cable = (Is-CableName ($pp[1] + ' ' + $if0)) } } }
     return $list
 }
 function Get-Cables { return @(Get-Outputs | Where-Object { $_.Cable }) }
@@ -5364,7 +5205,7 @@ function Update-Routes {
     $outsNow = @(Get-Outputs)
     foreach ($cn in $ChanRouted) {
         $cab = [string]$S[('Route' + $cn)]
-        if ($cab) { $nm0 = ''; foreach ($o3 in $outsNow) { if ($o3.Id -eq $cab) { $nm0 = $o3.Name } }; if ($nm0 -and -not (Cable-Fits $cn $nm0)) { $S[('Route' + $cn)] = ''; $cab = ''; Queue-Save } }
+        if ($cab) { $nm0 = $null; foreach ($o3 in $outsNow) { if ($o3.Id -eq $cab) { $nm0 = $o3 } }; if ($nm0 -and -not (Cable-Fits $cn $nm0)) { $S[('Route' + $cn)] = ''; $cab = ''; Queue-Save } }
         if ($cn -eq 'Mic') { $src = $(if ($cab) { Get-MicIn } else { '' }); $dst = $cab; $loop = $false }
         else {
             $src = $cab; $dst = $phys; $loop = $true
@@ -5580,6 +5421,8 @@ function Finish-CableSetup {
 function Check-RenamePending {
     if (-not $S.RenamePending -or $CableJob.Busy) { return }
     if (@(Get-MissingCables).Count) { return }
+    [void](Finish-CableSetup)
+    if (@($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { return }
     $S.RenamePending = $false; Queue-Save
     $n0 = Finish-CableSetup
     $CableJob.Result = 'Your cables are ready and Game, Spotify and Mic are on.'
@@ -5672,7 +5515,9 @@ function Start-CableInstall {
     if (-not $miss.Count) {
         # nothing to download: just get the channels set up with what's there
         $S.NameSkip = ''; $n0 = Finish-CableSetup; Auto-NameCables
-        $CableJob.Result = 'Both cables were already installed.' + $(if ($n0) { ' Set up ' + $n0 + ' channels with them.' } else { '' })
+        $left = @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] } | ForEach-Object { $ChanInfo[$_].Label })
+        $CableJob.Result = $(if (-not $left.Count) { 'All set: Game, Spotify and Mic are on.' } else { 'Set up ' + $n0 + ' channels. ' + ($left -join ', ') + ' still need' + $(if ($left.Count -eq 1) { 's' } else { '' }) + ' a cable that Windows has switched on: restart your PC (or enable it in Sound settings) and Unmusique finishes by itself.' })
+        if ($left.Count) { $S.RenamePending = $true; Queue-Save; $renameTimer.Start() }
         Refresh-PerApp; return
     }
     $CableJob.Busy = $true; $CableJob.Done = $false; $CableJob.Phase = 'download'; $CableJob.Step = 'Getting ready...'; $CableJob.Skipped = @($CableFree | Where-Object { Test-CableInstalled $_.Name $inst0 } | ForEach-Object { $_.Name })
@@ -5746,13 +5591,16 @@ function Auto-AssignCables {
     $n = 0
     foreach ($cn in 'Mic', 'Game', 'Media') {
         if ([string]$S[('Route' + $cn)]) { continue }
-        $fit = @($cabsAll | Where-Object { -not $used[$_.Id] -and (Cable-Fits $cn $_.Name) })
+        $fit = @($cabsAll | Where-Object { -not $used[$_.Id] -and (Cable-Fits $cn $_) })
         # Voicemeeter's main input for Game, its AUX input for Spotify
-        $pref = $(if ($cn -eq 'Game') { @($fit | Where-Object { $_.Name -notmatch 'AUX' }) } elseif ($cn -eq 'Media') { @($fit | Where-Object { $_.Name -match 'AUX' }) } else { @() })
-        $pick = @($pref + $fit | Select-Object -First 1)
+        $pref = @()
+        if ($cn -eq 'Game') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -notmatch 'AUX|VAIO3|In 3' }) } elseif ($cn -eq 'Media') { $pref = @($fit | Where-Object { ($_.Name + ' ' + $_.Iface) -match 'AUX' }) }
+        $pick = @(@($pref) + @($fit) | Select-Object -First 1)
         if (-not $pick.Count) { continue }
         $S[('Route' + $cn)] = $pick[0].Id; $used[$pick[0].Id] = $true; $n++
     }
+    # nothing fitted: write down what Windows has, so a problem can be found from the log
+    if (-not $n -and @($ChanRouted | Where-Object { -not [string]$S[('Route' + $_)] }).Count) { Write-Log 'cables' ('no cable fits; outputs: ' + ((@(Get-Outputs) | ForEach-Object { $_.Name + ' [' + $_.Iface + ']' }) -join '; ')) }
     if ($n) { Queue-Save; try { Update-Routes } catch {} }
     return $n
 }
@@ -5818,13 +5666,16 @@ function Add-MoreCables($into, $cables, $outs) {
     $dl.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; if (-not $CableJob.Busy) { Do-PerApp 'getall' } })
     [void]$in.Children.Add($dl)
     if (-not $CableJob.Busy -and $CableJob.Result) { $rs = New-GreenText ([string]$CableJob.Result) '#BFEBCF' 11 $false; $rs.Margin = New-Object Windows.Thickness(2, 4, 0, 6); [void]$in.Children.Add($rs) }
+    $kinds = @{}; foreach ($c in @(Get-Cables)) { $kinds[(Cable-Kind ($c.Name + ' ' + $c.Iface))] = $true }
     foreach ($src in $CableSources) {
         $got = -not @($miss0 | Where-Object { $_.Name -eq $src[0] }).Count
+        $works = $kinds[$(if ($src[0] -eq 'VB-CABLE') { 'vb' } else { 'vm' })]
         $row = New-Object Windows.Controls.Grid; $row.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
         $tx2 = New-Object Windows.Controls.StackPanel; $tx2.Margin = New-Object Windows.Thickness(0, 0, 96, 0)
         [void]$tx2.Children.Add((New-GreenText $src[0] '#DCEFE3' 12 $true)); [void]$tx2.Children.Add((New-GreenText $src[1] '#7E9587' 10.5 $false))
         [void]$row.Children.Add($tx2)
-        $ok = New-GreenText $(if ($got) { [string][char]0x2713 + ' installed' } else { 'not installed' }) $(if ($got) { $PerAppGreen.Hot } else { '#7E9587' }) 11 $true; $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok)
+        $ok = New-GreenText $(if ($works) { [string][char]0x2713 + ' ready' } elseif ($got) { 'restart PC' } else { 'not installed' }) $(if ($works) { $PerAppGreen.Hot } elseif ($got) { '#F2C14E' } else { '#7E9587' }) 11 $true
+        if ($got -and -not $works) { $ok.ToolTip = 'It''s installed, but Windows hasn''t switched it on yet. Restart your PC (or turn it on in Sound settings) and Unmusique sets it up by itself.' }; $ok.HorizontalAlignment = 'Right'; $ok.VerticalAlignment = 'Center'; [void]$row.Children.Add($ok)
         [void]$in.Children.Add($row)
     }
 }
@@ -5964,7 +5815,7 @@ function Build-AppEq {
         [void]$cw.Children.Add((New-GreenChip 'Off' ('cable|' + $cn + '|') (-not $cur)))
         $taken = @{}; foreach ($on in $ChanRouted) { if ($on -ne $cn -and $S[('Route' + $on)]) { $taken[[string]$S[('Route' + $on)]] = $on } }
         # Mic needs a real cable (Discord listens to its recording end); the others can use spare outputs too
-        foreach ($cb in @($devs | Where-Object { -not $_.Spare -and (Cable-Fits $cn $_.Name) })) {
+        foreach ($cb in @(Get-Cables | Where-Object { Cable-Fits $cn $_ })) {
             $lbl = Short-Name $cb.Name; if ($cb.Spare) { $lbl += ' (spare, muted)' }; if ($taken.ContainsKey($cb.Id)) { $lbl += ' (' + $taken[$cb.Id] + ')' }
             [void]$cw.Children.Add((New-GreenChip $lbl ('cable|' + $cn + '|' + $cb.Id) ($cur -eq $cb.Id)))
         }
@@ -8954,7 +8805,7 @@ $window.Add_Closed({
     try { Update-SpareMutes -ReleaseAll } catch {}
     try { if ($BigEq) { Close-BigEq -Instant } } catch {}
     try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
-    try { $Smart.Stop = $true } catch {}
+
     try { if ($VideoOk -and [UmMirror]::Hidden) { [UmMirror]::ShowBrowser() } } catch {}
     try { Set-BrowserMuted $false } catch {}
     try { $saveTimer.Stop(); Save-All } catch {}
@@ -8965,13 +8816,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.15.4'
+$AppVersion = '1.15.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Smoother widget: fixed the lag the recent additions caused.
-Sound devices are looked up once and shared instead of many times a second, channel upkeep does its heavier work less often, and the cable check doesn't keep reading the registry.
-Spotify's shuffle button search backs off when it can't find the button, instead of searching Spotify's whole window every few seconds.
-The welcome card drops its blur once it's open, and Spotify's shortcut helper gets ready in the background so the first shuffle click doesn't freeze.
+Fixed a crash when setting up channels on PCs with Voicemeeter ("A hash table can only be added to another hash table").
+Cables are now recognised by their driver, so channels set themselves up even if a cable was renamed before. Game, Spotify and Mic pick their cables by themselves.
+The cable list now says "ready" only when Windows has the cable switched on, and "restart PC" when it's installed but not on yet. Unmusique finishes the setup by itself once it is.
+Shuffle and repeat are back to how they worked before Smart Shuffle (Smart Shuffle is off for now).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

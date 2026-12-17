@@ -1,5 +1,5 @@
-tags: speed
-Smoother widget: fixed the lag the recent additions caused.
-Sound devices are looked up once and shared instead of many times a second, channel upkeep does its heavier work less often, and the cable check doesn't keep reading the registry.
-Spotify's shuffle button search backs off when it can't find the button, instead of searching Spotify's whole window every few seconds.
-The welcome card drops its blur once it's open, and Spotify's shortcut helper gets ready in the background so the first shuffle click doesn't freeze.
+tags: fixes, channels, shuffle
+Fixed a crash when setting up channels on PCs with Voicemeeter ("A hash table can only be added to another hash table").
+Cables are now recognised by their driver, so channels set themselves up even if a cable was renamed before. Game, Spotify and Mic pick their cables by themselves.
+The cable list now says "ready" only when Windows has the cable switched on, and "restart PC" when it's installed but not on yet. Unmusique finishes the setup by itself once it is.
+Shuffle and repeat are back to how they worked before Smart Shuffle (Smart Shuffle is off for now).

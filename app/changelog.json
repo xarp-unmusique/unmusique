@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.15.5",
+  "date": "2026-12-17",
+  "tags": "fixes, channels, shuffle",
+  "notes": [
+   "Fixed a crash when setting up channels on PCs with Voicemeeter (\"A hash table can only be added to another hash table\").",
+   "Cables are now recognised by their driver, so channels set themselves up even if a cable was renamed before. Game, Spotify and Mic pick their cables by themselves.",
+   "The cable list now says \"ready\" only when Windows has the cable switched on, and \"restart PC\" when it's installed but not on yet. Unmusique finishes the setup by itself once it is.",
+   "Shuffle and repeat are back to how they worked before Smart Shuffle (Smart Shuffle is off for now)."
+  ]
+ },
+ {
   "version": "1.15.4",
   "date": "2026-12-17",
   "tags": "speed",
