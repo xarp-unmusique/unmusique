@@ -3659,7 +3659,10 @@ function Start-Lyrics {
             if (-not $artist) { $tries += @{ Url = $base + 'search?track_name=' + [Uri]::EscapeDataString($title); One = $false } }
             foreach ($t in $tries) {
                 try {
-                    $resp = Invoke-RestMethod -Uri $t.Url -Headers $h -TimeoutSec 10
+                    # read as UTF-8 always (Windows PowerShell guesses Latin-1 when the server doesn't say, which turned
+                    # Japanese, Korean, Chinese and accented lyrics into garbage like "æ°ä»")
+                    $wc0 = New-Object Net.WebClient; $wc0.Encoding = [Text.Encoding]::UTF8; $wc0.Headers['User-Agent'] = $h['User-Agent']
+                    $resp = $wc0.DownloadString($t.Url) | ConvertFrom-Json
                     foreach ($cand in @($resp)) {
                         $cs = Score $cand
                         if ($cs -gt $rs) { $rs = $cs; $r = $cand }
@@ -8519,6 +8522,9 @@ $window.Add_PreviewMouseWheel({ param($src, $e)
     if ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control) {
         Set-WinScale ($S.Scale + $(if ($e.Delta -gt 0) { 0.05 } else { -0.05 })); $e.Handled = $true } })
 
+# no dotted focus rectangles anywhere (they showed up as stray dashed lines over the widget)
+$noFocusBox = [Windows.Input.KeyboardFocusChangedEventHandler]{ param($src, $e) try { if ($e.NewFocus -is [Windows.FrameworkElement]) { $e.NewFocus.FocusVisualStyle = $null } } catch {} }
+$window.AddHandler([Windows.Input.Keyboard]::PreviewGotKeyboardFocusEvent, $noFocusBox)
 $window.Add_PreviewKeyDown({ param($src, $e)
     # typing in any box (search, preset name, profile...) never triggers the shortcuts
     if ([Windows.Input.Keyboard]::FocusedElement -is [Windows.Controls.Primitives.TextBoxBase]) { return }
@@ -9348,12 +9354,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.21.3'
+$AppVersion = '1.21.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Much less delay on the Game and Chat channels: they now keep only about 15 ms of sound queued (instead of 50) and check far more often, so game sounds (osu! hit sounds included) and voices line up with what you see. Spotify, Browser and Mic stay as they were.
-osu! (stable and lazer) is recognised as a game and goes to Game.
-Medal, OBS and other recorders and overlays are no longer treated as games: they stay on your speakers and don't take Game's place.
+Fixed lyrics in Japanese, Korean, Chinese and other non-English languages showing as garbage (like "æ°ä»"): lyrics are now always read correctly.
+Removed the stray dashed line (a keyboard focus outline) that could appear over the widget.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
