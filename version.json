@@ -1,16 +1,18 @@
 {
-  "version": "1.13.2",
-  "notes": "Bug fixes",
+  "version": "1.14.0",
+  "notes": "community \u00b7 spotify \u00b7 lyrics",
   "tags": [
-    "Bug fixes"
+    "community",
+    "spotify",
+    "lyrics"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "c387a4466171aa84e8f21b0baeadbdb3281bddb67e5d9aa619649357dcfb83db",
+    "Unmusique.ps1": "df17c55b93a9f27bff7e35c83b5a04d847ce50ceb201de29001b1121c7db8e2e",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
-    "changelog.json": "ce6b3a66cd4cf5fae53a1af3a7a7614abc40f7776fd714204dc9e5b034202234",
+    "changelog.json": "4a7e24303c7cf4818cde348709853ef157705d6fd83fc120e7902dd3a7842177",
     "design-amor-body.png": "1276db3f09847ea90bc13918e6e369e35a324acb31f46ce1d75197ceafe27b1d",
     "design-amor-line.png": "00a28aacb3f0eff5f69b22f3e8bfd836b13c3ae38fc47742f993bd53c762d92b",
     "design-amor-mask.png": "622d15ca23f8f8f2cdcbe15e3e89d134e82ffea9d34015161e6f2980edda8cb5",

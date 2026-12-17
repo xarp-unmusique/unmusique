@@ -1,4 +1,6 @@
-tags: Bug fixes
-Shuffle on Spotify works again: Unmusique now presses the shuffle button in Spotify's player bar (not one on a playlist page), checks that it worked, and if it didn't, falls back to normal shuffle instead of doing nothing.
-Fixed the welcome screen's Preview button showing as two buttons, "e" and "r".
-Fixed "Name it Unmusique ..." not renaming channel cables.
+tags: community, spotify, lyrics
+Make your Community profile and publish presets right inside Unmusique: no GitHub account, no browser. Your picture goes up with it.
+Only your PC can change your profile, so nobody can take your username.
+Spotify's shuffle and repeat buttons now work: Unmusique uses Spotify's own shortcut when Spotify won't take the button directly.
+Removed the lyric timing setting; lyrics always run on time.
+Opening Settings no longer makes the lyrics lag behind.

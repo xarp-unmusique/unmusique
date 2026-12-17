@@ -1,0 +1,26 @@
+# Picks up profiles and presets published from inside Unmusique (see inbox.py) every few minutes.
+name: Community inbox
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: community-write
+  cancel-in-progress: false
+jobs:
+  inbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet cryptography pillow
+      - run: python3 .github/workflows/inbox.py
+      - name: Save
+        run: |
+          git config user.name "unmusique-bot"
+          git config user.email "unmusique-bot@users.noreply.github.com"
+          git add community
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "Community inbox"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 3; done

@@ -618,7 +618,7 @@ try {
             foreach ($dk in 'OpenDir', 'EqSide', 'LogoLyricSide') { if ([string]$o.$dk -in 'auto', 'down', 'up', 'left', 'right', 'above', 'below') { $S[$dk] = [string]$o.$dk } }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            if ($null -ne $o.LyricShift) { $S.LyricShift = [Math]::Min(2.0, [Math]::Max(-2.0, [double]$o.LyricShift)) }
+            # the lyric timing nudge was removed: lyrics always run on time now
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ([string]$o.LogoStyle -in 'solid', 'glass', 'neon', 'clear') { $S.LogoStyle = [string]$o.LogoStyle }
@@ -696,7 +696,7 @@ try {
             if ([string]$o.WelcomeLayout -in 'card', 'center', 'minimal') { $S.WelcomeLayout = [string]$o.WelcomeLayout }
             if ([string]$o.WelcomeBg -in 'accent', 'profile', 'dark', 'glass') { $S.WelcomeBg = [string]$o.WelcomeBg }
             if ($o.WelcomeSecs) { $S.WelcomeSecs = [Math]::Min(8.0, [Math]::Max(1.0, [double]$o.WelcomeSecs)) }
-            if ($o.Prof) { foreach ($pk in 'Display', 'User', 'Bio', 'Artist', 'Link', 'Color', 'Avatar', 'AvatarUrl') { if ($null -ne $o.Prof.$pk) { $S.Prof[$pk] = [string]$o.Prof.$pk } } }
+            if ($o.Prof) { foreach ($pk in 'Display', 'User', 'Bio', 'Artist', 'Link', 'Color', 'Avatar', 'AvatarUrl', 'Published') { if ($null -ne $o.Prof.$pk) { $S.Prof[$pk] = [string]$o.Prof.$pk } } }
             if ($o.LyricOpacity) { $S.LyricOpacity = [Math]::Min(1.0, [Math]::Max(0.1, [double]$o.LyricOpacity)) }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
@@ -2482,7 +2482,27 @@ function Do-SetAction([string]$act) {
         }
     }
 }
+$SetBuildSec = 0.3
 function Build-SetMore {
+    # the page takes a moment to build and the lyrics can't move during it, so a line that's due in that moment shows first
+    try {
+        $was0 = $Ly.Current
+        Tick-Lyrics ([Math]::Min(0.8, $SetBuildSec))
+        if ($Ly.Current -ne $was0 -and -not $Ly.InPump) {
+            $Ly.InPump = $true
+            $Ly.EarlyUntil = [DateTime]::Now.AddSeconds([Math]::Min(0.8, $SetBuildSec) + 0.2)
+            # let the new line reach the screen before the page build holds the window up
+            $fr = New-Object Windows.Threading.DispatcherFrame
+            [void]$window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action]{ $fr.Continue = $false })
+            try { [Windows.Threading.Dispatcher]::PushFrame($fr) } finally { $Ly.InPump = $false }
+        }
+    } catch {}
+    $sw0 = [Diagnostics.Stopwatch]::StartNew()
+    Build-SetMoreNow
+    $script:SetBuildSec = $sw0.Elapsed.TotalSeconds
+    try { Tick-Lyrics } catch {}
+}
+function Build-SetMoreNow {
     $UI.SetMore.Children.Clear()
     $LogoPrev.Clear()
     # sections, in the order people look for them. Everything here is found by the search box at the top too.
@@ -2502,7 +2522,6 @@ function Build-SetMore {
     $sec = New-SetSection 'LYRICS'
     Add-SetChoice $sec 'LyricSize' 'Lyric size' 'How big the lyric lines are, everywhere they show' @(@('0.85', 'Small'), @('1', 'Normal'), @('1.2', 'Large'), @('1.4', 'Huge')) ($(@('0.85', '1', '1.2', '1.4') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricSize) } | Select-Object -First 1))
     Add-SetChoice $sec 'LyricOpacity' 'Lyric opacity' 'How see-through the lyric lines are, everywhere they show' @(@('1', '100%'), @('0.85', '85%'), @('0.7', '70%'), @('0.5', '50%'), @('0.35', '35%')) ($(@('1', '0.85', '0.7', '0.5', '0.35') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricOpacity) } | Select-Object -First 1))
-    Add-SetChoice $sec 'LyricShift' 'Lyric timing' 'If a song''s lines come in late or early, nudge them' @(@('-1', '1s later'), @('-0.5', '0.5s later'), @('0', 'On time'), @('0.5', '0.5s earlier'), @('1', '1s earlier')) ($(@('-1', '-0.5', '0', '0.5', '1') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.LyricShift) } | Select-Object -First 1))
     Add-SetToggle $sec 'PillLyric' 'Lyrics under the pill' 'The current line floats under the small widget'
     Add-SetToggle $sec 'OrbLyric' 'Lyrics next to the logo' 'Show the current line beside the minimized logo'
     Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Where the lyric sits around the minimized logo. Auto keeps it away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right'), @('above', 'Above'), @('below', 'Below')) ([string]$S.LogoLyricSide)
@@ -2892,12 +2911,14 @@ function Set-PlayIcon {
 
 function Update-ModeButtons {
     $offBg = $(if ($BtnLook) { New-Object Windows.Media.SolidColorBrush $BtnLook.Bg } else { Brush '#1FFFFFFF' })
-    $UI.ShuffleBtn.Background = $(if ($M.Shuffle -and $M.CanShuffle) { Brush (Acc 'CC') } else { $offBg })
-    $UI.RepeatBtn.Background = $(if ($M.Repeat -gt 0 -and $M.CanRepeat) { Brush (Acc 'CC') } else { $offBg })
-    $UI.ShuffleBtn.Opacity = $(if ($M.CanShuffle) { 1.0 } else { 0.35 })
-    $UI.RepeatBtn.Opacity = $(if ($M.CanRepeat) { 1.0 } else { 0.35 })
+    # Spotify can always be driven (through its own shortcuts), even though it doesn't say so to Windows
+    $canS = ($M.CanShuffle -or $M.App -eq 'Spotify'); $canR = ($M.CanRepeat -or $M.App -eq 'Spotify')
+    $UI.ShuffleBtn.Background = $(if ($M.Shuffle -and $canS) { Brush (Acc 'CC') } else { $offBg })
+    $UI.RepeatBtn.Background = $(if ($M.Repeat -gt 0 -and $canR) { Brush (Acc 'CC') } else { $offBg })
+    $UI.ShuffleBtn.Opacity = $(if ($canS) { 1.0 } else { 0.35 })
+    $UI.RepeatBtn.Opacity = $(if ($canR) { 1.0 } else { 0.35 })
     $who = if ($M.App) { $M.App } else { 'This app' }
-    $UI.ShuffleBtn.ToolTip = $(if ($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) { switch ([string]$M.ShuffleMode) { 'smart' { 'Smart Shuffle is on (click: off)' } 'on' { 'Shuffle is on (click: Smart Shuffle)' } default { 'Shuffle (click: on, again: Smart Shuffle)' } } } elseif ($M.CanShuffle) { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
+    $UI.ShuffleBtn.ToolTip = $(if ($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) { switch ([string]$M.ShuffleMode) { 'smart' { 'Smart Shuffle is on (click: off)' } 'on' { 'Shuffle is on (click: Smart Shuffle)' } default { 'Shuffle (click: on, again: Smart Shuffle)' } } } elseif ($M.CanShuffle -or $M.App -eq 'Spotify') { 'Shuffle' } else { "$who doesn't let other apps change shuffle" })
     $smartOn = (($M.App -eq 'Spotify' -and $Smart -and $Smart.Seen) -and [string]$M.ShuffleMode -eq 'smart')
     if ($smartOn -and $UI.SmartBadge.Visibility -ne 'Visible') { $UI.SmartBadge.Visibility = 'Visible'; Keys $UI.SmartBadge $OP @(@(0, 0), @(260, 1, 'Soft')) }
     elseif (-not $smartOn) { $UI.SmartBadge.Visibility = 'Collapsed' }
@@ -2929,7 +2950,78 @@ $UI.ShuffleBtn.Add_Click({
         return
     }
     Toggle-PlainShuffle })
+# Spotify doesn't take shuffle / repeat from Windows' media controls, so for it Unmusique presses Spotify's own
+# shortcut (Ctrl+S / Ctrl+R) when its shuffle button can't be reached directly
+$KeysOk = $null
+$keysCs = @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+// Presses one of a player's own keyboard shortcuts (Spotify: Ctrl+S shuffle, Ctrl+R repeat) for apps that don't take
+// shuffle / repeat through Windows' media controls. The player comes forward for a split second, then the window you
+// were in goes back to the front.
+public static class UmKeys {
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    const uint KEYUP = 2;
+    static IntPtr WindowOf(string proc) {
+        foreach (var p in Process.GetProcessesByName(proc)) {
+            try { if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle; } catch { }
+        }
+        return IntPtr.Zero;
+    }
+    // returns "ok", "no window" (the player is closed to the tray) or "busy" (you're holding a key)
+    public static string Press(string proc, byte vk, bool ctrl) {
+        IntPtr h = WindowOf(proc);
+        if (h == IntPtr.Zero) return "no window";
+        // never fight the person's own keys: if Ctrl/Shift/Alt are held, try later
+        foreach (int k in new[] { 0x10, 0x11, 0x12 }) if ((GetAsyncKeyState(k) & 0x8000) != 0) return "busy";
+        IntPtr back = GetForegroundWindow();
+        bool wasMin = IsIconic(h);
+        uint dummy; uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(GetForegroundWindow(), out dummy);
+        bool attached = theirs != mine && AttachThreadInput(mine, theirs, true);
+        try {
+            if (wasMin) ShowWindow(h, 4 /* SW_SHOWNOACTIVATE */);
+            SetForegroundWindow(h);
+            Thread.Sleep(70);
+            if (ctrl) keybd_event(0x11, 0, 0, UIntPtr.Zero);
+            keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, KEYUP, UIntPtr.Zero);
+            if (ctrl) keybd_event(0x11, 0, KEYUP, UIntPtr.Zero);
+            Thread.Sleep(90);
+            if (wasMin) ShowWindow(h, 7 /* SW_SHOWMINNOACTIVE */);
+            if (back != IntPtr.Zero && back != h) SetForegroundWindow(back);
+        } finally { if (attached) AttachThreadInput(mine, theirs, false); }
+        return "ok";
+    }
+}
+'@
+function Press-PlayerKey([string]$proc, [byte]$vk) {
+    if ($null -eq $KeysOk) { try { Add-Type -TypeDefinition $keysCs -Language CSharp -ErrorAction Stop; $script:KeysOk = $true } catch { $script:KeysOk = $false; Write-Log 'keys' $_.Exception.Message } }
+    if (-not $KeysOk) { return 'failed' }
+    $r = [string][UmKeys]::Press($proc, $vk, $true)
+    if ($r -eq 'no window') { Set-Note 'Open the Spotify window (not just the tray icon) so Unmusique can change shuffle' }
+    elseif ($r -eq 'busy') { Set-Note 'Let go of Ctrl / Shift / Alt and try again' }
+    try { [void]$window.Activate() } catch {}
+    return $r
+}
 function Toggle-PlainShuffle {
+    if ($M.App -eq 'Spotify' -and -not $M.CanShuffle) {
+        if ((Press-PlayerKey 'Spotify' 0x53) -eq 'ok') {
+            $cur = $(if ([string]$M.ShuffleMode -in 'on', 'smart') { [string]$M.ShuffleMode } elseif ($M.Shuffle) { 'on' } else { 'off' })
+            $M.ShuffleMode = switch ($cur) { 'on' { $(if ($Smart.Seen) { 'smart' } else { 'off' }) } 'smart' { 'off' } default { 'on' } }
+            $M.Shuffle = ($M.ShuffleMode -ne 'off'); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
+        }
+        return
+    }
     if (-not $M.CanShuffle) { Set-Note ($(if ($M.App) { $M.App } else { 'This app' }) + ' doesn''t let other apps change shuffle'); return }
     $M.Shuffle = -not $M.Shuffle; $M.ShuffleMode = $(if ($M.Shuffle) { 'on' } else { 'off' }); $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons
     $want = $M.Shuffle
@@ -3015,6 +3107,11 @@ $smartTimer.Add_Tick({ try {
 } catch {} })
 $smartTimer.Start()
 $UI.RepeatBtn.Add_Click({
+    if ($M.App -eq 'Spotify' -and -not $M.CanRepeat) {
+        # Spotify: its own Ctrl+R goes off -> list -> this song -> off too
+        if ((Press-PlayerKey 'Spotify' 0x52) -eq 'ok') { $M.Repeat = switch ($M.Repeat) { 0 { 2 } 2 { 1 } default { 0 } }; $M.ModeHold = [DateTime]::Now.AddSeconds(2.5); Update-ModeButtons }
+        return
+    }
     if (-not $M.CanRepeat) { return }
     # Windows' values: 0 = off, 1 = this song, 2 = whole list. Cycle off -> list -> song -> off
     $M.Repeat = switch ($M.Repeat) { 0 { 2 } 2 { 1 } default { 0 } }
@@ -3721,13 +3818,15 @@ function Show-LyricNote([string]$msg) {
     $lyMsgTimer.Stop(); $lyMsgTimer.Start()
 }
 
-function Tick-Lyrics {
+function Tick-Lyrics([double]$Ahead = 0) {
     Check-Lyrics
     if (-not $S.Lyrics -or -not $Ly.Times) { if ($Ly.Shown -and -not $Ly.Msg) { Set-LyricText '' }; return }
-    $pos = (Get-Pos) + 0.25 + [double]$S.LyricShift
+    $pos = (Get-Pos) + 0.25 + $Ahead
     $idx = -1
     for ($i = 0; $i -lt $Ly.Times.Count; $i++) { if ($Ly.Times[$i] -le $pos) { $idx = $i } else { break } }
     if ($idx -eq $Ly.Current) { return }
+    # a line shown a moment early (while Settings was building) stays up rather than flicking back
+    if ($idx -eq $Ly.Current - 1 -and $Ly.EarlyUntil -and [DateTime]::Now -lt $Ly.EarlyUntil) { return }
     $Ly.Current = $idx
     $text = if ($idx -ge 0) { [string]$Ly.Texts[$idx] } else { '' }
     if (-not $text -and $idx -ge 0) { $text = [string][char]0x266A }
@@ -5966,7 +6065,7 @@ function New-Avatar([string]$src, [double]$sz, [string]$name, [string]$col) {
 }
 function Get-MyAvatar { $pf = Get-Prof; if ($pf.Avatar -and (Test-Path -LiteralPath ([string]$pf.Avatar))) { return [string]$pf.Avatar }; return '' }
 # a published person: their picture link, else their GitHub picture
-function Get-PubAvatar($pr) { if ($pr -and [string]$pr.Avatar -match '^https://') { return [string]$pr.Avatar }; if ($pr -and $pr.Github) { return 'https://avatars.githubusercontent.com/' + [Uri]::EscapeDataString([string]$pr.Github) + '?s=96' }; return '' }
+function Get-PubAvatar($pr) { if ($pr -and [string]$pr.Avatar -match '^community/avatars/[0-9a-f]+\.jpg$') { return 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main/' + $pr.Avatar }; if ($pr -and [string]$pr.Avatar -match '^https://') { return [string]$pr.Avatar }; if ($pr -and $pr.Owner) { return '' }; if ($pr -and $pr.Github) { return 'https://avatars.githubusercontent.com/' + [Uri]::EscapeDataString([string]$pr.Github) + '?s=96' }; return '' }
 function Pick-Avatar {
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
     $dlg.Title = 'Pick a profile picture'; $dlg.Filter = 'Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp'
@@ -6127,6 +6226,82 @@ function Add-WelcomeSettings {
     Add-SetButtons $sec @(,@('welcomepreview', 'Preview'))
 }
 
+# ---- publishing straight from the app: no account, no browser
+# Every Unmusique has its own private key (kept in your settings folder, locked to your Windows account). What you
+# publish is signed with it, so your profile and presets are provably yours: nobody else can change them or take
+# your username. Posts go to the Community inbox, and the Community picks them up within a few minutes.
+$CommTopic = 'unmusique-community-df5613571f70'
+$IdPath = Join-Path $DataDir 'identity.key'
+$MyId = $null
+function Get-Identity {
+    if ($MyId) { return $MyId }
+    $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 2048
+    $xml = $null
+    try { Add-Type -AssemblyName System.Security -ErrorAction SilentlyContinue } catch {}
+    if (Test-Path -LiteralPath $IdPath) {
+        try { $xml = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($IdPath), $null, 'CurrentUser')) } catch { $xml = $null }
+    }
+    if ($xml) { $rsa.FromXmlString($xml) }
+    else {
+        $rsa.PersistKeyInCsp = $false
+        $bytes = [Text.Encoding]::UTF8.GetBytes($rsa.ToXmlString($true))
+        try { [IO.File]::WriteAllBytes($IdPath, [Security.Cryptography.ProtectedData]::Protect($bytes, $null, 'CurrentUser')) } catch { Write-Log 'community' ('could not save identity: ' + $_.Exception.Message) }
+    }
+    $pub = $rsa.ExportParameters($false)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $owner = ([BitConverter]::ToString($sha.ComputeHash($pub.Modulus)) -replace '-', '').Substring(0, 16).ToLowerInvariant()
+    $script:MyId = @{ Rsa = $rsa; Owner = $owner; N = [Convert]::ToBase64String($pub.Modulus); E = [Convert]::ToBase64String($pub.Exponent) }
+    return $MyId
+}
+# a picture, made small (128 px JPEG) for sending
+function Get-AvatarB64([string]$path) {
+    try {
+        $bi = New-Object Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit(); $bi.UriSource = New-Object Uri $path; $bi.CacheOption = 'OnLoad'; $bi.CreateOptions = 'IgnoreImageCache'; $bi.DecodePixelWidth = 160; $bi.EndInit()
+        $enc = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $enc.QualityLevel = 86
+        $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bi))
+        $ms = New-Object IO.MemoryStream; $enc.Save($ms)
+        return [Convert]::ToBase64String($ms.ToArray())
+    } catch { return '' }
+}
+$PubSync = [hashtable]::Synchronized(@{ Done = $true; Ok = $false; Error = ''; What = '' })
+function Publish-Comm([string]$kind, $data) {
+    if (-not $PubSync.Done) { Set-Note 'Still sending the last one...'; return }
+    $id = Get-Identity
+    $data['kind'] = $kind
+    $data['time'] = [int][Math]::Floor(([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
+    $json = $data | ConvertTo-Json -Compress -Depth 4
+    $sig = $id.Rsa.SignData([Text.Encoding]::UTF8.GetBytes($json), 'SHA256')
+    $env = [ordered]@{ v = 1; data = $json; n = $id.N; e = $id.E; sig = [Convert]::ToBase64String($sig) } | ConvertTo-Json -Compress
+    $PubSync.Done = $false; $PubSync.Ok = $false; $PubSync.Error = ''; $PubSync.What = $kind
+    $pps = [powershell]::Create()
+    [void]$pps.AddScript({
+        param($sync, $topic, $body)
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $wc = New-Object Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8; $wc.Headers['User-Agent'] = 'Unmusique'
+            if ($body.Length -gt 3800) { $wc.Headers['X-Filename'] = 'unmusique.json' }
+            [void]$wc.UploadString('https://ntfy.sh/' + $topic, 'PUT', $body)
+            $sync.Ok = $true
+        } catch { $sync.Error = $_.Exception.Message }
+        $sync.Done = $true
+    }).AddArgument($PubSync).AddArgument($CommTopic).AddArgument($env)
+    [void]$pps.BeginInvoke()
+    $pubTimer.Start()
+    Set-Note 'Publishing...'
+}
+$pubTimer = New-Object Windows.Threading.DispatcherTimer
+$pubTimer.Interval = [TimeSpan]::FromMilliseconds(300)
+$pubTimer.Add_Tick({
+    if (-not $PubSync.Done) { return }
+    $pubTimer.Stop()
+    if ($PubSync.Ok) {
+        Set-Note $(if ($PubSync.What -eq 'profile') { 'Profile published! It shows up in Community within a few minutes.' } else { 'Preset published! It shows up in Community within a few minutes.' })
+        if ($PubSync.What -eq 'profile') { (Get-Prof).Published = (Get-Date).ToString('yyyy-MM-dd'); Queue-Save }
+    } else { Set-Note 'Couldn''t publish right now. Check your internet and try again.'; Write-Log 'community' ('publish failed: ' + $PubSync.Error) }
+    try { if ($S.View -eq 'Community') { Build-Community } } catch {}
+})
+
 # ------------------------------------------------------------------ community presets
 # Presets other listeners published. They live in community/presets.json in the Unmusique repo; "Publish" opens a
 # ready-made GitHub post, and the repo adds it to the list by itself within a minute or two.
@@ -6199,7 +6374,7 @@ $commTimer.Add_Tick({
             foreach ($cp in @($CommSync.Json | ConvertFrom-Json)) {
                 $gg = @($cp.gains | ForEach-Object { [Math]::Max(-12.0, [Math]::Min(12.0, [double]$_)) })
                 if ($gg.Count -ne 10 -or -not $cp.name) { continue }
-                $list += @{ Id = [int]$cp.id; Name = [string]$cp.name; Author = [string]$cp.author; Github = [string]$cp.github; Note = [string]$cp.note; Gains = [double[]]$gg
+                $list += @{ Id = [int]$cp.id; Name = [string]$cp.name; Author = [string]$cp.author; Github = [string]$cp.github; Owner = [string]$cp.owner; Note = [string]$cp.note; Gains = [double[]]$gg
                             Preamp = [Math]::Max(0.0, [Math]::Min($PRE_TOP, [double]$cp.preamp)); Bass = [bool]$cp.bass; Made = [string]$cp.made }
             }
             $Comm.Items = $list; $Comm.Loaded = $true
@@ -6207,9 +6382,9 @@ $commTimer.Add_Tick({
             $pmap = @{}
             if ($CommSync.Prof) {
                 foreach ($pp in @($CommSync.Prof | ConvertFrom-Json)) {
-                    if (-not $pp.github) { continue }
+                    $key0 = $(if ($pp.owner) { [string]$pp.owner } else { [string]$pp.github }); if (-not $key0) { continue }
                     $col0 = $(if ([string]$pp.color -match '^#[0-9A-Fa-f]{6}$') { [string]$pp.color } else { '#8F6BFF' })
-                    $pmap[([string]$pp.github).ToLowerInvariant()] = @{ Github = [string]$pp.github; User = [string]$pp.username; Display = [string]$pp.display; Bio = [string]$pp.bio
+                    $pmap[$key0.ToLowerInvariant()] = @{ Github = [string]$pp.github; Owner = [string]$pp.owner; User = [string]$pp.username; Display = [string]$pp.display; Bio = [string]$pp.bio
                         Artist = [string]$pp.artist; Link = [string]$pp.link; Color = $col0; Avatar = [string]$pp.avatar; Joined = [string]$pp.joined }
                 }
             }
@@ -6278,7 +6453,7 @@ function Build-Community {
         $br = New-Object Windows.Controls.WrapPanel
         [void]$br.Children.Add((New-CommBtn 'Publish to everyone' 'publish' $true)); [void]$br.Children.Add((New-CommBtn 'Cancel' 'pubclose' $false))
         [void]$fr.Children.Add($br)
-        $how = New-CommText 'This opens a ready-made post on GitHub (a free GitHub account is needed to post). Press Submit there and it shows up here for everyone in a minute or two.' '#8F8676' 10.5 $null
+        $how = New-CommText 'It goes out right from here (no account needed) with your profile''s name, and shows up for everyone within a few minutes.' '#8F8676' 10.5 $null
         $how.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$fr.Children.Add($how)
         [void]$ps.Children.Add($fr)
     } else {
@@ -6344,19 +6519,20 @@ function Build-CommItems {
     }
 }
 # ---- creators and profiles in Community
-function Get-CreatorOf($it) { if ($it.Github) { return $Comm.Profiles[([string]$it.Github).ToLowerInvariant()] }; return $null }
+function Creator-Key($it) { if ($it.Owner) { return ([string]$it.Owner).ToLowerInvariant() }; if ($it.Github) { return ([string]$it.Github).ToLowerInvariant() }; return '' }
+function Get-CreatorOf($it) { $k = Creator-Key $it; if ($k) { return $Comm.Profiles[$k] }; return $null }
 function Creator-Name($it, $pr) { if ($pr -and $pr.Display) { return [string]$pr.Display }; if ($it.Author) { return [string]$it.Author }; if ($it.Github) { return [string]$it.Github }; return 'someone' }
 # "by" line with the creator's picture; click it to open their profile
 function New-CreatorRow($it) {
     $pr = Get-CreatorOf $it
     $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.Margin = New-Object Windows.Thickness(0, 4, 0, 0)
     $nm = Creator-Name $it $pr
-    $av = New-Avatar (Get-PubAvatar $(if ($pr) { $pr } else { @{ Github = $it.Github } })) 18 $nm $(if ($pr) { $pr.Color } else { '#6E6B78' })
+    $av = New-Avatar (Get-PubAvatar $(if ($pr) { $pr } else { @{ Github = [string]$it.Github } })) 18 $nm $(if ($pr) { $pr.Color } else { '#6E6B78' })
     $av.Margin = New-Object Windows.Thickness(0, 0, 6, 0); [void]$row.Children.Add($av)
     $t1 = New-CommText $nm '#E8C98A' 11 ([Windows.FontWeights]::SemiBold); $t1.TextWrapping = 'NoWrap'; $t1.VerticalAlignment = 'Center'; [void]$row.Children.Add($t1)
     if ($it.Made) { $t2 = New-CommText ('  ' + [char]0x00B7 + '  ' + $it.Made) '#77747F' 10.5 $null; $t2.TextWrapping = 'NoWrap'; $t2.VerticalAlignment = 'Center'; [void]$row.Children.Add($t2) }
-    if ($it.Github) {
-        $row.Cursor = [Windows.Input.Cursors]::Hand; $row.Background = Brush '#01000000'; $row.Tag = [string]$it.Github
+    if (Creator-Key $it) {
+        $row.Cursor = [Windows.Input.Cursors]::Hand; $row.Background = Brush '#01000000'; $row.Tag = (Creator-Key $it)
         $row.ToolTip = 'See ' + $nm + '''s profile and presets'
         $row.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Do-Comm ('prof|' + [string]$src.Tag) })
     }
@@ -6383,7 +6559,7 @@ function Build-ProfilePage {
     $L0 = $UI.CommList; $L0.Children.Clear()
     $login = [string]$Comm.Who
     $pr = $Comm.Profiles[$login.ToLowerInvariant()]
-    $mine = @($Comm.Items | Where-Object { ([string]$_.Github).ToLowerInvariant() -eq $login.ToLowerInvariant() })
+    $mine = @($Comm.Items | Where-Object { (Creator-Key $_) -eq $login.ToLowerInvariant() })
     $nm = $(if ($pr -and $pr.Display) { $pr.Display } elseif ($mine.Count -and $mine[0].Author) { [string]$mine[0].Author } else { $login })
     $col = $(if ($pr) { $pr.Color } else { '#6E6B78' })
     $UI.CommSub.Text = $(if ($pr -and $pr.User) { '@' + $pr.User } else { 'Creator' })
@@ -6394,7 +6570,7 @@ function Build-ProfilePage {
     $ban.Background = New-Grad @(0, 0) @(1, 1) @(@((Col $col), 0), @((Mix-Col (Col $col) 0.5 20 18 30), 1))
     [void]$gp.Children.Add($ban)
     $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = New-Object Windows.Thickness(14, 30, 14, 14)
-    $av = New-Avatar (Get-PubAvatar $(if ($pr) { $pr } else { @{ Github = $login } })) 64 $nm $col; $av.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($av)
+    $av = New-Avatar (Get-PubAvatar $(if ($pr) { $pr } else { @{ Github = $(if ($login -match '^[0-9a-f]{16}$') { '' } else { $login }) } })) 64 $nm $col; $av.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($av)
     $n1 = New-CommText $nm '#FFFFFF' 17 ([Windows.FontWeights]::Bold); $n1.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$sp.Children.Add($n1)
     $cnt = [string]$mine.Count + ' preset' + $(if ($mine.Count -ne 1) { 's' } else { '' })
     $hn = $(if ($pr -and $pr.User) { '@' + $pr.User + '  ' + [char]0x00B7 + '  ' + $cnt } else { $cnt })
@@ -6448,7 +6624,7 @@ function Build-MyProfile {
     $br = New-Object Windows.Controls.WrapPanel; $br.Margin = New-Object Windows.Thickness(0, 6, 0, 0)
     [void]$br.Children.Add((New-CommBtn 'Save' 'psave' $false)); [void]$br.Children.Add((New-CommBtn ([string][char]0x2726 + '  Publish profile') 'ppub' $true))
     [void]$sp.Children.Add($br)
-    $nt = New-CommText 'Save keeps it on this PC (it''s also what your welcome screen uses). Publish shares it with the Community through a GitHub post, like presets: your public picture is your GitHub picture, and your presets show your name and colour.' '#8F8676' 10.5 $null
+    $nt = New-CommText $(if ((Get-Prof).Published) { 'Published. Save keeps changes on this PC; Publish again to update your Community profile (it takes a few minutes). Only this PC can change it.' } else { 'Save keeps it on this PC (your welcome screen uses it too). Publish puts it in the Community right from here, picture included, no account needed. Only this PC can ever change it.' }) '#8F8676' 10.5 $null
     $nt.Margin = New-Object Windows.Thickness(0, 9, 0, 0); [void]$sp.Children.Add($nt)
     [void]$L0.Children.Add($card)
 }
@@ -6477,11 +6653,12 @@ function Do-Comm([string]$act) {
             Save-ProfForm
             $pf = Get-Prof
             if (-not $pf.User) { $ProfForm.User.BorderBrush = Brush $CommHot; [void]$ProfForm.User.Focus(); Set-Note 'Pick a username first'; return }
-            $data = [ordered]@{ username = $pf.User; display = $pf.Display; bio = $pf.Bio; artist = $pf.Artist; link = $pf.Link; color = (Prof-Colour); avatar = [string]$pf.AvatarUrl; app = 'Unmusique ' + $AppVersion }
-            $js = $data | ConvertTo-Json -Compress -Depth 3
-            $body = "Published from Unmusique $AppVersion. Just press **Submit new issue** - your profile goes live in Community automatically (your picture is your GitHub picture).`n`n``````json`n$js`n``````"
-            Open-Url ('https://github.com/xarp-unmusique/unmusique/issues/new?title=' + [Uri]::EscapeDataString('[profile] ' + $pf.User) + '&body=' + [Uri]::EscapeDataString($body))
-            Set-Note 'Finish publishing in your browser: press Submit on GitHub'
+            # the username has to be free (or already yours)
+            $taken = $Comm.Profiles.Values | Where-Object { $_.User -and $_.User.ToLowerInvariant() -eq ([string]$pf.User).ToLowerInvariant() -and $_.Owner -ne (Get-Identity).Owner } | Select-Object -First 1
+            if ($taken) { $ProfForm.User.BorderBrush = Brush $CommHot; Set-Note ('@' + $pf.User + ' is taken, pick another username'); return }
+            $data = [ordered]@{ username = $pf.User; display = $pf.Display; bio = $pf.Bio; artist = $pf.Artist; link = $pf.Link; color = (Prof-Colour); app = 'Unmusique ' + $AppVersion }
+            $av0 = Get-MyAvatar; if ($av0) { $b64 = Get-AvatarB64 $av0; if ($b64) { $data.avatar_b64 = $b64 } } else { $data.avatar_clear = $true }
+            Publish-Comm 'profile' $data
         }
         'pubopen'  { $Comm.PubOpen = $true; Build-Community }
         'pubclose' { $Comm.PubOpen = $false; Build-Community }
@@ -6507,12 +6684,8 @@ function Do-Comm([string]$act) {
             if (-not $nm) { $CommForm.Name.Box.BorderBrush = Brush $CommHot; [void]$CommForm.Name.Box.Focus(); return }
             $S.CommAuthor = $au; Queue-Save
             $data = [ordered]@{ name = $nm; author = $au; username = [string](Get-Prof).User; note = $nt; gains = @($S.Gains | ForEach-Object { [Math]::Round([double]$_, 1) }); preamp = [Math]::Round([double]$S.Preamp, 1); bass = [bool]$S.Bass; app = 'Unmusique ' + $AppVersion }
-            $js = $data | ConvertTo-Json -Compress -Depth 3
-            $body = "Published from Unmusique $AppVersion. Just press **Submit new issue** - it's added to Community presets automatically.`n`n``````json`n$js`n``````"
-            $url = 'https://github.com/xarp-unmusique/unmusique/issues/new?title=' + [Uri]::EscapeDataString('[preset] ' + $nm) + '&body=' + [Uri]::EscapeDataString($body)
-            Open-Url $url
+            Publish-Comm 'preset' $data
             $Comm.PubOpen = $false; Build-Community
-            Set-Note 'Finish publishing in your browser: press Submit on GitHub'
         }
     }
 }
@@ -8428,12 +8601,14 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.13.2'
+$AppVersion = '1.14.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Shuffle on Spotify works again: Unmusique now presses the shuffle button in Spotify's player bar (not one on a playlist page), checks that it worked, and if it didn't, falls back to normal shuffle instead of doing nothing.
-Fixed the welcome screen's Preview button showing as two buttons, "e" and "r".
-Fixed "Name it Unmusique ..." not renaming channel cables.
+Make your Community profile and publish presets right inside Unmusique: no GitHub account, no browser. Your picture goes up with it.
+Only your PC can change your profile, so nobody can take your username.
+Spotify's shuffle and repeat buttons now work: Unmusique uses Spotify's own shortcut when Spotify won't take the button directly.
+Removed the lyric timing setting; lyrics always run on time.
+Opening Settings no longer makes the lyrics lag behind.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
