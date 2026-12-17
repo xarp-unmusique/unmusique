@@ -1,2 +1,2 @@
-tags: channels
-The app list on the Channels page now goes in the same order as the channels: Game, Chat, Spotify, Browser, then apps on your speakers. Long app names fit better and show in full when you hover.
+tags: fixes, channels
+The channel list now shows each app under the channel its sound really goes to. Apps that play to more than one place at once (like Discord: voice on Chat, notification sounds on the default) were sometimes listed under the wrong channel.

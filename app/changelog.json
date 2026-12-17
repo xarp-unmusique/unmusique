@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.19.7",
+  "date": "2026-12-17",
+  "tags": "fixes, channels",
+  "notes": [
+   "The channel list now shows each app under the channel its sound really goes to. Apps that play to more than one place at once (like Discord: voice on Chat, notification sounds on the default) were sometimes listed under the wrong channel."
+  ]
+ },
+ {
   "version": "1.19.6",
   "date": "2026-12-17",
   "tags": "channels",

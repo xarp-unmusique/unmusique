@@ -5424,7 +5424,13 @@ $ChanApps = @{
     Media = @('spotify', 'itunes', 'applemusic', 'amazon music', 'deezer', 'tidal', 'vlc', 'foobar2000', 'musicbee', 'aimp', 'winamp', 'cider', 'microsoft.media.player', 'qobuz', 'plexamp', 'soundcloud', 'youtube music')
     Chat  = @('discord', 'discordptb', 'discordcanary', 'teamspeak3', 'ts3client_win64', 'teamspeak', 'zoom', 'slack', 'teams', 'ms-teams', 'skype', 'mumble', 'element', 'guilded', 'whatsapp', 'telegram', 'signal', 'vesktop', 'webcord')
 }
+$GuessCache = @{}
 function Guess-Channel([string]$proc) {
+    $gk = $proc.ToLowerInvariant()
+    if ($GuessCache.ContainsKey($gk)) { return $GuessCache[$gk] }
+    $gv = Guess-ChannelNow $proc; $GuessCache[$gk] = $gv; return $gv
+}
+function Guess-ChannelNow([string]$proc) {
     $pl = $proc.ToLowerInvariant()
     foreach ($cn in 'Chat', 'Media', 'Browser') { if ($ChanApps[$cn] -contains $pl) { return $cn } }
     try {
@@ -5483,12 +5489,27 @@ function Assign-App([string]$proc, [string]$cn) {
 function Get-ChanSessions {
     $list = @(); $seen = @{}
     if (-not (Load-Router)) { return $list }
+    $act = @{}; foreach ($ln in @(Read-Sessions -OnlyPlaying)) { $act[[string]$ln] = $true }
+    # an app can play to several places at once (Discord: voice on its Chat cable, notification sounds on the default).
+    # Show the channel its sound really goes to: the one it belongs in if it's playing there, else any channel it's
+    # playing into, else wherever its idle sound sits
     foreach ($ln in @(Read-Sessions)) {
         $pp = ([string]$ln).Split('|', 2); if ($pp.Count -ne 2) { continue }
         $pn = $pp[0]; if ($pn -in 'audiodg', 'powershell', 'Unmusique', 'svchost', 'explorer', 'ShellExperienceHost', 'SystemSettings') { continue }
-        $cn = Chan-OfDevice $pp[1]
-        if ($seen.ContainsKey($pn.ToLowerInvariant())) { continue }
-        $it = @{ Proc = $pn; Chan = $cn }; $seen[$pn.ToLowerInvariant()] = $it; $list += $it
+        $k = $pn.ToLowerInvariant()
+        if (-not $seen.ContainsKey($k)) { $it = @{ Proc = $pn; Chan = ''; All = @() }; $seen[$k] = $it; $list += $it }
+        $seen[$k].All += ,@((Chan-OfDevice $pp[1]), [bool]$act[[string]$ln])
+    }
+    foreach ($it in $list) {
+        $k = $it.Proc.ToLowerInvariant()
+        $want = $(if ($S.UserPicked -and $S.UserPicked.ContainsKey($k)) { [string]$S.UserPicked[$k] } else { Guess-Channel $it.Proc })
+        $playing = @($it.All | Where-Object { $_[1] })
+        $pick = $null
+        if ($want) { foreach ($a in $playing) { if ([string]$a[0] -eq $want) { $pick = $want } } }
+        if ($null -eq $pick) { foreach ($a in $playing) { if ($a[0] -and -not ([string]$a[0] -eq 'Browser' -and $playing.Count -gt 1)) { $pick = [string]$a[0]; break } } }
+        if ($null -eq $pick -and $playing.Count) { $pick = [string]$playing[0][0] }
+        if ($null -eq $pick) { $pick = [string]$it.All[0][0] }
+        $it.Chan = $pick; $it.Remove('All')
     }
     return $list
 }
@@ -9175,10 +9196,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.19.6'
+$AppVersion = '1.19.7'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The app list on the Channels page now goes in the same order as the channels: Game, Chat, Spotify, Browser, then apps on your speakers. Long app names fit better and show in full when you hover.
+The channel list now shows each app under the channel its sound really goes to. Apps that play to more than one place at once (like Discord: voice on Chat, notification sounds on the default) were sometimes listed under the wrong channel.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
