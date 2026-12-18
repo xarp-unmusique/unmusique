@@ -2798,7 +2798,10 @@ function Show-SourcePicker {
 }
 # opens when you let go of the click (opening on press made it close again as soon as the button came up)
 $UI.SourceBadge.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true })
-$UI.SourceBadge.Add_MouseLeftButtonUp({ param($src, $e) $e.Handled = $true; if ($SrcPop.IsOpen) { $SrcPop.IsOpen = $false } else { Show-SourcePicker } })
+$SrcClosedAt = [DateTime]::MinValue
+$SrcPop.Add_Closed({ $script:SrcClosedAt = [DateTime]::Now })
+# a click on the badge while the list is open just closes it
+$UI.SourceBadge.Add_MouseLeftButtonUp({ param($src, $e) $e.Handled = $true; if ($SrcPop.IsOpen) { $SrcPop.IsOpen = $false } elseif (([DateTime]::Now - $SrcClosedAt).TotalMilliseconds -gt 350) { Show-SourcePicker } })
 $srcTimer = New-Object Windows.Threading.DispatcherTimer
 $srcTimer.Interval = [TimeSpan]::FromSeconds(3)
 $srcTimer.Add_Tick({ try { if ($M.App -and $S.Expanded -and ([string]$M.Proc).ToLowerInvariant() -match $BrowserIds) { Update-Source } } catch {} })
@@ -9418,10 +9421,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.22.2'
+$AppVersion = '1.22.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The player switcher opens with a normal click now (it used to close as soon as you let go).
+The player switcher opens with one click and closes with another click on the badge.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

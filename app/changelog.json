@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.22.3",
+  "date": "2026-12-17",
+  "tags": "fixes",
+  "notes": [
+   "The player switcher opens with one click and closes with another click on the badge."
+  ]
+ },
+ {
   "version": "1.22.2",
   "date": "2026-12-17",
   "tags": "fixes",
