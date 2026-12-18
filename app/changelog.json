@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.25.3",
+  "date": "2026-12-18",
+  "tags": "channels, games",
+  "notes": [
+   "Fixed Discord getting louder and quieter while a game is open: Game's boost (and the matching turn-down of the other channels) now stays on the whole time the game is open, menus and pauses included, instead of switching every time the game went quiet."
+  ]
+ },
+ {
   "version": "1.25.2",
   "date": "2026-12-18",
   "tags": "channels, games",

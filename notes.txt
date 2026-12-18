@@ -1,2 +1,2 @@
 tags: channels, games
-Turning up Game's EQ or preamp no longer makes Discord (or Spotify and Browser) louder: while a game is playing, the other channels are turned down by the same amount Game is boosted, so they stay at the volume you set.
+Fixed Discord getting louder and quieter while a game is open: Game's boost (and the matching turn-down of the other channels) now stays on the whole time the game is open, menus and pauses included, instead of switching every time the game went quiet.

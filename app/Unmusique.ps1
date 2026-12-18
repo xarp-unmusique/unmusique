@@ -5658,7 +5658,7 @@ function Release-StrayApps {
 # Game and Chat can play straight to your speakers ("direct"): no extra delay at all, and nothing of theirs goes
 # through Unmusique's own output, so a Discord screen share doesn't pick up a second copy. Their volume slider sets
 # the apps' own volume instead (their EQ is off while direct).
-$GameLive = $false
+$GameLive = $false; $GameSeenAt = [DateTime]::MinValue
 # Game's boost rides on everything coming out of your speakers while a game plays, so the other channels (Discord,
 # Spotify, Browser) are turned down by the same amount at that moment: they stay as loud as you set them
 function Game-Comp([string]$cn) {
@@ -5682,8 +5682,11 @@ function Apply-GameComp {
 function Update-GameLive {
     $live = $false
     if ($S.Channels -and (Is-Direct 'Game') -and $RouteOk -and -not ($S.ChanOff -and $S.ChanOff['Game'])) {
-        $act = @{}; foreach ($ln in @(Read-Sessions -OnlyPlaying)) { $act[([string]$ln).Split('|')[0].ToLowerInvariant()] = $true }
-        foreach ($it in @(Get-ChanSessions)) { if ([string]$it.Chan -eq 'Game' -and $act[$it.Proc.ToLowerInvariant()]) { $live = $true; break } }
+        # a game counts as "on" for as long as it's open with sound (menus and gaps between songs included), and
+        # for 15 s after it goes away, so the boost and the turn-down of the others don't keep switching back and forth
+        foreach ($it in @(Get-ChanSessions)) { if ([string]$it.Chan -eq 'Game') { $live = $true; break } }
+        if ($live) { $script:GameSeenAt = [DateTime]::Now }
+        elseif ($GameLive -and ([DateTime]::Now - $GameSeenAt).TotalSeconds -lt 15) { $live = $true }
     }
     if ($live -ne $GameLive) {
         $script:GameLive = $live
@@ -9539,10 +9542,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.25.2'
+$AppVersion = '1.25.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Turning up Game's EQ or preamp no longer makes Discord (or Spotify and Browser) louder: while a game is playing, the other channels are turned down by the same amount Game is boosted, so they stay at the volume you set.
+Fixed Discord getting louder and quieter while a game is open: Game's boost (and the matching turn-down of the other channels) now stays on the whole time the game is open, menus and pauses included, instead of switching every time the game went quiet.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
