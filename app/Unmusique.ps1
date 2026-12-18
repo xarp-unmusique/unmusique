@@ -873,7 +873,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; LogoHomeX = $S.LogoHomeX; LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LogoHomeX = $S.LogoHomeX; $st.LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -6034,7 +6034,7 @@ function Push-ChanEq([string]$cn) {
 }
 function Push-AllEq { foreach ($cn in $ChanRouted) { try { Push-ChanEq $cn } catch {} } }
 # starts / stops each channel's path to match the settings
-$DirectWarned = @{}; $DirectSince = @{}
+$DirectWarned = @{}; $DirectSince = @{}; $DirectSeen = @{}
 function Update-Routes {
     if (-not $S.Channels) {
         if ($RouteOk) { try { [UmR]::StopAll() } catch {} }
@@ -6058,8 +6058,11 @@ function Update-Routes {
             # apps that record what you hear (Discord while you stream, Medal, OBS) show up on every output they listen
             # to; that isn't them playing there (Discord counts on Chat only, where it can really be set to play)
             $selfPick = @($selfPick | Where-Object { -not (Is-Recorder $_) -or ($cn -eq 'Chat' -and $_ -match '^discord') })
-            if (-not $selfPick.Count) { $cab = ''; $DirectSince.Remove($cn) } elseif (-not $DirectSince[$cn]) { $DirectSince[$cn] = [DateTime]::Now }
-            elseif (-not $DirectWarned[$cn] -and $DirectSince[$cn] -and ([DateTime]::Now - $DirectSince[$cn]).TotalSeconds -gt 12) {
+            if ($selfPick.Count) { $DirectSeen[$cn] = [DateTime]::Now; if (-not $DirectSince[$cn]) { $DirectSince[$cn] = [DateTime]::Now } }
+            # keep the route steady for 15 s after the app was last heard on the cable. A game's audio dips to silence
+            # between sounds; without this hold the route stopped and started on every dip, which was the stutter.
+            if (-not $DirectSeen[$cn] -or ([DateTime]::Now - $DirectSeen[$cn]).TotalSeconds -gt 15) { $cab = ''; $DirectSince.Remove($cn); $DirectSeen.Remove($cn); $DirectWarned.Remove($cn) }
+            elseif (-not $DirectWarned[$cn] -and $selfPick.Count -and $DirectSince[$cn] -and ([DateTime]::Now - $DirectSince[$cn]).TotalSeconds -gt 12) {
                 $DirectWarned[$cn] = $true
                 $an0 = Get-AppName $selfPick[0]
                 Set-Note ($an0 + ' is set to ' + (Cable-NameFor $cn) + ' in its own settings. Set its output to Default there: then it plays straight to your speakers with no delay, and your stream won''t double it.')
@@ -7376,7 +7379,7 @@ function Do-PerApp([string]$act) {
                 $S.ChanOff.Remove($cn); $S.Direct[$cn] = ($pp[2] -eq '1')
                 if (-not $S.Direct[$cn] -and -not [string]$S[('Route' + $cn)]) { [void](Auto-AssignCables) }
             }
-            $DirectWarned.Remove($cn)
+            $DirectWarned.Remove($cn); $DirectSeen.Remove($cn); $DirectSince.Remove($cn)
             try { Update-Routes } catch {}
             # move the apps that belong to it to where the channel now lives
             foreach ($it in @(Get-ChanSessions)) {
@@ -10388,10 +10391,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.29.0'
+$AppVersion = '1.29.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The minimized logo now returns to exactly where you maximized it from. Before, it snapped back to the widget's minimize button (on the far corner of the card) and got nudged around by the widget staying on-screen, so it drifted out of your corner. Now the logo has a fixed home: drop it in a corner once and it always comes back there, and the widget opens from that corner too. Its home is remembered between restarts.
+Fixed settings not saving at all (a typo in the new logo-home code made every save fail since 1.29.0). Your logo home, volumes and other settings now save again.
+Fixed the osu stutter: a game channel route was stopping and restarting every time the game dipped to silence for an instant, and each restart was the brief freeze and audio dropout. The route now holds steady through those dips.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

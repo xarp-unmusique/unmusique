@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.29.1",
+  "date": "2026-12-18",
+  "tags": "fixes, channels",
+  "notes": [
+   "Fixed settings not saving at all (a typo in the new logo-home code made every save fail since 1.29.0). Your logo home, volumes and other settings now save again.",
+   "Fixed the osu stutter: a game channel route was stopping and restarting every time the game dipped to silence for an instant, and each restart was the brief freeze and audio dropout. The route now holds steady through those dips."
+  ]
+ },
+ {
   "version": "1.29.0",
   "date": "2026-12-18",
   "tags": "widget, logo",

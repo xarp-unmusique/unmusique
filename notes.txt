@@ -1,2 +1,3 @@
-tags: widget, logo
-The minimized logo now returns to exactly where you maximized it from. Before, it snapped back to the widget's minimize button (on the far corner of the card) and got nudged around by the widget staying on-screen, so it drifted out of your corner. Now the logo has a fixed home: drop it in a corner once and it always comes back there, and the widget opens from that corner too. Its home is remembered between restarts.
+tags: fixes, channels
+Fixed settings not saving at all (a typo in the new logo-home code made every save fail since 1.29.0). Your logo home, volumes and other settings now save again.
+Fixed the osu stutter: a game channel route was stopping and restarting every time the game dipped to silence for an instant, and each restart was the brief freeze and audio dropout. The route now holds steady through those dips.
