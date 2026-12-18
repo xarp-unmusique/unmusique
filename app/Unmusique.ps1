@@ -557,7 +557,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; EngineInDiscord = $true; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LogoHomeX = $null; LogoHomeY = $null; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; EngineInDiscord = $true; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -729,6 +729,7 @@ try {
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.LogoScale) { $S.LogoScale = [Math]::Min(2.2, [Math]::Max(0.5, [double]$o.LogoScale)) }
+            if ($null -ne $o.LogoHomeX -and $null -ne $o.LogoHomeY) { $S.LogoHomeX = [double]$o.LogoHomeX; $S.LogoHomeY = [double]$o.LogoHomeY }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.LyricSize) { $S.LyricSize = [Math]::Min(1.5, [Math]::Max(0.7, [double]$o.LyricSize)) }
@@ -872,7 +873,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; LogoHomeX = $S.LogoHomeX; LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -9854,6 +9855,10 @@ $OrbUI.OrbHost.LayoutTransform = $OrbScaleT
 $OrbSX = [Windows.Media.ScaleTransform]::ScaleXProperty
 $OrbSY = [Windows.Media.ScaleTransform]::ScaleYProperty
 
+# the logo's "home": the exact spot it was maximised from, so minimising returns it right there (not to the
+# widget's minimize button, which sits on the far corner of the card)
+function Logo-Center { $ko = [double]$S.LogoScale; return (New-Object Windows.Point(($OrbWin.Left + (Orb-OffX $ko)), ($OrbWin.Top + (Orb-OffY $ko)))) }
+function Set-LogoHome([Windows.Point]$p) { $S.LogoHomeX = $p.X; $S.LogoHomeY = $p.Y }
 function Get-LogoSpot {
     # the centre of the minimize button: the logo appears right where you clicked it, and the widget
     # comes back with that button under the logo
@@ -9874,6 +9879,15 @@ $UI.WinGrid.RenderTransform = $MainZoom
 $ZoomSX = [Windows.Media.ScaleTransform]::ScaleXProperty
 $ZoomSY = [Windows.Media.ScaleTransform]::ScaleYProperty
 function Snap($el, $prop, [double]$val) { $el.BeginAnimation($prop, $null); $el.SetValue($prop, $val) }
+# aim the card's shrink at a point on screen (used so it collapses toward the logo's home corner)
+function Set-ZoomToward([double]$sx, [double]$sy) {
+    try {
+        $k = [double]$S.Scale; if ($k -le 0) { $k = 1 }
+        $UI.WinGrid.UpdateLayout()
+        $MainZoom.CenterX = ($sx - $window.Left) / $k
+        $MainZoom.CenterY = ($sy - $window.Top) / $k
+    } catch { Set-ZoomCenter }
+}
 function Set-ZoomCenter {
     try {
         $UI.WinGrid.UpdateLayout()
@@ -9921,12 +9935,19 @@ function Minimize-ToLogo {
     Size-Orb
     $ko = [double]$S.LogoScale
     $spot = Get-LogoSpot
-    $OrbWin.Left = $window.Left + $spot.X - (Orb-OffX $ko)
-    $OrbWin.Top = $window.Top + $spot.Y - (Orb-OffY $ko)
+    if ($null -ne $S.LogoHomeX -and $null -ne $S.LogoHomeY) {
+        # back to where you maximised it from
+        $OrbWin.Left = [double]$S.LogoHomeX - (Orb-OffX $ko); $OrbWin.Top = [double]$S.LogoHomeY - (Orb-OffY $ko)
+    } else {
+        # first ever minimise: by the button, and remember it as home
+        $OrbWin.Left = $window.Left + $spot.X - (Orb-OffX $ko); $OrbWin.Top = $window.Top + $spot.Y - (Orb-OffY $ko)
+    }
+    try { Clamp-Orb } catch {}
+    Set-LogoHome (Logo-Center)
     Update-OrbSide
     if ($window.IsVisible) {
-        # the card gets sucked into the button: it shrinks, blurs and fades in one quick pull
-        Set-ZoomCenter
+        # the card gets pulled toward the logo's home: it shrinks, blurs and fades in one quick motion
+        Set-ZoomToward ([double]$S.LogoHomeX) ([double]$S.LogoHomeY)
         Zoom-Main 1 0.18 300 'In'
         $mb = New-Object Windows.Media.Effects.BlurEffect; $mb.Radius = 0; $mb.RenderingBias = 'Performance'
         $UI.WinGrid.Effect = $mb
@@ -9966,6 +9987,7 @@ function Minimize-ToLogo {
 }
 function Restore-FromLogo {
     if (-not $MiniOn) { return }
+    Set-LogoHome (Logo-Center)   # this corner is where the widget is maximising from; it returns here
     $script:MiniOn = $false
     $orbHider.Stop(); $mainFxDone.Stop()
     $k = [double]$S.Scale
@@ -10284,10 +10306,10 @@ $OrbUI.Orb.Add_MouseLeftButtonDown({ param($src, $e)
     try { $OrbWin.DragMove() } catch {}
     if ([Math]::Abs($OrbWin.Left - $startL) + [Math]::Abs($OrbWin.Top - $startT) -lt 4) { Restore-FromLogo }
     else {
-        # remember the spot: the widget comes back (and starts next time) right where the logo is
-        $ko = [double]$S.LogoScale; $spot = Get-LogoSpot
+        # you moved the logo: that's its new home, and where the widget will open from next time
+        try { Clamp-Orb } catch {}
         Update-OrbSide
-        $window.Left = $OrbWin.Left + (Orb-OffX $ko) - $spot.X; $window.Top = $OrbWin.Top + (Orb-OffY $ko) - $spot.Y
+        Set-LogoHome (Logo-Center)
         Queue-Save
     }
     $e.Handled = $true })
@@ -10342,8 +10364,7 @@ function Set-LogoScale([double]$v) {
     Size-Orb
     if ($MiniOn) {
         $OrbWin.Left = $cx - (Orb-OffX $v); $OrbWin.Top = $cy - (Orb-OffY $v); Update-OrbSide
-        $spot = Get-LogoSpot
-        $window.Left = $cx - $spot.X; $window.Top = $cy - $spot.Y
+        Set-LogoHome (Logo-Center)
     }
     Queue-Save
 }
@@ -10367,11 +10388,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.7'
+$AppVersion = '1.29.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the slight stutter when you pause a song. Pausing or playing re-checked the full track info with a blocking Windows call it did not need; it now just confirms play/pause from a quick check, so the widget never hitches.
-Removed more unused code (an obsolete volume helper and two dead settings actions).
+The minimized logo now returns to exactly where you maximized it from. Before, it snapped back to the widget's minimize button (on the far corner of the card) and got nudged around by the widget staying on-screen, so it drifted out of your corner. Now the logo has a fixed home: drop it in a corner once and it always comes back there, and the widget opens from that corner too. Its home is remembered between restarts.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

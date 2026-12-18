@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.29.0",
+  "date": "2026-12-18",
+  "tags": "widget, logo",
+  "notes": [
+   "The minimized logo now returns to exactly where you maximized it from. Before, it snapped back to the widget's minimize button (on the far corner of the card) and got nudged around by the widget staying on-screen, so it drifted out of your corner. Now the logo has a fixed home: drop it in a corner once and it always comes back there, and the widget opens from that corner too. Its home is remembered between restarts."
+  ]
+ },
+ {
   "version": "1.28.7",
   "date": "2026-12-18",
   "tags": "fixes, cleanup",

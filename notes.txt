@@ -1,3 +1,2 @@
-tags: fixes, cleanup
-Fixed the slight stutter when you pause a song. Pausing or playing re-checked the full track info with a blocking Windows call it did not need; it now just confirms play/pause from a quick check, so the widget never hitches.
-Removed more unused code (an obsolete volume helper and two dead settings actions).
+tags: widget, logo
+The minimized logo now returns to exactly where you maximized it from. Before, it snapped back to the widget's minimize button (on the far corner of the card) and got nudged around by the widget staying on-screen, so it drifted out of your corner. Now the logo has a fixed home: drop it in a corner once and it always comes back there, and the widget opens from that corner too. Its home is remembered between restarts.
