@@ -1,2 +1,2 @@
-tags: eq
-The card no longer folds back into the pill while you're on the Equalizer or Per-app EQ page. It folds as usual once you go back to the player.
+tags: widget
+The card only folds back into the pill by itself on the main player screen. Equalizer, Per-app EQ, Settings and every other page stay open until you go back or fold it yourself.

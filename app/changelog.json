@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.27.4",
+  "date": "2026-12-18",
+  "tags": "widget",
+  "notes": [
+   "The card only folds back into the pill by itself on the main player screen. Equalizer, Per-app EQ, Settings and every other page stay open until you go back or fold it yourself."
+  ]
+ },
+ {
   "version": "1.27.3",
   "date": "2026-12-18",
   "tags": "eq",

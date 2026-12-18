@@ -1915,8 +1915,8 @@ $leaveTimer = New-Object Windows.Threading.DispatcherTimer
 $leaveTimer.Interval = [TimeSpan]::FromMilliseconds(900)
 $leaveTimer.Add_Tick({
     $leaveTimer.Stop()
-    # the EQ pages stay open while you're on them (you fold the card yourself, or leave the page)
-    if ($S.View -in 'Eq', 'AppEq') { return }
+    # only the main player screen folds by itself; every other page stays open until you go back or fold it yourself
+    if ($S.View -ne 'Player') { return }
     if (-not $DialogOpen -and -not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
 })
 $UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded -and $S.HoverOpen) { $hoverTimer.Start() } })
@@ -9865,10 +9865,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.3'
+$AppVersion = '1.27.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The card no longer folds back into the pill while you're on the Equalizer or Per-app EQ page. It folds as usual once you go back to the player.
+The card only folds back into the pill by itself on the main player screen. Equalizer, Per-app EQ, Settings and every other page stay open until you go back or fold it yourself.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
