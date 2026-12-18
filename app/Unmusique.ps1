@@ -802,6 +802,9 @@ function Apply-Eq {
     # the EQs that shape what you hear: Master always; kept simple, the Spotify / Browser EQ is added on top while
     # that app plays (so Master really is "everything", like with channels)
     $layers = @($mst); if ($S.Active -ne 'Master') { $layers += $pr }
+    # Game played straight to your speakers: its EQ / preamp / bass go into Equalizer APO itself while a game is
+    # playing, so there's no delay at all (they shape everything you hear during that time)
+    if ($S.Channels -and (Is-Direct 'Game') -and $GameLive -and $S.Profiles['Game']) { $layers += $S.Profiles['Game'] }
     $pre = $mdb
     foreach ($lyr in $layers) { if ($lyr.On) { $pre += [double]$lyr.Preamp } }
     if ([Math]::Abs($pre) -gt 0.01) { $lines += 'Preamp: ' + (F $pre) + ' dB' }
@@ -4623,6 +4626,7 @@ function Update-EqStatus {
 function Edit-Status {
     $apps1 = @($ChanAppsNow[[string]$S.Edit])
     $t = 'Editing ' + $(if ($apps1.Count -eq 1) { Get-AppName $apps1[0] } elseif ($apps1.Count -gt 1) { (Profile-Label $S.Edit) + ' (' + (($apps1 | Select-Object -First 3 | ForEach-Object { Get-AppName $_ }) -join ', ') + $(if ($apps1.Count -gt 3) { '...' } else { '' }) + ')' } else { Profile-Label $S.Edit }) + $(if ($S.Edit -eq 'Master') { ' (everything, last)' } else { '' })
+    if ($S.Channels -and [string]$S.Edit -eq 'Game' -and (Is-Direct 'Game')) { return ($t + '  ·  no delay  ·  ' + $(if ($GameLive) { 'EQ and boost on now (a game is playing)' } else { 'EQ and boost turn on while a game plays' })) }
     if ($S.Channels -and (Is-Direct ([string]$S.Edit))) { return ($t + '  ·  straight to your speakers: volume only, no channel EQ') }
     if (-not $S.Channels) {
         # kept simple: say which EQ you're hearing right now
@@ -5653,6 +5657,20 @@ function Release-StrayApps {
 # Game and Chat can play straight to your speakers ("direct"): no extra delay at all, and nothing of theirs goes
 # through Unmusique's own output, so a Discord screen share doesn't pick up a second copy. Their volume slider sets
 # the apps' own volume instead (their EQ is off while direct).
+$GameLive = $false
+# is a game making sound right now (on the Game channel)?
+function Update-GameLive {
+    $live = $false
+    if ($S.Channels -and (Is-Direct 'Game') -and $RouteOk -and -not ($S.ChanOff -and $S.ChanOff['Game'])) {
+        $act = @{}; foreach ($ln in @(Read-Sessions -OnlyPlaying)) { $act[([string]$ln).Split('|')[0].ToLowerInvariant()] = $true }
+        foreach ($it in @(Get-ChanSessions)) { if ([string]$it.Chan -eq 'Game' -and $act[$it.Proc.ToLowerInvariant()]) { $live = $true; break } }
+    }
+    if ($live -ne $GameLive) {
+        $script:GameLive = $live
+        Write-Log 'eq' $(if ($live) { 'a game is playing: Game''s EQ is on' } else { 'no game playing: Game''s EQ is off' })
+        try { Apply-Eq } catch {}
+    }
+}
 function Is-Direct([string]$cn) { return ($cn -in 'Game', 'Chat' -and $S.Direct -and [bool]$S.Direct[$cn]) }
 function Chan-On([string]$cn) { if ($S.ChanOff -and $S.ChanOff[$cn]) { return $false }; return ((Is-Direct $cn) -or [bool][string]$S[('Route' + $cn)]) }
 $DirVolSet = @{}
@@ -6349,12 +6367,12 @@ function Build-AppEq {
         $cur = [string]$S[('Route' + $cn)]
         if ($cn -in 'Game', 'Chat') {
             $dm = New-ChoiceStack 7
-            [void]$dm.Children.Add((New-Choice 'Straight to your speakers: no delay, nothing doubled on stream (volume only, no channel EQ)' ('direct|' + $cn + '|1') ((Is-Direct $cn) -and -not ($S.ChanOff -and $S.ChanOff[$cn]))))
+            [void]$dm.Children.Add((New-Choice $(if ($cn -eq 'Game') { 'Straight to your speakers: no delay, with its EQ, boost and bass while a game plays' } else { 'Straight to your speakers: no delay, nothing doubled on stream (volume only)' }) ('direct|' + $cn + '|1') ((Is-Direct $cn) -and -not ($S.ChanOff -and $S.ChanOff[$cn]))))
             [void]$dm.Children.Add((New-Choice 'Through Unmusique: its own EQ (adds a little delay)' ('direct|' + $cn + '|0') (-not (Is-Direct $cn) -and [bool]$cur)))
             if (Is-Direct $cn) { [void]$dm.Children.Add((New-Choice 'Off (this channel isn''t used)' ('direct|' + $cn + '|off') ([bool]($S.ChanOff -and $S.ChanOff[$cn])))) }
             [void]$in.Children.Add($dm)
             if (Is-Direct $cn) {
-                [void]$in.Children.Add((New-GreenText $(if ($cn -eq 'Game') { 'Games play straight to your speakers, exactly in time (osu! included). The Game slider sets their volume.' } else { 'Discord plays straight to your speakers, so screen sharing never sends your friends a copy. The Chat slider sets its volume. In Discord, keep Output Device on Default.' }) '#8FA597' 10.5 $false))
+                [void]$in.Children.Add((New-GreenText $(if ($cn -eq 'Game') { 'Games play straight to your speakers, exactly in time (osu! included). While a game is playing, Game''s EQ, preamp and bass boost are added on top of Master, so they also shape anything else you hear during that time. The Game slider sets the game''s volume.' } else { 'Discord plays straight to your speakers, so screen sharing never sends your friends a copy. The Chat slider sets its volume. In Discord, keep Output Device on Default.' }) '#8FA597' 10.5 $false))
                 continue
             }
         }
@@ -6779,6 +6797,7 @@ function New-ChanIcon([string]$cn, [double]$sz, $res) {
 $chanAppsTimer = New-Object Windows.Threading.DispatcherTimer
 $chanAppsTimer.Interval = [TimeSpan]::FromSeconds(1.5)
 $chanAppsTimer.Add_Tick({ try {
+    try { Update-GameLive } catch {}
     if (-not $S.Channels) { if ($ChanAppsNow.Count) { $script:ChanAppsNow = @{}; Refresh-Channels }; return }
     if (-not $S.Expanded -and -not $BigEq) { return }
     $busy = $false; foreach ($cb in @($ChanBars)) { if ($cb.Bar.IsMouseCaptured) { $busy = $true } }
@@ -9499,13 +9518,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.25.0'
+$AppVersion = '1.25.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-No more delay in osu! and other games: Game now plays straight to your speakers, exactly in time, instead of going through Unmusique's own path. The Game slider still sets how loud your games are.
-No more doubled audio when you stream on Discord: Chat (Discord) also plays straight to your speakers, so a screen share never sends your friends a second copy. The Chat slider sets Discord's volume, so there's no need to turn Discord down in the volume mixer any more.
-Both are a choice on the Channels page: "Straight to your speakers" (no delay, volume only) or "Through Unmusique" (its own EQ, a little delay).
-If Discord is set to "Unmusique Chat Cable" in its own settings, Unmusique tells you to set it back to Default.
+Game's EQ, preamp (louder than 100%) and bass boost work again, still with no delay: while a game is playing, they are added on top of Master in Equalizer APO itself instead of going through Unmusique's own path. They switch on by themselves when a game makes sound and off when it stops. While they're on, they also shape anything else you hear at that time.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

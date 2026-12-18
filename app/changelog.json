@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.25.1",
+  "date": "2026-12-18",
+  "tags": "channels, games",
+  "notes": [
+   "Game's EQ, preamp (louder than 100%) and bass boost work again, still with no delay: while a game is playing, they are added on top of Master in Equalizer APO itself instead of going through Unmusique's own path. They switch on by themselves when a game makes sound and off when it stops. While they're on, they also shape anything else you hear at that time."
+  ]
+ },
+ {
   "version": "1.25.0",
   "date": "2026-12-18",
   "tags": "channels, games, discord",
