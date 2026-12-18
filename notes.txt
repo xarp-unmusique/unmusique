@@ -1,3 +1,2 @@
-tags: fixes
-Fixed lyrics in Japanese, Korean, Chinese and other non-English languages showing as garbage (like "æ°ä»"): lyrics are now always read correctly.
-Removed the stray dashed line (a keyboard focus outline) that could appear over the widget.
+tags: eq, fixes
+Keep it simple: Master now always shapes everything you hear. While Spotify or a browser plays, its own EQ is added on top of Master (before, it replaced Master, so Master seemed to stop working whenever Spotify played). The status line says what you're hearing.

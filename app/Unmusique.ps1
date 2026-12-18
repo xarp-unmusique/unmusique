@@ -789,15 +789,20 @@ function Apply-Eq {
     $devG = ''
     try { if ($S.Channels -and (Load-Router)) { $ph0 = Get-Physical; if ($ph0 -match '(\{[0-9a-fA-F-]{36}\})$') { $devG = $Matches[1] } } } catch {}
     if ($devG) { $lines += ('Device: ' + $devG) }
-    if (-not $pr.On) { if ([Math]::Abs($mdb) -gt 0.01) { $lines += 'Preamp: ' + (F $mdb) + ' dB' } }
-    if ($pr.On) {
-        $lines += 'Preamp: ' + (F ([double]$pr.Preamp + $mdb)) + ' dB'
+    # the EQs that shape what you hear: Master always; kept simple, the Spotify / Browser EQ is added on top while
+    # that app plays (so Master really is "everything", like with channels)
+    $layers = @($mst); if ($S.Active -ne 'Master') { $layers += $pr }
+    $pre = $mdb
+    foreach ($lyr in $layers) { if ($lyr.On) { $pre += [double]$lyr.Preamp } }
+    if ([Math]::Abs($pre) -gt 0.01) { $lines += 'Preamp: ' + (F $pre) + ' dB' }
+    foreach ($lyr in $layers) {
+        if (-not $lyr.On) { continue }
         for ($i = 0; $i -lt 10; $i++) {
-            if ([Math]::Abs($pr.Gains[$i]) -gt 0.001) {
-                $lines += 'Filter: ON PK Fc ' + (F $Freqs[$i]) + ' Hz Gain ' + (F $pr.Gains[$i]) + ' dB Q ' + (F $BandQ)
+            if ([Math]::Abs($lyr.Gains[$i]) -gt 0.001) {
+                $lines += 'Filter: ON PK Fc ' + (F $Freqs[$i]) + ' Hz Gain ' + (F $lyr.Gains[$i]) + ' dB Q ' + (F $BandQ)
             }
         }
-        if ($pr.Bass) { $lines += "Filter: ON LS Fc $BassFc Hz Gain $BassGain dB" }
+        if ($lyr.Bass) { $lines += "Filter: ON LS Fc $BassFc Hz Gain $BassGain dB" }
     }
     if ($devG) { $lines += 'Device: all' }
     try { [IO.File]::WriteAllText($boostPath, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) } catch {}
@@ -4559,7 +4564,7 @@ function Edit-Status {
     $t = 'Editing ' + $(if ($apps1.Count -eq 1) { Get-AppName $apps1[0] } elseif ($apps1.Count -gt 1) { (Profile-Label $S.Edit) + ' (' + (($apps1 | Select-Object -First 3 | ForEach-Object { Get-AppName $_ }) -join ', ') + $(if ($apps1.Count -gt 3) { '...' } else { '' }) + ')' } else { Profile-Label $S.Edit }) + $(if ($S.Edit -eq 'Master') { ' (everything, last)' } else { '' })
     if (-not $S.Channels) {
         # kept simple: say which EQ you're hearing right now
-        $t += $(if ([string]$S.Active -eq [string]$S.Edit) { '  ·  in use now' } else { '  ·  in use: ' + (Profile-Label ([string]$S.Active)) })
+        $t += $(if ([string]$S.Edit -eq 'Master') { '  ·  shapes everything' + $(if ([string]$S.Active -ne 'Master') { ', plus ' + (Profile-Label ([string]$S.Active)) + ' on top' } else { '' }) } elseif ([string]$S.Active -eq [string]$S.Edit) { '  ·  on top of Master now' } else { '  ·  used when ' + (Profile-Label ([string]$S.Edit)) + ' plays' })
         return $t
     }
     if ($S.Edit -ne 'Master') {
@@ -9354,11 +9359,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.21.4'
+$AppVersion = '1.21.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed lyrics in Japanese, Korean, Chinese and other non-English languages showing as garbage (like "æ°ä»"): lyrics are now always read correctly.
-Removed the stray dashed line (a keyboard focus outline) that could appear over the widget.
+Keep it simple: Master now always shapes everything you hear. While Spotify or a browser plays, its own EQ is added on top of Master (before, it replaced Master, so Master seemed to stop working whenever Spotify played). The status line says what you're hearing.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

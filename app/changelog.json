@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.21.5",
+  "date": "2026-12-17",
+  "tags": "eq, fixes",
+  "notes": [
+   "Keep it simple: Master now always shapes everything you hear. While Spotify or a browser plays, its own EQ is added on top of Master (before, it replaced Master, so Master seemed to stop working whenever Spotify played). The status line says what you're hearing."
+  ]
+ },
+ {
   "version": "1.21.4",
   "date": "2026-12-17",
   "tags": "fixes",
