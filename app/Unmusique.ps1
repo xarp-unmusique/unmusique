@@ -8782,9 +8782,9 @@ $Designs = [ordered]@{
                    Own = @{ C = '#EEECF2'; Ring = '#ECE8E2'; RingLine = '#16140F'; Glow = '#E8E0D2' } }
     # drawn by 40: the spiral eye in red pencil
     # just the line art, nothing behind it: the pencil strokes take the logo colour (red in the drawing's own colours)
-    sisterhood = @{ Label = 'Sisterhood'; Body = (Load-Design 'design-sisterhood-body.png'); Mask = (Load-Design 'design-sisterhood-body.png'); Size = 100
+    sisterhood = @{ Label = 'Sisterhood'; Body = (Load-Design 'design-sisterhood-body.png'); Mask = (Load-Design 'design-sisterhood-body.png'); Size = 84
                    Own = @{ C = '#9E1F40'; Glow = '#B3304F' } }
-    sisterbrow = @{ Label = 'Sisterhood (brow)'; Body = (Load-Design 'design-sisterhood-brow.png'); Mask = (Load-Design 'design-sisterhood-brow.png'); Size = 100
+    sisterbrow = @{ Label = 'Sisterhood (brow)'; Body = (Load-Design 'design-sisterhood-brow.png'); Mask = (Load-Design 'design-sisterhood-brow.png'); Size = 84
                    Own = @{ C = '#9E1F40'; Glow = '#B3304F' } }
 }
 function Get-Design {
@@ -9428,10 +9428,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.24.0'
+$AppVersion = '1.24.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Sisterhood is now just the eye, with no eyebrow, and the version with the eyebrow is its own style: Sisterhood (brow). Both are in Settings > Minimized logo > Style.
+Sisterhood logos: the glow no longer gets cut off at the sides. The eye now sits fully inside the logo area with room for its glow all round.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

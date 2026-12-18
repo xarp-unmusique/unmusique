@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.24.1",
+  "date": "2026-12-17",
+  "tags": "logo, fixes",
+  "notes": [
+   "Sisterhood logos: the glow no longer gets cut off at the sides. The eye now sits fully inside the logo area with room for its glow all round."
+  ]
+ },
+ {
   "version": "1.24.0",
   "date": "2026-12-17",
   "tags": "logo",

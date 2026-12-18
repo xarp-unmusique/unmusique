@@ -1,2 +1,2 @@
-tags: logo
-Sisterhood is now just the eye, with no eyebrow, and the version with the eyebrow is its own style: Sisterhood (brow). Both are in Settings > Minimized logo > Style.
+tags: logo, fixes
+Sisterhood logos: the glow no longer gets cut off at the sides. The eye now sits fully inside the logo area with room for its glow all round.
