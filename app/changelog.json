@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.28.6",
+  "date": "2026-12-18",
+  "tags": "channels, discord, fixes",
+  "notes": [
+   "Fixed streaming mode and the in-Discord engine both being active at once and fighting over your audio, which left Spotify stuck on a silent cable until something restarted it (the resume cutout). The engine is now the single source of truth: when it is running, streaming mode switches off and your channels run as proper routes through it.",
+   "Together with the faster restart and the whisper keep-alive, unpausing should come back right away now."
+  ]
+ },
+ {
   "version": "1.28.5",
   "date": "2026-12-18",
   "tags": "channels, fixes",

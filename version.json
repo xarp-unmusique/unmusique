@@ -1,17 +1,18 @@
 {
-  "version": "1.28.5",
-  "notes": "channels \u00b7 fixes",
+  "version": "1.28.6",
+  "notes": "channels \u00b7 discord \u00b7 fixes",
   "tags": [
     "channels",
+    "discord",
     "fixes"
   ],
   "files": {
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "98fb981d3ccef8f0ee05769148e85847827fcdd5c1f91296048c5c44f2a0c451",
+    "Unmusique.ps1": "5f0c11d0695c26d023c528594754f0034312a8dc91c4ecf2f4bff006a62db02e",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
-    "changelog.json": "ae1e56d8a51c585d9aa783e15d199610e934cf79e4d063ef1aa359bdf9106752",
+    "changelog.json": "11fe5392c1cfd52d2493db98fbf35b27ef9c2fb99f9a5d3188b644f95fc44792",
     "design-amor-body.png": "1276db3f09847ea90bc13918e6e369e35a324acb31f46ce1d75197ceafe27b1d",
     "design-amor-line.png": "00a28aacb3f0eff5f69b22f3e8bfd836b13c3ae38fc47742f993bd53c762d92b",
     "design-amor-mask.png": "622d15ca23f8f8f2cdcbe15e3e89d134e82ffea9d34015161e6f2980edda8cb5",

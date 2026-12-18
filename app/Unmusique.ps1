@@ -6262,7 +6262,7 @@ function Update-GameLive {
 # Streaming mode: every channel plays straight to your speakers, because a Discord screen share records each app AND
 # Unmusique's own copy of it (that's the doubled audio). Master's EQ still applies; channel EQs rest until it's off.
 function Is-Direct([string]$cn) {
-    if ($S.StreamMode -and $cn -in 'Game', 'Chat', 'Media', 'Browser') { return $true }
+    if ($S.StreamMode -and -not $EngOn -and $cn -in 'Game', 'Chat', 'Media', 'Browser') { return $true }
     return ($cn -in 'Game', 'Chat' -and $S.Direct -and [bool]$S.Direct[$cn])
 }
 function Set-StreamMode([bool]$on) {
@@ -6429,10 +6429,11 @@ function Update-Engine {
     }
     if ([UmEngineLink]::Alive) {
         $script:EngOn = $true
+        if ($S.StreamMode) { $S.StreamMode = $false; $S.StreamByAuto = $false; Queue-Save }   # the engine replaces streaming mode
         Write-Log 'engine' ('channel paths now run inside Discord (engine ' + $EngPid + ' under Discord ' + $EngParent + '), so streams hear each app once')
         Switch-Paths $true
+        Move-ChanApps -Quiet
         $script:DiagStart = [DateTime]::Now; $script:DiagAt = [DateTime]::MinValue
-        if ($S.StreamMode -and $S.StreamByAuto) { $S.StreamByAuto = $false; Set-StreamMode $false }
         $script:EngFails = 0
         try { Refresh-PerApp } catch {}
         return
@@ -10361,11 +10362,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.5'
+$AppVersion = '1.28.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the 3-5 second cutout when you unpause a song on a channel. The audio path was treating the resume as a glitch and waiting 2 seconds before restarting; it now recovers almost instantly, and the silent keep-alive stream is now a true inaudible whisper that reliably keeps the cable awake (a fully silent one was being dropped by the virtual cable, so it idled anyway).
-This should also clear the play button feeling laggy on unpause, since that was the sound not coming back for a few seconds.
+Fixed streaming mode and the in-Discord engine both being active at once and fighting over your audio, which left Spotify stuck on a silent cable until something restarted it (the resume cutout). The engine is now the single source of truth: when it is running, streaming mode switches off and your channels run as proper routes through it.
+Together with the faster restart and the whisper keep-alive, unpausing should come back right away now.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
