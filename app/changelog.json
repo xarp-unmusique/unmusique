@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.26.1",
+  "date": "2026-12-18",
+  "tags": "channels, discord",
+  "notes": [
+   "New Streaming on Discord switch at the top of the Channels page: while you screen share, everything plays straight to your speakers, so your friends hear each sound once instead of twice (Master's EQ stays on, channel EQs rest until you switch it off).",
+   "The Channels page now warns you in orange when an app (usually Discord) is set to one of Unmusique's cables in its own settings, which is what makes a stream double it. Set that app's output to Default."
+  ]
+ },
+ {
   "version": "1.25.4",
   "date": "2026-12-18",
   "tags": "channels, fixes",

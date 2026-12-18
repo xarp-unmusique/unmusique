@@ -548,7 +548,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -673,6 +673,7 @@ try {
         try {
             if ($o.AppEqSeen) { $S.AppEqSeen = $true }
             if ($o.CableAsked) { $S.CableAsked = $true }
+            if ($o.StreamMode) { $S.StreamMode = $true }
             if ($o.Direct) { foreach ($pq in $o.Direct.PSObject.Properties) { $S.Direct[$pq.Name] = [bool]$pq.Value } }
             if ($o.RebootFor) { $S.RebootFor = [string]$o.RebootFor }
             if ($o.ChannelsDeclined) { $S.ChannelsDeclined = $true }
@@ -827,7 +828,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -4627,6 +4628,7 @@ function Update-EqStatus {
 function Edit-Status {
     $apps1 = @($ChanAppsNow[[string]$S.Edit])
     $t = 'Editing ' + $(if ($apps1.Count -eq 1) { Get-AppName $apps1[0] } elseif ($apps1.Count -gt 1) { (Profile-Label $S.Edit) + ' (' + (($apps1 | Select-Object -First 3 | ForEach-Object { Get-AppName $_ }) -join ', ') + $(if ($apps1.Count -gt 3) { '...' } else { '' }) + ')' } else { Profile-Label $S.Edit }) + $(if ($S.Edit -eq 'Master') { ' (everything, last)' } else { '' })
+    if ($S.Channels -and $S.StreamMode) { return ($t + '  ·  streaming mode: straight to your speakers' + $(if ([string]$S.Edit -eq 'Game') { ', EQ on while a game plays' } elseif ([string]$S.Edit -ne 'Master') { ', EQ resting' } else { '' })) }
     if ($S.Channels -and [string]$S.Edit -eq 'Game' -and (Is-Direct 'Game')) { return ($t + '  ·  no delay  ·  ' + $(if ($GameLive) { 'EQ and boost on now (a game is playing)' } else { 'EQ and boost turn on while a game plays' })) }
     if ($S.Channels -and (Is-Direct ([string]$S.Edit))) { return ($t + '  ·  straight to your speakers: volume only, no channel EQ') }
     if (-not $S.Channels) {
@@ -5501,6 +5503,7 @@ function Update-Routes {
         }
         if ((Is-Direct $cn) -and $cab) {
             $selfPick = @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cab) } | ForEach-Object { ([string]$_).Split('|')[0] })
+            if ($S.StreamMode) { if ($selfPick.Count -and -not $DirectWarned[$cn]) { $DirectWarned[$cn] = $true; Set-Note ((Get-AppName $selfPick[0]) + ' is set to ' + (Cable-NameFor $cn) + ' in its own settings, so it''s silent while streaming. Set its output to Default there.') }; $selfPick = @() }
             if (-not $selfPick.Count) { $cab = ''; $DirectSince.Remove($cn) } elseif (-not $DirectSince[$cn]) { $DirectSince[$cn] = [DateTime]::Now }
             elseif (-not $DirectWarned[$cn] -and $DirectSince[$cn] -and ([DateTime]::Now - $DirectSince[$cn]).TotalSeconds -gt 12) {
                 $DirectWarned[$cn] = $true
@@ -5544,7 +5547,7 @@ function Release-Ours {
         if ($ids[$pp[1]] -and $pp[0] -ne 'Unmusique') { try { [void][UmRoute]::SetAppOutput($pp[0], ''); Write-Log 'eq' ($pp[0] + ' was still on an Unmusique cable; back to your speakers') } catch {} }
     }
 }
-function Browser-Default { return ($S.Channels -and [string]$S.RouteBrowser -and -not ($S.ChanOff -and $S.ChanOff['Browser'])) }
+function Browser-Default { return ($S.Channels -and -not $S.StreamMode -and [string]$S.RouteBrowser -and -not ($S.ChanOff -and $S.ChanOff['Browser'])) }
 function Ensure-RealDefault {
     if (-not $RouteOk) { return }
     $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
@@ -5716,7 +5719,28 @@ function Update-GameLive {
         Apply-GameComp
     }
 }
-function Is-Direct([string]$cn) { return ($cn -in 'Game', 'Chat' -and $S.Direct -and [bool]$S.Direct[$cn]) }
+# Streaming mode: every channel plays straight to your speakers, because a Discord screen share records each app AND
+# Unmusique's own copy of it (that's the doubled audio). Master's EQ still applies; channel EQs rest until it's off.
+function Is-Direct([string]$cn) {
+    if ($S.StreamMode -and $cn -in 'Game', 'Chat', 'Media', 'Browser') { return $true }
+    return ($cn -in 'Game', 'Chat' -and $S.Direct -and [bool]$S.Direct[$cn])
+}
+function Set-StreamMode([bool]$on) {
+    $S.StreamMode = $on; Queue-Save
+    try { Update-Routes } catch {}
+    # every app goes to where its channel now lives (your speakers while streaming, its cable after)
+    foreach ($it in @(Get-ChanSessions)) {
+        $k = $it.Proc.ToLowerInvariant()
+        $w = $(if ($S.UserPicked -and $S.UserPicked.ContainsKey($k)) { [string]$S.UserPicked[$k] } else { Guess-Channel $it.Proc })
+        if ($w -eq '*speakers') { $w = '' }
+        if ($w -and (Chan-On $w)) { [void](Assign-App $it.Proc $w) }
+    }
+    if (-not $on) { foreach ($it in @(Get-ChanSessions)) { if (-not (Is-Direct ([string]$it.Chan))) { try { [void][UmRoute]::SetAppVolume($it.Proc, [float]1.0) } catch {} } } }
+    $DirVolSet.Clear()
+    try { Update-Routes } catch {}
+    Set-Note $(if ($on) { 'Streaming mode on: everything plays straight to your speakers, so your stream has no doubled audio' } else { 'Streaming mode off: channels are back to their own EQs' })
+    try { Refresh-PerApp } catch {}
+}
 function Chan-On([string]$cn) { if ($S.ChanOff -and $S.ChanOff[$cn]) { return $false }; return ((Is-Direct $cn) -or [bool][string]$S[('Route' + $cn)]) }
 $DirVolSet = @{}
 function Apply-DirectVolumes([switch]$Force) {
@@ -6364,6 +6388,19 @@ function Build-AppEq {
     [void]$mode.Children.Add((New-Choice 'Channels: Game, Chat, Spotify, Browser and Mic each get their own EQ (uses free VB-Audio cables)' 'mode|on' ([bool]$S.Channels)))
     [void]$mode.Children.Add((New-Choice 'Keep it simple: one EQ for everything, like before. Nothing to download' 'mode|off' (-not $S.Channels)))
     [void]$in.Children.Add($mode)
+    if ($S.Channels) {
+        Add-GreenDivider $in
+        $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
+        [void]$row.Children.Add((New-SetLabel 'Streaming on Discord' 'Turn on while you screen share: everything plays straight to your speakers so friends hear each sound once (channel EQs rest, Master stays)'))
+        [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamMode) 'streammode'))
+        [void]$in.Children.Add($row)
+        $selfAll = @()
+        foreach ($cn0 in 'Game', 'Chat') { $cb0 = [string]$S[('Route' + $cn0)]; if ((Is-Direct $cn0) -and $cb0) { $selfAll += @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cb0) } | ForEach-Object { (Get-AppName (([string]$_).Split('|')[0])) + ' (set to ' + (Cable-NameFor $cn0) + ')' }) } }
+        if ($selfAll.Count) {
+            $wn = New-GreenText ('Doubled on stream: ' + (($selfAll | Select-Object -Unique) -join ', ') + '. In that app''s own audio settings, set its output to Default. Unmusique can''t change it from outside, and while it points at the cable your stream hears it twice.') '#FFB36B' 11 $true
+            $wn.Margin = New-Object Windows.Thickness(0, 8, 0, 0); [void]$in.Children.Add($wn)
+        }
+    }
     $why = New-Object Windows.Controls.StackPanel; $why.Margin = New-Object Windows.Thickness(0, 8, 0, 0)
     $wh = New-Object Windows.Controls.StackPanel; $wh.Orientation = 'Horizontal'; $wh.Cursor = [Windows.Input.Cursors]::Hand; $wh.Background = Brush '#01000000'
     $wa = New-GreenText $(if ($PerAppWhyOpen) { [string][char]0x25BE } else { [string][char]0x25B8 }) $PerAppGreen.Hot 12 $true; $wa.Margin = New-Object Windows.Thickness(0, 0, 6, 0)
@@ -6545,6 +6582,7 @@ function Do-PerApp([string]$act) {
     $pp = $act.Split('|')
     switch ($pp[0]) {
         'getall' { Start-CableInstall; return }
+        'streammode' { Set-StreamMode (-not [bool]$S.StreamMode); return }
         'direct' {
             $cn = $pp[1]; if (-not $S.Direct) { $S.Direct = @{} }; if (-not $S.ChanOff) { $S.ChanOff = @{} }
             if ($pp[2] -eq 'off') { $S.ChanOff[$cn] = $true; $S.Direct[$cn] = $true }
@@ -9563,10 +9601,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.25.4'
+$AppVersion = '1.26.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the Chat and Game sliders (and the Game-boost turn-down) only reaching one of an app's sound streams: Discord's voice is now included, along with streams it opens later, like joining a call.
+New Streaming on Discord switch at the top of the Channels page: while you screen share, everything plays straight to your speakers, so your friends hear each sound once instead of twice (Master's EQ stays on, channel EQs rest until you switch it off).
+The Channels page now warns you in orange when an app (usually Discord) is set to one of Unmusique's cables in its own settings, which is what makes a stream double it. Set that app's output to Default.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

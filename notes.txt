@@ -1,2 +1,3 @@
-tags: channels, fixes
-Fixed the Chat and Game sliders (and the Game-boost turn-down) only reaching one of an app's sound streams: Discord's voice is now included, along with streams it opens later, like joining a call.
+tags: channels, discord
+New Streaming on Discord switch at the top of the Channels page: while you screen share, everything plays straight to your speakers, so your friends hear each sound once instead of twice (Master's EQ stays on, channel EQs rest until you switch it off).
+The Channels page now warns you in orange when an app (usually Discord) is set to one of Unmusique's cables in its own settings, which is what makes a stream double it. Set that app's output to Default.
