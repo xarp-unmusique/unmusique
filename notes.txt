@@ -1,5 +1,2 @@
-tags: fixes, player
-Fixed Unmusique not starting in 1.22.0 ("The property Visibility cannot be found").
-The player badge switcher is back on the album art: click it to swap between Spotify, SoundCloud in your browser and anything else playing.
-The browser video button is now a small icon, so the badge and the switcher never get crammed.
-A mistake in one button can no longer close the whole app, and if Unmusique ever fails to start, it fetches a fixed version by itself.
+tags: fixes
+The player switcher opens with a normal click now (it used to close as soon as you let go).

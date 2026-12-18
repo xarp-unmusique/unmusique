@@ -2796,7 +2796,9 @@ function Show-SourcePicker {
     }
     $SrcPop.Child = $box; $SrcPop.IsOpen = $true
 }
-$UI.SourceBadge.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-SourcePicker })
+# opens when you let go of the click (opening on press made it close again as soon as the button came up)
+$UI.SourceBadge.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true })
+$UI.SourceBadge.Add_MouseLeftButtonUp({ param($src, $e) $e.Handled = $true; if ($SrcPop.IsOpen) { $SrcPop.IsOpen = $false } else { Show-SourcePicker } })
 $srcTimer = New-Object Windows.Threading.DispatcherTimer
 $srcTimer.Interval = [TimeSpan]::FromSeconds(3)
 $srcTimer.Add_Tick({ try { if ($M.App -and $S.Expanded -and ([string]$M.Proc).ToLowerInvariant() -match $BrowserIds) { Update-Source } } catch {} })
@@ -9416,13 +9418,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.22.1'
+$AppVersion = '1.22.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed Unmusique not starting in 1.22.0 ("The property Visibility cannot be found").
-The player badge switcher is back on the album art: click it to swap between Spotify, SoundCloud in your browser and anything else playing.
-The browser video button is now a small icon, so the badge and the switcher never get crammed.
-A mistake in one button can no longer close the whole app, and if Unmusique ever fails to start, it fetches a fixed version by itself.
+The player switcher opens with a normal click now (it used to close as soon as you let go).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
