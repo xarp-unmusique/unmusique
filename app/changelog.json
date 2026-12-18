@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.25.0",
+  "date": "2026-12-18",
+  "tags": "channels, games, discord",
+  "notes": [
+   "No more delay in osu! and other games: Game now plays straight to your speakers, exactly in time, instead of going through Unmusique's own path. The Game slider still sets how loud your games are.",
+   "No more doubled audio when you stream on Discord: Chat (Discord) also plays straight to your speakers, so a screen share never sends your friends a second copy. The Chat slider sets Discord's volume, so there's no need to turn Discord down in the volume mixer any more.",
+   "Both are a choice on the Channels page: \"Straight to your speakers\" (no delay, volume only) or \"Through Unmusique\" (its own EQ, a little delay).",
+   "If Discord is set to \"Unmusique Chat Cable\" in its own settings, Unmusique tells you to set it back to Default."
+  ]
+ },
+ {
   "version": "1.24.1",
   "date": "2026-12-17",
   "tags": "logo, fixes",

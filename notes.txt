@@ -1,2 +1,5 @@
-tags: logo, fixes
-Sisterhood logos: the glow no longer gets cut off at the sides. The eye now sits fully inside the logo area with room for its glow all round.
+tags: channels, games, discord
+No more delay in osu! and other games: Game now plays straight to your speakers, exactly in time, instead of going through Unmusique's own path. The Game slider still sets how loud your games are.
+No more doubled audio when you stream on Discord: Chat (Discord) also plays straight to your speakers, so a screen share never sends your friends a second copy. The Chat slider sets Discord's volume, so there's no need to turn Discord down in the volume mixer any more.
+Both are a choice on the Channels page: "Straight to your speakers" (no delay, volume only) or "Through Unmusique" (its own EQ, a little delay).
+If Discord is set to "Unmusique Chat Cable" in its own settings, Unmusique tells you to set it back to Default.
