@@ -5157,6 +5157,37 @@ public static class UmRoute
         return any;
     }
 
+    // for the log when something sounds wrong: every output with its level, and every app playing on it with its own
+    public static string Diag() {
+        var sb = new System.Text.StringBuilder();
+        try {
+            IMMDeviceCollection col;
+            if (Enum().EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out col) != 0) return "";
+            int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++) {
+                IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                float ep = 0f; object mo; Guid mg = typeof(IAudioMeterInformation).GUID;
+                try { if (d.Activate(ref mg, CLSCTX_ALL, IntPtr.Zero, out mo) == 0) ((IAudioMeterInformation)mo).GetPeakValue(out ep); } catch { }
+                sb.Append(" [" + NameOf(d) + " " + ep.ToString("0.00") + ":");
+                object o; Guid g = IID_SessMgr2;
+                if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) == 0) {
+                    IAudioSessionEnumerator en; if (((IAudioSessionManager2)o).GetSessionEnumerator(out en) == 0) {
+                        int m; en.GetCount(out m);
+                        for (int j = 0; j < m; j++) {
+                            IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
+                            int st = 0; try { s.GetState(out st); } catch { }
+                            if (st != 1) continue;
+                            uint pid; s.GetProcessId(out pid);
+                            float pk = 0f; try { ((IAudioMeterInformation)s).GetPeakValue(out pk); } catch { }
+                            sb.Append(" " + (pid == 0 ? "system" : (PName(pid) ?? "?")) + "#" + pid + "=" + pk.ToString("0.00"));
+                        }
+                    }
+                }
+                sb.Append("]");
+            }
+        } catch (Exception ex) { sb.Append(" error " + ex.Message); }
+        return sb.ToString();
+    }
     // how loud each app is right now: "process|peak" for every app that's playing (loudest session per app)
     public static string[] AppPeaks() {
         var best = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
@@ -5944,6 +5975,28 @@ function Update-StreamAuto {
         Set-Note 'Your Discord stream ended: channels are back to their own EQs'
     }
 }
+# older versions could put Voicemeeter's own program on a channel; undo that once (it plays its mix to your speakers)
+$VmFreed = $false
+function Free-Voicemeeter {
+    foreach ($k in @($S.AppMap.Keys)) {
+        if ([string]$k -match '^(voicemeeter|vbvoicemeeter|vb-?audio)') {
+            try { [void][UmRoute]::SetAppOutput([string]$k, '') } catch {}
+            $S.AppMap.Remove($k); Queue-Save; Write-Log 'channels' ('took ' + $k + ' off its channel (Voicemeeter plays to your speakers itself)')
+        }
+    }
+}
+# for the first 10 minutes with channels on, a snapshot of where sound is going goes in the log every 20 s
+# (every output's level and every app's level on it), so problems can be traced
+$DiagStart = [DateTime]::Now; $DiagAt = [DateTime]::MinValue
+function Log-AudioDiag {
+    if (-not $S.Channels -or -not $RouteOk) { return }
+    $now = [DateTime]::Now
+    if (($now - $DiagStart).TotalMinutes -gt 10 -or ($now - $DiagAt).TotalSeconds -lt 20) { return }
+    $script:DiagAt = $now
+    $rs = @(); foreach ($cn in $ChanRouted) { try { $st0 = [string][UmRoute]::Status($cn); if ($st0 -and $st0 -ne 'off') { $rs += ($cn + ':' + $st0) } } catch {} }
+    $ma = ''; try { $ma = [UmRoute]::NameOfId([string][UmAudio]::MeterId) } catch {}
+    Write-Log 'diag' ('player ' + [string]$M.Proc + $(if ($M.Playing) { ' playing' } else { ' paused' }) + '; stream ' + [bool]$S.StreamMode + '; meter ' + $ma + '; paths ' + ($rs -join ', ') + ';' + [UmRoute]::Diag())
+}
 function Chan-On([string]$cn) { if ($S.ChanOff -and $S.ChanOff[$cn]) { return $false }; return ((Is-Direct $cn) -or [bool][string]$S[('Route' + $cn)]) }
 $DirVolSet = @{}
 function Apply-DirectVolumes([switch]$Force) {
@@ -5993,6 +6046,8 @@ function Get-ChanSessions {
     foreach ($ln in @(Read-Sessions)) {
         $pp = ([string]$ln).Split('|', 2); if ($pp.Count -ne 2) { continue }
         $pn = $pp[0]; if ($pn -in 'audiodg', 'powershell', 'Unmusique', 'svchost', 'explorer', 'ShellExperienceHost', 'SystemSettings') { continue }
+        # Voicemeeter's own program plays its mix to your speakers: it's never moved onto a channel (that would loop)
+        if ($pn -match '^(voicemeeter|vbvoicemeeter|vb-?audio)') { continue }
         $k = $pn.ToLowerInvariant()
         if (-not $seen.ContainsKey($k)) { $it = @{ Proc = $pn; Chan = ''; All = @() }; $seen[$k] = $it; $list += $it }
         $seen[$k].All += ,@((Chan-OfDevice $pp[1]), [bool]$act[[string]$ln])
@@ -7096,6 +7151,8 @@ $chanAppsTimer.Add_Tick({ try {
     try { Update-GameLive } catch {}
     try { Update-MeterDevice } catch {}
     try { Update-StreamAuto } catch {}
+    try { Log-AudioDiag } catch {}
+    if (-not $VmFreed -and $RouteOk) { $script:VmFreed = $true; Free-Voicemeeter }
     if (-not $S.Channels) { if ($ChanAppsNow.Count) { $script:ChanAppsNow = @{}; Refresh-Channels }; return }
     if (-not $S.Expanded -and -not $BigEq) { return }
     if (Update-ChanApps) { Refresh-Channels }
@@ -9806,12 +9863,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.1'
+$AppVersion = '1.27.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed Spotify and other apps going silent when streaming mode turned on. Apps now move to your speakers before their channel paths stop, and get moved by name so the switch takes effect while they're playing.
-While streaming, an app that stays on one of Unmusique's cables keeps playing instead of going silent (your stream may double just that app; the Channels page tells you which).
-Turning streaming mode off starts the channel paths first, then moves apps back, so there's no gap.
+Unmusique no longer puts Voicemeeter's own program on a channel (it plays its mix to your speakers, so moving it could loop or double sound), and undoes that if an older version did.
+For the next 10 minutes after starting, Unmusique writes a short snapshot of where sound is going to its log every 20 seconds, to track down the meter and visualizer mix-ups.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

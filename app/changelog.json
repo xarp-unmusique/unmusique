@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.27.2",
+  "date": "2026-12-18",
+  "tags": "channels, fixes",
+  "notes": [
+   "Unmusique no longer puts Voicemeeter's own program on a channel (it plays its mix to your speakers, so moving it could loop or double sound), and undoes that if an older version did.",
+   "For the next 10 minutes after starting, Unmusique writes a short snapshot of where sound is going to its log every 20 seconds, to track down the meter and visualizer mix-ups."
+  ]
+ },
+ {
   "version": "1.27.1",
   "date": "2026-12-18",
   "tags": "channels, discord, fixes",
