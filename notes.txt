@@ -1,3 +1,2 @@
-tags: fixes, channels
-Fixed settings not saving at all (a typo in the new logo-home code made every save fail since 1.29.0). Your logo home, volumes and other settings now save again.
-Fixed the osu stutter: a game channel route was stopping and restarting every time the game dipped to silence for an instant, and each restart was the brief freeze and audio dropout. The route now holds steady through those dips.
+tags: widget, fixes
+Fixed the play button flickering between play and pause when you pause a song. The button showed what you asked for, but a status check would briefly catch the player before it actually changed and flip the icon back, then forth. The button now holds your intended state until the player confirms the change, so it switches once, cleanly.

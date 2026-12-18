@@ -3029,6 +3029,15 @@ function Pick-Session($mgr) {
     return $best
 }
 
+# when you tap play/pause, the player takes a moment to actually change. Until it reports the state you asked for
+# (or ~2 s pass), ignore a reading that still says the old state, so the button doesn't flicker back and forth.
+function Set-PlayingFrom([bool]$real) {
+    if ($null -ne $M.PlayWantAt -and ([DateTime]::Now - $M.PlayWantAt).TotalSeconds -lt 2) {
+        if ($real -eq $M.PlayWant) { $M.PlayWantAt = $null }   # the player caught up: back to normal
+        else { return }                                        # still catching up: keep what you asked for
+    }
+    $M.Playing = $real
+}
 function Poll-Media([switch]$Quick) {
     if (-not $WinRtAsTask) { return }
     try {
@@ -3036,7 +3045,7 @@ function Poll-Media([switch]$Quick) {
         if ($Quick) {
             $sess = $M.Sess; if (-not $sess) { return }
             $pb = $sess.GetPlaybackInfo(); $tl = $sess.GetTimelineProperties()
-            $M.Playing = ($pb.PlaybackStatus.ToString() -eq 'Playing')
+            Set-PlayingFrom ($pb.PlaybackStatus.ToString() -eq 'Playing')
             if (-not $M.SeekDrag) {
                 $rawPos = $tl.Position.TotalSeconds; $at = $tl.LastUpdatedTime.LocalDateTime; $nowT = [DateTime]::Now
                 if ($at.Year -lt 2000 -or $at -gt $nowT.AddSeconds(1)) { $at = $nowT }
@@ -3057,7 +3066,7 @@ function Poll-Media([switch]$Quick) {
 
         $pb = $sess.GetPlaybackInfo()
         $tl = $sess.GetTimelineProperties()
-        $M.Playing = ($pb.PlaybackStatus.ToString() -eq 'Playing')
+        Set-PlayingFrom ($pb.PlaybackStatus.ToString() -eq 'Playing')
         if (-not $M.SeekDrag) {
             # The player reports "position X, measured at time T". Spotify sometimes moves X without moving T,
             # which made lyrics run ahead. So: only re-anchor when X or T actually changes, and if X moved but T is
@@ -3138,7 +3147,8 @@ $pollSoon.Interval = [TimeSpan]::FromMilliseconds(250)
 $pollSoon.Add_Tick({ $pollSoon.Stop(); Poll-Media -Quick })
 
 $UI.PlayBtn.Add_Click({
-    $M.Playing = -not $M.Playing; $M.PosBase = Get-Pos; $M.PosAt = [DateTime]::Now; Set-PlayIcon
+    $M.Playing = -not $M.Playing; $M.PlayWant = $M.Playing; $M.PlayWantAt = [DateTime]::Now
+    $M.PosBase = Get-Pos; $M.PosAt = [DateTime]::Now; Set-PlayIcon
     Media-Call { param($x) $x.TryTogglePlayPauseAsync() } })
 $UI.NextBtn.Add_Click({ Media-Call { param($x) $x.TrySkipNextAsync() } })
 $UI.PrevBtn.Add_Click({ Media-Call { param($x) $x.TrySkipPreviousAsync() } })
@@ -10391,11 +10401,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.29.1'
+$AppVersion = '1.29.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed settings not saving at all (a typo in the new logo-home code made every save fail since 1.29.0). Your logo home, volumes and other settings now save again.
-Fixed the osu stutter: a game channel route was stopping and restarting every time the game dipped to silence for an instant, and each restart was the brief freeze and audio dropout. The route now holds steady through those dips.
+Fixed the play button flickering between play and pause when you pause a song. The button showed what you asked for, but a status check would briefly catch the player before it actually changed and flip the icon back, then forth. The button now holds your intended state until the player confirms the change, so it switches once, cleanly.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

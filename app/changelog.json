@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.29.2",
+  "date": "2026-12-18",
+  "tags": "widget, fixes",
+  "notes": [
+   "Fixed the play button flickering between play and pause when you pause a song. The button showed what you asked for, but a status check would briefly catch the player before it actually changed and flip the icon back, then forth. The button now holds your intended state until the player confirms the change, so it switches once, cleanly."
+  ]
+ },
+ {
   "version": "1.29.1",
   "date": "2026-12-18",
   "tags": "fixes, channels",
