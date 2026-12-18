@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.27.3",
+  "date": "2026-12-18",
+  "tags": "eq",
+  "notes": [
+   "The card no longer folds back into the pill while you're on the Equalizer or Per-app EQ page. It folds as usual once you go back to the player."
+  ]
+ },
+ {
   "version": "1.27.2",
   "date": "2026-12-18",
   "tags": "channels, fixes",

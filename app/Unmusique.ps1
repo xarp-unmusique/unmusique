@@ -1915,6 +1915,8 @@ $leaveTimer = New-Object Windows.Threading.DispatcherTimer
 $leaveTimer.Interval = [TimeSpan]::FromMilliseconds(900)
 $leaveTimer.Add_Tick({
     $leaveTimer.Stop()
+    # the EQ pages stay open while you're on them (you fold the card yourself, or leave the page)
+    if ($S.View -in 'Eq', 'AppEq') { return }
     if (-not $DialogOpen -and -not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
 })
 $UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded -and $S.HoverOpen) { $hoverTimer.Start() } })
@@ -9863,11 +9865,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.2'
+$AppVersion = '1.27.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Unmusique no longer puts Voicemeeter's own program on a channel (it plays its mix to your speakers, so moving it could loop or double sound), and undoes that if an older version did.
-For the next 10 minutes after starting, Unmusique writes a short snapshot of where sound is going to its log every 20 seconds, to track down the meter and visualizer mix-ups.
+The card no longer folds back into the pill while you're on the Equalizer or Per-app EQ page. It folds as usual once you go back to the player.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

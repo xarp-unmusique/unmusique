@@ -1,3 +1,2 @@
-tags: channels, fixes
-Unmusique no longer puts Voicemeeter's own program on a channel (it plays its mix to your speakers, so moving it could loop or double sound), and undoes that if an older version did.
-For the next 10 minutes after starting, Unmusique writes a short snapshot of where sound is going to its log every 20 seconds, to track down the meter and visualizer mix-ups.
+tags: eq
+The card no longer folds back into the pill while you're on the Equalizer or Per-app EQ page. It folds as usual once you go back to the player.
