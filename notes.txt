@@ -1,4 +1,8 @@
-tags: eq, channels
-The channel bars on the EQ page are now live meters only: they show how loud each channel is playing, and clicking or dragging them no longer changes volume. Use the Preamp slider to set a channel's loudness.
-Any volume you had set on those bars was moved into that channel's Preamp, so nothing sounds louder or quieter after updating.
-The meters now also move for Game, Chat and other channels that play straight to your speakers.
+tags: channels, discord, fixes
+No more doubled audio on Discord streams: streaming mode now turns itself on when you go live or share your screen on Discord, and back off after (you can still flip it yourself on the Channels page).
+Your Unmusique mic now goes into its cable privately, so a screen share can't record your voice a second time. The Mic card tells you if your cable doesn't allow it.
+Fixed sound being 6 dB quieter than without Unmusique: Equalizer APO's sample settings were still turned on, and Unmusique now cancels them out.
+The album visualizer and Master's meter now follow your real speakers, so they move with your music even when a channel cable is Windows' default output.
+Channel meters for Game, Chat and anything playing straight to your speakers now show only that channel's own apps (Discord's meter no longer moves with your music).
+A channel's Preamp now sets its volume even when it plays straight to your speakers.
+Cleaned up old unused code.

@@ -47,7 +47,6 @@ function Pre-Pct([double]$db) { if ($db -le -99) { return 0 }; return [Math]::Ro
 function Pre-Frac([double]$db) { return [Math]::Min(1.0, [Math]::Max(0.0, (Pre-Pct $db) / 400.0)) }
 function Pre-FromPct([double]$pct) { $pct = [Math]::Min(400.0, [Math]::Max(0.0, $pct)); if ($pct -le 0) { return $PRE_MIN }; if ($pct -ge 400) { return $PRE_TOP }; return 20 * [Math]::Log10($pct / 100.0) }
 function Pre-FromFrac([double]$f) { return Pre-FromPct ([Math]::Round([Math]::Min(1.0, [Math]::Max(0.0, $f)) * 80) * 5) }
-function Pre-Step([int]$dir) { $p0 = Pre-Pct ([double]$S.Preamp); return Pre-FromPct ([Math]::Round(($p0 + 5 * $dir) / 5.0) * 5) }
 function Pre-Db([double]$db) { if ($db -le -99) { return 'muted' }; return $(if ($db -ge 0) { '+' } else { '' }) + $db.ToString('0.0', $inv) + ' dB' }
 $Freqs  = [double[]](32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 $FreqLabels = '32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'
@@ -261,6 +260,11 @@ function Invoke-Setup($dir) {
     if (-not (Test-Included $dir)) {
         [IO.File]::AppendAllText($cfg, "`r`nInclude: $BoostFile`r`n", [Text.Encoding]::ASCII)
     }
+    # Equalizer APO ships with a sample setup (everything 6 dB quieter plus a small bass boost). Take it out so
+    # sound stays exactly as loud as before Unmusique
+    $txt = Read-Text $cfg
+    $nt = [regex]::Replace($txt, '\A\s*Preamp:\s*-6 dB\s*\r?\n\s*Include:\s*example\.txt\s*\r?\n', '')
+    if ($nt -ne $txt) { [IO.File]::WriteAllText($cfg, $nt, [Text.Encoding]::ASCII) }
     & icacls.exe $boost /grant '*S-1-5-32-545:(M)' | Out-Null   # BUILTIN\Users: modify
 }
 
@@ -378,6 +382,7 @@ using System.Runtime.InteropServices;
 public interface IUmDeviceEnumerator {
     [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
     [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IUmDevice device);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IUmDevice device);
 }
 [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IUmDevice {
@@ -443,12 +448,20 @@ public static class UmAudio {
         return o;
     }
 
-    // overall output level (0..1) of the default speakers/headphones
+    // which output the level is read from: your real speakers / headphones ("" = Windows' default output).
+    // With channels a cable can be Windows' default, and that only hears part of what you hear.
+    public static string MeterId = "";
+    static string meterOf = "";
+    // overall output level (0..1) of the speakers/headphones
     public static float Peak() {
         try {
-            if (meter == null || (DateTime.Now - meterAt).TotalSeconds > 4) {
-                meter = Activate("C02216F6-8C67-4B5B-9D00-D008E73E0064") as IUmMeter;
-                meterAt = DateTime.Now;
+            if (meter == null || meterOf != MeterId || (DateTime.Now - meterAt).TotalSeconds > 4) {
+                meter = null; meterOf = MeterId; meterAt = DateTime.Now;
+                if (MeterId != "") {
+                    IUmDeviceEnumerator en = (IUmDeviceEnumerator)new UmDeviceEnumeratorCo(); IUmDevice dev;
+                    if (en.GetDevice(MeterId, out dev) == 0 && dev != null) { Guid g = new Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"); object o; if (dev.Activate(ref g, 23, IntPtr.Zero, out o) == 0) meter = o as IUmMeter; }
+                }
+                if (meter == null) meter = Activate("C02216F6-8C67-4B5B-9D00-D008E73E0064") as IUmMeter;
             }
             float p = 0;
             if (meter != null) meter.GetPeakValue(out p);
@@ -548,7 +561,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -674,6 +687,8 @@ try {
             if ($o.AppEqSeen) { $S.AppEqSeen = $true }
             if ($o.CableAsked) { $S.CableAsked = $true }
             if ($o.StreamMode) { $S.StreamMode = $true }
+            if ($null -ne $o.StreamAuto) { $S.StreamAuto = [bool]$o.StreamAuto }
+            if ($o.StreamByAuto) { $S.StreamByAuto = $true }
             if ($o.Direct) { foreach ($pq in $o.Direct.PSObject.Properties) { $S.Direct[$pq.Name] = [bool]$pq.Value } }
             if ($o.RebootFor) { $S.RebootFor = [string]$o.RebootFor }
             if ($o.ChannelsDeclined) { $S.ChannelsDeclined = $true }
@@ -789,6 +804,32 @@ function Sync-Edit {
 }
 
 function Save-All { Apply-Eq; Save-State }
+# Equalizer APO's own sample setup ("Preamp: -6 dB" and example.txt's bass boost at the top of its config.txt, left
+# there by its installer) makes everything quieter than without it. If it's still there, undo it exactly, for every
+# device (the opposite preamp, and the same filters with the opposite gain cancel out)
+$ApoSample = @{ At = [DateTime]::MinValue; Lines = @() }
+function Apo-SampleUndo {
+    if (([DateTime]::Now - $ApoSample.At).TotalSeconds -lt 30) { return $ApoSample.Lines }
+    $out = @()
+    try {
+        if ($apoDir) {
+            $cfg0 = Read-Text (Join-Path $apoDir 'config.txt')
+            if ($cfg0 -match '\A\s*Preamp:\s*-6 dB\s*\r?\n\s*Include:\s*example\.txt\s*\r?\n') {
+                $out += '# Equalizer APO''s sample settings (6 dB quieter + example.txt) undone, so sound is as loud as without it'
+                $out += 'Preamp: 6 dB'
+                foreach ($ln in ((Read-Text (Join-Path $apoDir 'example.txt')) -split "\r?\n")) {
+                    $mf = [regex]::Match($ln, '^\s*Filter\s*\d*:\s*ON\s+PK\s+Fc\s+([\d.,]+)\s*Hz\s+Gain\s+(-?[\d.,]+)\s*dB\s+Q\s+([\d.,]+)')
+                    if ($mf.Success) {
+                        $fc = [double]::Parse($mf.Groups[1].Value.Replace(',', '.'), $inv); $gn = [double]::Parse($mf.Groups[2].Value.Replace(',', '.'), $inv); $q = [double]::Parse($mf.Groups[3].Value.Replace(',', '.'), $inv)
+                        $out += ('Filter: ON PK Fc ' + (F $fc) + ' Hz Gain ' + (F (-$gn)) + ' dB Q ' + (F $q))
+                    }
+                }
+            }
+        }
+    } catch { $out = @() }
+    $ApoSample.Lines = $out; $ApoSample.At = [DateTime]::Now
+    return $out
+}
 function Apply-Eq {
     Sync-Edit
     # with channels: Master shapes the final output. Kept simple: the EQ in use follows what's playing, with Master's
@@ -804,6 +845,7 @@ function Apply-Eq {
     # (Equalizer APO may also be on a cable, and then Master's volume and EQ would reach your mic through it)
     $devG = ''
     try { if ($S.Channels -and (Load-Router)) { $ph0 = Get-Physical; if ($ph0 -match '(\{[0-9a-fA-F-]{36}\})$') { $devG = $Matches[1] } } } catch {}
+    $lines += @(Apo-SampleUndo)
     if ($devG) { $lines += ('Device: ' + $devG) }
     # the EQs that shape what you hear: Master always; kept simple, the Spotify / Browser EQ is added on top while
     # that app plays (so Master really is "everything", like with channels)
@@ -826,14 +868,14 @@ function Apply-Eq {
     if ($devG) { $lines += 'Device: all' }
     try { [IO.File]::WriteAllText($boostPath, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) } catch {}
     try { Push-AllEq } catch {}
-    if ($GameLive -and $gameCompSoon) { $gameCompSoon.Stop(); $gameCompSoon.Start() }
+    if ($gameCompSoon -and $S.Channels) { $gameCompSoon.Stop(); $gameCompSoon.Start() }
 }
 function Save-State {
     try {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -1736,38 +1778,7 @@ function Fx-Arc($fxCanvas, [double]$cx, [double]$cy, [double]$r, [string]$hex, [
     }
 }
 # the logo arrives as horizontal slices that slam in from alternating sides and lock together
-function Fx-Slices($holder, [scriptblock]$make, [int]$n, [double]$w, [double]$h, [int]$delay, [int]$stagger, [double]$off, [int]$lock, [int]$ms = 420) {
-    $band = $h / $n
-    for ($bi = 0; $bi -lt $n; $bi++) {
-        $piece = & $make
-        $piece.IsHitTestVisible = $false
-        $piece.Clip = New-Object Windows.Media.RectangleGeometry((New-Object Windows.Rect(0, ($bi * $band - 0.5), $w, ($band + 1))))
-        $pm = New-Object Windows.Media.TranslateTransform 0, 0; $piece.RenderTransform = $pm
-        $piece.Opacity = 0
-        [void]$holder.Children.Add($piece)
-        $side = $(if ($bi % 2) { 1 } else { -1 })
-        $pd = $delay + $bi * $stagger
-        Tween $pm $TX ($side * $off * (0.8 + 0.4 * (($bi * 37) % 10) / 10.0)) 0 $ms $pd 'Out'
-        Keys $piece $OP @(@(0, 0), @([Math]::Max(1, $pd), 0, 'Linear'), @(($pd + 110), 1, 'Soft'), @($lock, 1, 'Linear'), @(($lock + 40), 0, 'Linear'))
-    }
-}
 # a bright line that scans down over the logo while it assembles
-function Fx-Scan($holder, [double]$w, [double]$h, [int]$delay, [int]$ms, [string]$hex = '#FFFFFF') {
-    $line = New-Object Windows.Shapes.Rectangle
-    $line.Height = 2; $line.Width = $w * 1.1; $line.VerticalAlignment = 'Top'; $line.IsHitTestVisible = $false; $line.Opacity = 0
-    $lg = New-Object Windows.Media.LinearGradientBrush
-    $lg.StartPoint = New-Object Windows.Point(0, 0.5); $lg.EndPoint = New-Object Windows.Point(1, 0.5)
-    $core = $hex.TrimStart('#'); $core = $core.Substring([Math]::Max(0, $core.Length - 6))
-    $lg.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#00' + $core)), 0)))
-    $lg.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#FF' + $core)), 0.5)))
-    $lg.GradientStops.Add((New-Object Windows.Media.GradientStop((Col ('#00' + $core)), 1)))
-    $line.Fill = $lg
-    $line.Effect = New-Object Windows.Media.Effects.DropShadowEffect -Property @{ Color = (Col ('#' + $core)); BlurRadius = 12; ShadowDepth = 0; Opacity = 1 }
-    $lm = New-Object Windows.Media.TranslateTransform 0, 0; $line.RenderTransform = $lm
-    [void]$holder.Children.Add($line)
-    Tween $lm $TY 0 $h $ms $delay 'Soft'
-    Keys $line $OP @(@(0, 0), @([Math]::Max(1, $delay), 0, 'Linear'), @(($delay + 80), 0.9, 'Soft'), @(($delay + $ms - 80), 0.9, 'Linear'), @(($delay + $ms), 0, 'Soft'))
-}
 
 
 $saveTimer = New-Object Windows.Threading.DispatcherTimer
@@ -3277,6 +3288,7 @@ using System.Windows.Shapes;
 public interface IUvEnum {
     [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
     [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IUvDevice device);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IUvDevice device);
 }
 [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IUvDevice { [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
@@ -3293,12 +3305,15 @@ public static class UmViz {
     static IUvMeter meter;
     static bool hooked;
 
+    public static string MeterId = "";   // your real speakers ("" = Windows' default output)
+    static string meterOf = "";
     static float Peak() {
         try {
-            if (meter == null || (DateTime.Now - meterAt).TotalSeconds > 4) {
-                meterAt = DateTime.Now; meter = null;
-                IUvEnum en = (IUvEnum)new UvEnumCo(); IUvDevice dev;
-                if (en.GetDefaultAudioEndpoint(0, 1, out dev) == 0 && dev != null) {
+            if (meter == null || meterOf != MeterId || (DateTime.Now - meterAt).TotalSeconds > 4) {
+                meterAt = DateTime.Now; meter = null; meterOf = MeterId;
+                IUvEnum en = (IUvEnum)new UvEnumCo(); IUvDevice dev = null;
+                if (MeterId != "" && (en.GetDevice(MeterId, out dev) != 0)) dev = null;
+                if (dev != null || (en.GetDefaultAudioEndpoint(0, 1, out dev) == 0 && dev != null)) {
                     Guid g = new Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"); object o;
                     if (dev.Activate(ref g, 23, IntPtr.Zero, out o) == 0) meter = o as IUvMeter;
                 }
@@ -5019,26 +5034,21 @@ public static class UmRoute
         } catch { return -1; }
         return done;
     }
-    // where Windows sends an app ("" = the default device)
-    public static string AppOutput(string procName) {
-        try {
-            IntPtr f = PolicyFactory(); if (f == IntPtr.Zero) return "";
-            var get = (GetPersistedFn)Marshal.GetDelegateForFunctionPointer(Slot(f, 26), typeof(GetPersistedFn));
-            foreach (var p in Process.GetProcessesByName(procName)) {
-                IntPtr h; if (get(f, (uint)p.Id, 0, 1, out h) != 0 || h == IntPtr.Zero) continue;
-                uint len; string s = Marshal.PtrToStringUni(WindowsGetStringRawBuffer(h, out len), (int)len); WindowsDeleteString(h);
-                if (string.IsNullOrEmpty(s)) continue;
-                int a = s.IndexOf("MMDEVAPI#", StringComparison.OrdinalIgnoreCase), b = s.LastIndexOf("#{", StringComparison.Ordinal);
-                if (a >= 0 && b > a) return s.Substring(a + 9, b - a - 9);
-                return s;
-            }
-        } catch { }
-        return "";
-    }
     // every app that has sound open on any output: "process|deviceId" (one line per app and device)
     // apps with sound open: "process|device". Sessions that are playing come first; an app's idle leftovers on other
     // devices (Windows keeps them until the app closes) only count when it has nothing playing anywhere
+    // process names by id, kept 20 s (ids get reused once a process closes, so an old name must not stick)
     static Dictionary<uint, string> PidNames = new Dictionary<uint, string>();
+    static DateTime pidAt = DateTime.Now;
+    static string PName(uint pid) {
+        lock (PidNames) {
+            if ((DateTime.Now - pidAt).TotalSeconds > 20 || PidNames.Count > 400) { PidNames.Clear(); pidAt = DateTime.Now; }
+            string pn; if (PidNames.TryGetValue(pid, out pn)) return pn;
+            try { pn = Process.GetProcessById((int)pid).ProcessName; } catch { pn = null; }
+            if (pn != null) PidNames[pid] = pn;
+            return pn;
+        }
+    }
     public static string[] Sessions() { return ListSessions(false); }
     public static string[] SessionsActive() { return ListSessions(true); }
     static string[] ListSessions(bool activeOnly) {
@@ -5061,7 +5071,7 @@ public static class UmRoute
                     int st = 0; try { s.GetState(out st); } catch { }
                     if (st == 2) continue;   // expired
                     try {
-                        string pn; if (!PidNames.TryGetValue(pid, out pn)) { pn = Process.GetProcessById((int)pid).ProcessName; if (PidNames.Count > 400) PidNames.Clear(); PidNames[pid] = pn; }
+                        string pn = PName(pid); if (pn == null) continue;
                         string key = pn.ToLowerInvariant() + "|" + did;
                         if (!seen.Add(key)) continue;
                         if (st == 1) { act.Add(pn + "|" + did); actProc.Add(pn.ToLowerInvariant()); } else idle.Add(pn + "|" + did);
@@ -5138,7 +5148,7 @@ public static class UmRoute
                 for (int j = 0; j < m; j++) {
                     IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
                     uint pid; s.GetProcessId(out pid); if (pid == 0) continue;
-                    string pn; if (!PidNames.TryGetValue(pid, out pn)) { try { pn = Process.GetProcessById((int)pid).ProcessName; PidNames[pid] = pn; } catch { continue; } }
+                    string pn = PName(pid); if (pn == null) continue;
                     if (!string.Equals(pn, proc, StringComparison.OrdinalIgnoreCase)) continue;
                     try { Guid ctx = Guid.Empty; ((ISimpleAudioVolume)s).SetMasterVolume(level, ref ctx); any = true; } catch { }
                 }
@@ -5165,7 +5175,7 @@ public static class UmRoute
                     int st = 0; try { s.GetState(out st); } catch { }
                     if (st != 1) continue;
                     uint pid; s.GetProcessId(out pid); if (pid == 0) continue;
-                    string pn; if (!PidNames.TryGetValue(pid, out pn)) { try { pn = Process.GetProcessById((int)pid).ProcessName; PidNames[pid] = pn; } catch { continue; } }
+                    string pn = PName(pid); if (pn == null) continue;
                     float pk = 0f; try { ((IAudioMeterInformation)s).GetPeakValue(out pk); } catch { }
                     float old; if (!best.TryGetValue(pn, out old) || pk > old) best[pn] = pk;
                 }
@@ -5208,6 +5218,8 @@ public static class UmRoute
         public double[] Freqs = new double[0], Gains = new double[0];
         public double Q = 1.41, Pre, ShelfFc = 105, ShelfDb;
         public volatile int Version;
+        public int ExclFails;           // the mic's exclusive path failed this often (2 = use the normal one)
+        public volatile bool Exclusive; // the mic is going into its cable privately (screen shares can't pick it up)
     }
     static readonly Dictionary<string, Route> Routes = new Dictionary<string, Route>();
 
@@ -5227,6 +5239,7 @@ public static class UmRoute
     }
     // how loud a route is right now (0..1), for the channel meters
     public static float Peak(string name) { lock (Routes) { Route r; return Routes.TryGetValue(name, out r) ? r.Peak : 0f; } }
+    public static bool IsExclusive(string name) { lock (Routes) { Route r; return Routes.TryGetValue(name, out r) && r.Exclusive; } }
     public static void Start(string name, string cableId) { Start(name, cableId, "", true); }
     // srcId: a playback device to listen to (loopback = true) or a recording device (loopback = false).
     // outId: where to play it ("" = the default output).
@@ -5258,7 +5271,8 @@ public static class UmRoute
         IntPtr mm = IntPtr.Zero; uint mmIdx = 0;
         try { mm = AvSetMmThreadCharacteristics("Pro Audio", ref mmIdx); } catch { }
         // Game and Chat run tight (games and voices must line up with what you see): a 1 ms timer while they run
-        bool fast = r.Name == "Game" || r.Name == "Chat";
+        // (the mic gets the 1 ms timer too, but keeps a roomier ~50 ms queue: voices must never crackle)
+        bool fast = r.Name == "Game" || r.Name == "Chat" || r.Name == "Mic";
         if (fast) { try { timeBeginPeriod(1); } catch { } }
         try { RunLoop(r); }
         finally { if (fast) { try { timeEndPeriod(1); } catch { } } try { if (mm != IntPtr.Zero) AvRevertMmThreadCharacteristics(mm); } catch { } }
@@ -5283,26 +5297,52 @@ public static class UmRoute
         if (spkId == r.CableId) { r.Status = "cable is the default output"; return; }
 
         object o; Guid g = IID_IAudioClient;
-        Marshal.ThrowExceptionForHR(cable.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o));
-        var capC = (IAudioClient)o;
-        IntPtr fmt; Marshal.ThrowExceptionForHR(capC.GetMixFormat(out fmt));
-        int tag = Marshal.ReadInt16(fmt, 0), ch = Marshal.ReadInt16(fmt, 2), rate = Marshal.ReadInt32(fmt, 4), bits = Marshal.ReadInt16(fmt, 14);
-        bool isFloat = tag == 3 || (tag == unchecked((short)0xFFFE) && bits == 32 && new Guid(ReadBytes(fmt, 24, 16)) == FLOAT_SUB);
-        if (!isFloat && bits != 16) { r.Status = "unsupported cable format"; Marshal.FreeCoTaskMem(fmt); return; }
-        Marshal.ThrowExceptionForHR(capC.Initialize(SHARED, r.Loopback ? LOOPBACK : 0, 2000000, 0, fmt, IntPtr.Zero));
-        g = IID_Capture; Marshal.ThrowExceptionForHR(capC.GetService(ref g, out o));
-        var cap = (IAudioCaptureClient)o;
-
-        g = IID_IAudioClient;
-        Marshal.ThrowExceptionForHR(spk.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o));
-        var outC = (IAudioClient)o;
-        // the speakers take the cable's format; Windows converts rate / channels if they differ
         bool fast = r.Name == "Game" || r.Name == "Chat";
-        Marshal.ThrowExceptionForHR(outC.Initialize(SHARED, AUTOCONVERT | SRC_QUALITY, fast ? 400000 : 1000000, 0, fmt, IntPtr.Zero));
-        uint outFrames; outC.GetBufferSize(out outFrames);
+        // the mic goes into its cable in exclusive mode when the cable allows it: that skips Windows' mixer, so a
+        // screen share's "system audio" can't record your voice a second time (only the voice chat carries it)
+        IAudioClient outC = null; IntPtr exFmt = IntPtr.Zero; int outKind = -1;   // 0 float32, 1 int16, 2 int32, 3 int24
+        r.Exclusive = false;
+        if (r.Name == "Mic" && !r.Loopback && r.ExclFails < 2) {
+            try { outC = OpenExclusive(spk, out exFmt, out outKind); } catch { outC = null; }
+            if (outC == null) { r.ExclFails = 2; if (exFmt != IntPtr.Zero) { Marshal.FreeHGlobal(exFmt); exFmt = IntPtr.Zero; } }
+        }
+
+        IAudioClient capC; IAudioCaptureClient cap; IAudioRenderClient ren; uint outFrames;
+        int tag, ch, rate, bits; bool isFloat;
+        try {
+        Marshal.ThrowExceptionForHR(cable.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o));
+        capC = (IAudioClient)o;
+        IntPtr fmt; bool ownFmt = false;
+        if (outC != null) { fmt = exFmt; ownFmt = true; }   // take the mic in the cable's own rate / channels, as float
+        else Marshal.ThrowExceptionForHR(capC.GetMixFormat(out fmt));
+        tag = Marshal.ReadInt16(fmt, 0); ch = Marshal.ReadInt16(fmt, 2); rate = Marshal.ReadInt32(fmt, 4); bits = Marshal.ReadInt16(fmt, 14);
+        isFloat = tag == 3 || (tag == unchecked((short)0xFFFE) && bits == 32 && new Guid(ReadBytes(fmt, 24, 16)) == FLOAT_SUB);
+        IntPtr capFmt = fmt;
+        if (outC != null) { capFmt = MakeFormat(rate, ch, 0); isFloat = true; }
+        if (!isFloat && bits != 16) { r.Status = "unsupported cable format"; FreeFmt(fmt, ownFmt); return; }
+        Marshal.ThrowExceptionForHR(capC.Initialize(SHARED, (r.Loopback ? LOOPBACK : 0) | (outC != null ? AUTOCONVERT | SRC_QUALITY : 0), 2000000, 0, capFmt, IntPtr.Zero));
+        if (capFmt != fmt) Marshal.FreeHGlobal(capFmt);
+        g = IID_Capture; Marshal.ThrowExceptionForHR(capC.GetService(ref g, out o));
+        cap = (IAudioCaptureClient)o;
+
+        if (outC == null) {
+            g = IID_IAudioClient;
+            Marshal.ThrowExceptionForHR(spk.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o));
+            outC = (IAudioClient)o;
+            // the speakers take the cable's format; Windows converts rate / channels if they differ
+            Marshal.ThrowExceptionForHR(outC.Initialize(SHARED, AUTOCONVERT | SRC_QUALITY, fast ? 400000 : 1000000, 0, fmt, IntPtr.Zero));
+            outKind = isFloat ? 0 : 1;
+        } else { r.Exclusive = true; }
+        outC.GetBufferSize(out outFrames);
         g = IID_Render; Marshal.ThrowExceptionForHR(outC.GetService(ref g, out o));
-        var ren = (IAudioRenderClient)o;
-        Marshal.FreeCoTaskMem(fmt);
+        ren = (IAudioRenderClient)o;
+        FreeFmt(fmt, ownFmt);
+        } catch {
+            // let go of the cable straight away (a held exclusive cable would block the next try), then use the normal path
+            if (outC != null) { if (r.Name == "Mic") r.ExclFails = 2; try { Marshal.ReleaseComObject(outC); } catch { } }
+            r.Exclusive = false;
+            throw;
+        }
 
         // filter state per band per channel
         Coefs cf = null; int seen = -1;
@@ -5315,7 +5355,7 @@ public static class UmRoute
         // low-latency channels keep ~15 ms queued, the rest ~50 ms
         int tgtF = rate * (fast ? 15 : 50) / 1000, hiF = rate * (fast ? 30 : 85) / 1000, loF = rate * (fast ? 7 : 25) / 1000;
         float[] tmp = new float[0];
-        bool started = false;
+        bool started = false, startNow = false;
         float lvl = r.Level, peak = 0f;
 
         capC.Start();
@@ -5369,7 +5409,8 @@ public static class UmRoute
                     Marshal.ThrowExceptionForHR(cap.GetNextPacketSize(out pk));
                 }
                 // 4) feed the speakers
-                if (!started && rCount >= lowWater) { outC.Start(); started = true; }
+                // start once there's enough queued; the first chunk is written before it plays (exclusive paths need that)
+                if (!started && rCount >= lowWater) { started = true; startNow = true; }
                 if (started) {
                     uint pad; Marshal.ThrowExceptionForHR(outC.GetCurrentPadding(out pad));
                     int fill = rCount / ch + (int)pad;
@@ -5388,10 +5429,10 @@ public static class UmRoute
                         if (tmp.Length < n) tmp = new float[n];
                         for (int i = 0; i < n; i++) { tmp[i] = ring[rHead]; rHead = (rHead + 1) % ring.Length; }
                         rCount -= n;
-                        if (isFloat) Marshal.Copy(tmp, 0, buf, n);
-                        else { for (int i = 0; i < n; i++) Marshal.WriteInt16(buf, i * 2, (short)Math.Max(-32768, Math.Min(32767, tmp[i] * 32767f))); }
+                        WriteOut(buf, tmp, n, outKind);
                         ren.ReleaseBuffer((uint)w, 0);
                     }
+                    if (startNow) { startNow = false; Marshal.ThrowExceptionForHR(outC.Start()); }
                 }
                 Thread.Sleep(fast ? 2 : 10);   // tight channels check often; the others ~100 times a second (cheap)
                 if (pk == 0) r.Peak *= 0.9f;
@@ -5401,11 +5442,94 @@ public static class UmRoute
                     if (nid != spkId) { r.Status = "switching output"; break; }
                 }
             }
-        } finally {
+        } catch { if (r.Exclusive) r.ExclFails++; throw; }
+        finally {
+            r.Exclusive = false;
             try { capC.Stop(); } catch { }
             try { outC.Stop(); } catch { }
             try { Marshal.ReleaseComObject(ren); Marshal.ReleaseComObject(outC); Marshal.ReleaseComObject(cap); Marshal.ReleaseComObject(capC); } catch { }
         }
+    }
+
+    // ---- the mic's private path into its cable
+    static void WriteOut(IntPtr buf, float[] src, int n, int kind) {
+        if (kind == 0) { Marshal.Copy(src, 0, buf, n); return; }
+        for (int i = 0; i < n; i++) {
+            double v = Math.Max(-1.0, Math.Min(1.0, src[i]));
+            if (kind == 1) Marshal.WriteInt16(buf, i * 2, (short)Math.Round(v * 32767));
+            else if (kind == 2) Marshal.WriteInt32(buf, i * 4, (int)Math.Round(v * 2147483647.0));
+            else { int s = (int)Math.Round(v * 8388607); Marshal.WriteByte(buf, i * 3, (byte)s); Marshal.WriteByte(buf, i * 3 + 1, (byte)(s >> 8)); Marshal.WriteByte(buf, i * 3 + 2, (byte)(s >> 16)); }
+        }
+    }
+    static void FreeFmt(IntPtr f, bool own) { if (f == IntPtr.Zero) return; if (own) Marshal.FreeHGlobal(f); else Marshal.FreeCoTaskMem(f); }
+    // a WAVEFORMATEXTENSIBLE: kind 0 float32, 1 int16, 2 int32 (24 bits used), 3 packed int24
+    static IntPtr MakeFormat(int rate, int ch, int kind) {
+        int bits = kind == 1 ? 16 : kind == 3 ? 24 : 32, valid = kind == 2 ? 24 : bits, align = ch * bits / 8;
+        IntPtr f = Marshal.AllocHGlobal(40);
+        Marshal.WriteInt16(f, 0, unchecked((short)0xFFFE)); Marshal.WriteInt16(f, 2, (short)ch); Marshal.WriteInt32(f, 4, rate);
+        Marshal.WriteInt32(f, 8, rate * align); Marshal.WriteInt16(f, 12, (short)align); Marshal.WriteInt16(f, 14, (short)bits);
+        Marshal.WriteInt16(f, 16, 22); Marshal.WriteInt16(f, 18, (short)valid); Marshal.WriteInt32(f, 20, ch == 1 ? 4 : ch == 2 ? 3 : 0);
+        byte[] sub = (kind == 0 ? FLOAT_SUB : PCM_SUB).ToByteArray(); Marshal.Copy(sub, 0, new IntPtr(f.ToInt64() + 24), 16);
+        return f;
+    }
+    static Guid PCM_SUB = new Guid("00000001-0000-0010-8000-00aa00389b71");
+    // opens the cable for the mic alone. Returns null if the cable doesn't allow it (then the normal shared path is used).
+    // fmtOut: the format chosen (the caller frees it); kind: how samples are written
+    static IAudioClient OpenExclusive(IMMDevice dev, out IntPtr fmtOut, out int kind) {
+        fmtOut = IntPtr.Zero; kind = -1;
+        object o; Guid g = IID_IAudioClient;
+        if (dev.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) return null;
+        var ac = (IAudioClient)o;
+        int mixRate = 48000, mixCh = 2;
+        IntPtr mf; if (ac.GetMixFormat(out mf) == 0 && mf != IntPtr.Zero) { mixCh = Marshal.ReadInt16(mf, 2); mixRate = Marshal.ReadInt32(mf, 4); Marshal.FreeCoTaskMem(mf); }
+        int[] rates = { mixRate, 48000, 44100 }; int[] chans = { mixCh, 2, 1 }; int[] kinds = { 0, 2, 3, 1 };
+        IntPtr pick = IntPtr.Zero;
+        foreach (int rt in rates) { foreach (int cc in chans) { foreach (int k in kinds) {
+            if (cc < 1 || cc > 8) continue;
+            IntPtr f = MakeFormat(rt, cc, k); IntPtr closest;
+            if (ac.IsFormatSupported(1 /* exclusive */, f, out closest) == 0) { pick = f; kind = k; break; }
+            Marshal.FreeHGlobal(f);
+        } if (pick != IntPtr.Zero) break; } if (pick != IntPtr.Zero) break; }
+        if (pick == IntPtr.Zero) { Marshal.ReleaseComObject(ac); return null; }
+        long def, min; if (ac.GetDevicePeriod(out def, out min) != 0 || def <= 0) def = 100000;
+        long dur = Math.Max(def * 4, 400000);
+        int hr = ac.Initialize(1, 0, dur, def, pick, IntPtr.Zero);
+        if (hr == unchecked((int)0x88890019)) {   // buffer size not aligned: use the size the driver wants
+            uint fr; ac.GetBufferSize(out fr); Marshal.ReleaseComObject(ac);
+            int rt = Marshal.ReadInt32(pick, 4);
+            dur = (long)(10000000.0 * fr / rt + 0.5);
+            if (dev.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) { Marshal.FreeHGlobal(pick); return null; }
+            ac = (IAudioClient)o;
+            hr = ac.Initialize(1, 0, dur, dur, pick, IntPtr.Zero);
+        }
+        if (hr != 0) { Marshal.ReleaseComObject(ac); Marshal.FreeHGlobal(pick); return null; }
+        fmtOut = pick; return ac;
+    }
+
+    // ---- Discord sending video (going live, screen share or camera): its processes use the graphics card's video encoder.
+    // 1 = live, 0 = not, -1 = can't tell on this PC
+    static Dictionary<string, long> encLast = new Dictionary<string, long>();
+    public static int DiscordLive() {
+        try {
+            var pids = new HashSet<string>();
+            foreach (var nm in new[] { "Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment" })
+                foreach (var p in Process.GetProcessesByName(nm)) pids.Add("pid_" + p.Id + "_");
+            if (pids.Count == 0) { encLast.Clear(); return 0; }
+            var cat = new PerformanceCounterCategory("GPU Engine");
+            var now = new Dictionary<string, long>(); bool live = false;
+            foreach (var inst in cat.GetInstanceNames()) {
+                if (inst.IndexOf("engtype_VideoEncode", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                int u = inst.IndexOf('_', 4); if (u < 0 || !pids.Contains(inst.Substring(0, u + 1))) continue;
+                try {
+                    using (var pc = new PerformanceCounter("GPU Engine", "Running Time", inst, true)) {
+                        long v = pc.RawValue; now[inst] = v;
+                        long old; if (encLast.TryGetValue(inst, out old) && v - old > 100000) live = true;   // > 10 ms of encoding since last look
+                    }
+                } catch { }
+            }
+            encLast = now;
+            return live ? 1 : 0;
+        } catch { return -1; }
     }
 
     static byte[] ReadBytes(IntPtr p, int off, int len) { var b = new byte[len]; Marshal.Copy(new IntPtr(p.ToInt64() + off), b, 0, len); return b; }
@@ -5418,13 +5542,16 @@ function Load-Router {
     catch { $script:RouteFail = $_.Exception.Message; Write-Log 'eq' ('channel audio engine failed to load: ' + $RouteFail) }
     return $RouteOk
 }
-$SessSync = [hashtable]::Synchronized(@{ List = @(); Active = @(); At = [DateTime]::MinValue; Stop = $false; Kick = $false })
+$SessSync = [hashtable]::Synchronized(@{ List = @(); Active = @(); At = [DateTime]::MinValue; Stop = $false; Kick = $false; Live = 0; N = 0; Auto = $false })
 function Start-SessionPoll {
     try {
         $sp = [powershell]::Create()
         [void]$sp.AddScript({ param($sy)
             while (-not $sy.Stop) {
                 try { $sy.List = @([UmRoute]::Sessions()); $sy.Active = @([UmRoute]::SessionsActive()); $sy.At = [DateTime]::Now } catch {}
+                # are you live on Discord? (checked every other round, only when streaming mode may switch by itself)
+                $sy.N = [int]$sy.N + 1
+                if ($sy.Auto -and ($sy.N % 2) -eq 0) { try { $sy.Live = [UmRoute]::DiscordLive() } catch { $sy.Live = -1 } }
                 for ($i = 0; $i -lt 15 -and -not $sy.Kick -and -not $sy.Stop; $i++) { Start-Sleep -Milliseconds 100 }
                 $sy.Kick = $false
             }
@@ -5617,14 +5744,6 @@ function Speaker-Target { if (Browser-Default) { return [string](Get-Physical) }
 # "Other apps go to Aux": the Aux cable becomes Windows' default output while Unmusique runs (put back when it closes)
 $AuxSet = $false
 $SpareQuiet = @{}
-function Ensure-AuxDefault {
-    $aux = [string]$S.RouteAux; $def = ''; try { $def = [UmRoute]::DefaultOutputId() } catch {}
-    if ($S.Channels -and $S.AuxDefault -and $aux) {
-        if (-not $S.OutId) { $S.OutId = Get-Physical -Fresh; Queue-Save }
-        if ($def -ne $aux) { if ([UmRoute]::SetDefaultOutput($aux)) { $script:AuxSet = $true; $PhysCache.At = [DateTime]::MinValue } }
-        else { $script:AuxSet = $true }
-    } else { Restore-Default }
-}
 function Restore-Default {
     if ($RouteOk -and $BrowserDefSet) { $ph2 = Get-Physical -Fresh; if ($ph2) { try { [void][UmRoute]::SetDefaultOutput($ph2) } catch {} }; $script:BrowserDefSet = $false }
     if (-not $RouteOk) { return }
@@ -5780,6 +5899,39 @@ function Set-StreamMode([bool]$on) {
     Set-Note $(if ($on) { 'Streaming mode on: everything plays straight to your speakers, so your stream has no doubled audio' } else { 'Streaming mode off: channels are back to their own EQs' })
     try { Refresh-PerApp } catch {}
 }
+# the visualizer and Master's meter listen to your real speakers (with channels a cable can be Windows' default
+# output, and that cable only carries part of what you hear)
+function Update-MeterDevice {
+    $id = ''; if ($S.Channels -and $RouteOk) { try { $id = [string](Get-Physical) } catch {} }
+    if ($AudioOk -and [UmAudio]::MeterId -ne $id) { [UmAudio]::MeterId = $id }
+    try { if ([UmViz]::MeterId -ne $id) { [UmViz]::MeterId = $id } } catch {}
+}
+# streaming mode turns itself on while you're live on Discord, and back off a little after you stop
+$StreamLiveAt = [DateTime]::MinValue
+$StreamHeld = $false   # you switched it off yourself during this stream: leave it off until the stream ends
+function Update-StreamAuto {
+    $SessSync.Auto = [bool]($S.Channels -and $S.StreamAuto)
+    if (-not $SessSync.Auto) {
+        # switched off while it was on by itself: put things back
+        if ($S.StreamMode -and $S.StreamByAuto) { $S.StreamByAuto = $false; if ($S.Channels) { Set-StreamMode $false } else { $S.StreamMode = $false; Queue-Save } }
+        return
+    }
+    $lv = [int]$SessSync.Live
+    if ($lv -eq 1) {
+        $script:StreamLiveAt = [DateTime]::Now
+        if (-not $S.StreamMode -and -not $StreamHeld) {
+            $S.StreamByAuto = $true; Set-StreamMode $true; Write-Log 'stream' 'live on Discord: streaming mode on'
+            Set-Note 'You went live on Discord: streaming mode is on, so friends hear everything once'
+        }
+        return
+    }
+    if (([DateTime]::Now - $StreamLiveAt).TotalSeconds -lt 12) { return }
+    $script:StreamHeld = $false
+    if ($lv -eq 0 -and $S.StreamMode -and $S.StreamByAuto) {
+        $S.StreamByAuto = $false; Set-StreamMode $false; Write-Log 'stream' 'Discord stream ended: streaming mode off'
+        Set-Note 'Your Discord stream ended: channels are back to their own EQs'
+    }
+}
 function Chan-On([string]$cn) { if ($S.ChanOff -and $S.ChanOff[$cn]) { return $false }; return ((Is-Direct $cn) -or [bool][string]$S[('Route' + $cn)]) }
 $DirVolSet = @{}
 function Apply-DirectVolumes([switch]$Force) {
@@ -5787,7 +5939,12 @@ function Apply-DirectVolumes([switch]$Force) {
     foreach ($it in @(Get-ChanSessions)) {
         $cn = [string]$it.Chan; if (-not (Is-Direct $cn)) { continue }
         $pr = $S.Profiles[$cn]; $v = $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol * (Game-Comp $cn) })
+        # its amp (Preamp) works as the app's own volume here (an app can't go above 100% this way; Game's amp is in
+        # Equalizer APO while a game plays, so it isn't counted twice)
+        if ($cn -ne 'Game' -and $pr.On) { $v *= [Math]::Min(1.0, (Pre-Pct ([double]$pr.Preamp)) / 100.0) }
         $k = $it.Proc.ToLowerInvariant()
+        # the music app on the widget keeps the volume you give it there, unless its channel turns it down or mutes it
+        if ($M.Proc -and $k -eq ([string]$M.Proc).ToLowerInvariant() -and $v -ge 0.999) { continue }
         if (-not $Force -and $DirVolSet.ContainsKey($k) -and [Math]::Abs([double]$DirVolSet[$k] - $v) -lt 0.001) { continue }
         try { if ([UmRoute]::SetAppVolume($it.Proc, [float]$v)) { $DirVolSet[$k] = $v } } catch {}
     }
@@ -6430,8 +6587,12 @@ function Build-AppEq {
     if ($S.Channels) {
         Add-GreenDivider $in
         $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
-        [void]$row.Children.Add((New-SetLabel 'Streaming on Discord' 'Turn on while you screen share: everything plays straight to your speakers so friends hear each sound once (channel EQs rest, Master stays)'))
+        [void]$row.Children.Add((New-SetLabel 'Streaming on Discord' $(if ($S.StreamMode -and $S.StreamByAuto) { 'On because you''re live on Discord: everything plays straight to your speakers, so friends hear each sound once' } else { 'While on, everything plays straight to your speakers so friends hear each sound once (channel EQs rest, Master stays)' })))
         [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamMode) 'streammode'))
+        [void]$in.Children.Add($row)
+        $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
+        [void]$row.Children.Add((New-SetLabel 'Turn it on by itself' $(if ([int]$SessSync.Live -lt 0) { 'Can''t tell when you go live on this PC (your graphics card doesn''t report it), so use the switch above' } else { 'Switches on when you go live or share your screen on Discord, and off again after' })))
+        [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamAuto) 'streamauto'))
         [void]$in.Children.Add($row)
         $selfAll = @()
         foreach ($cn0 in 'Game', 'Chat') { $cb0 = [string]$S[('Route' + $cn0)]; if ((Is-Direct $cn0) -and $cb0) { $selfAll += @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cb0) } | ForEach-Object { (Get-AppName (([string]$_).Split('|')[0])) + ' (set to ' + (Cable-NameFor $cn0) + ')' }) } }
@@ -6523,6 +6684,11 @@ function Build-AppEq {
             # ends are left out, since picking one would feed a channel back into itself
             foreach ($i2 in @(Get-Inputs -Fresh)) { if (-not $cabIn[$i2.Id]) { [void]$mw.Children.Add((New-Choice (Short-Name $i2.Name) ('mic|' + $i2.Id) ($i2.Id -eq $mi))) } }
             [void]$in.Children.Add($mw)
+            $ex0 = $false; $on0 = $false; try { $on0 = [UmRoute]::IsOn('Mic'); $ex0 = [UmRoute]::IsExclusive('Mic') } catch {}
+            if ($on0) {
+            $mt = New-GreenText $(if ($ex0) { 'Private: your voice goes into its cable directly, so a screen share can''t record it a second time.' } else { 'Your cable doesn''t allow private use, so a screen share with sound may record your voice twice. In Windows sound settings, open this cable''s Properties > Advanced and tick "Allow applications to take exclusive control".' }) $(if ($ex0) { '#8FA597' } else { '#F2C46B' }) 10.5 $false
+            $mt.Margin = New-Object Windows.Thickness(0, 6, 0, 0); [void]$in.Children.Add($mt)
+            }
         }
         if ($cur) {
             $hint = $(switch ($cn) {
@@ -6621,7 +6787,11 @@ function Do-PerApp([string]$act) {
     $pp = $act.Split('|')
     switch ($pp[0]) {
         'getall' { Start-CableInstall; return }
-        'streammode' { Set-StreamMode (-not [bool]$S.StreamMode); return }
+        'streammode' {
+            $on0 = -not [bool]$S.StreamMode
+            if (-not $on0 -and ([DateTime]::Now - $StreamLiveAt).TotalSeconds -lt 12) { $script:StreamHeld = $true }
+            $S.StreamByAuto = $false; Set-StreamMode $on0; return }
+        'streamauto' { $S.StreamAuto = -not [bool]$S.StreamAuto; Queue-Save; Refresh-PerApp; return }
         'direct' {
             $cn = $pp[1]; if (-not $S.Direct) { $S.Direct = @{} }; if (-not $S.ChanOff) { $S.ChanOff = @{} }
             if ($pp[2] -eq 'off') { $S.ChanOff[$cn] = $true; $S.Direct[$cn] = $true }
@@ -6691,7 +6861,6 @@ try { Apply-Eq } catch {}   # Master pinned to your speakers
 if (-not $S.Channels) { try { Fix-SimpleDefault } catch {} }
 
 # ---- channel picker + volume / mute, shared by the EQ page and the full EQ's sidebar
-function Chan-Vol([string]$cn) { $pr = $S.Profiles[$cn]; return $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol }) }
 # a slim volume bar with a live level meter behind it; drag or scroll to change
 function New-ChanVolBar([string]$cn, [double]$h) {
     # a live meter only (how loud the channel is right now); volume is set elsewhere
@@ -6712,9 +6881,7 @@ function Draw-ChanBars {
         $cb.Meter.Background = Brush $(if ($pr.Mute) { '#55FFFFFF' } elseif ($cb.Cn -eq $S.Edit) { $acc } else { '#C9C6D4' })
         $cb.Meter.Opacity = $(if ($pr.Mute) { 0.5 } else { 1.0 })
     }
-    foreach ($lb in @($ChanPct)) { if ($lb.Tag) { $lb.Text = $(if ($S.Profiles[[string]$lb.Tag].Mute) { 'Muted' } else { [string][int][Math]::Round(100 * [double]$S.Profiles[[string]$lb.Tag].Vol) + '%' }) } }
 }
-$ChanPct = New-Object System.Collections.ArrayList
 # live meters (how loud each channel is right now) while a channel view is showing
 $chanMeter = New-Object Windows.Threading.DispatcherTimer
 $chanMeter.Interval = [TimeSpan]::FromMilliseconds(70)
@@ -6726,14 +6893,12 @@ $chanMeter.Add_Tick({ try {
         $pk = 0.0
         if ($S.Profiles[$cb.Cn].Mute) { $pk = 0.0 }
         elseif ($cb.Cn -eq 'Master') { if ($AudioOk) { $pk = [double][UmAudio]::Peak() } }
-        elseif ($RouteOk) {
-            $pk = [double][UmRoute]::Peak($cb.Cn)
-            # channels that play straight to the speakers have no route: read their apps' own meters
-            if ($pk -le 0 -and $cb.Cn -ne 'Mic' -and (Is-Direct $cb.Cn) -and @($ChanAppsNow[$cb.Cn]).Count) {
-                if ($null -eq $appPk) { $appPk = @{}; foreach ($ln in @([UmRoute]::AppPeaks())) { $pp = ([string]$ln).Split('|'); if ($pp.Count -eq 2) { $appPk[$pp[0]] = [double]::Parse($pp[1], [Globalization.CultureInfo]::InvariantCulture) } } }
-                foreach ($ap in @($ChanAppsNow[$cb.Cn])) { $v = $appPk[[string]$ap]; if ($v -and [double]$v -gt $pk) { $pk = [double]$v } }
-            }
+        elseif ($RouteOk -and $cb.Cn -ne 'Mic' -and (Is-Direct $cb.Cn)) {
+            # channels that play straight to the speakers: the loudest of their own apps (read from each app itself)
+            if ($null -eq $appPk) { $appPk = @{}; foreach ($ln in @([UmRoute]::AppPeaks())) { $pp = ([string]$ln).Split('|'); if ($pp.Count -eq 2) { $appPk[$pp[0]] = [double]::Parse($pp[1], [Globalization.CultureInfo]::InvariantCulture) } } }
+            foreach ($ap in @($ChanAppsNow[$cb.Cn])) { $v = $appPk[[string]$ap]; if ($v -and [double]$v -gt $pk) { $pk = [double]$v } }
         }
+        elseif ($RouteOk) { $pk = [double][UmRoute]::Peak($cb.Cn) }
         $tw = $cb.Bar.ActualWidth * [Math]::Min(1.0, [Math]::Sqrt($pk))
         $cb.Meter.Width = $cb.Meter.Width + ($tw - $cb.Meter.Width) * $(if ($tw -gt $cb.Meter.Width) { 0.7 } else { 0.18 })
     }
@@ -6781,10 +6946,9 @@ function Build-EqTargets {
     # the selected channel's volume row
     $UI.EqChanRow.Children.Clear()
     foreach ($cb in @($ChanBars)) { if ($cb.Bar.Parent -eq $UI.EqChanRow) { $ChanBars.Remove($cb) } }
-    $ChanPct.Clear()
     $cn = [string]$S.Edit
     $UI.EqChanRow.ColumnDefinitions.Clear()
-    foreach ($cw0 in 'Auto', 'Auto', '*', 'Auto') { $cdf = New-Object Windows.Controls.ColumnDefinition; $cdf.Width = $(if ($cw0 -eq '*') { New-Object Windows.GridLength(1, 'Star') } else { [Windows.GridLength]::Auto }); $UI.EqChanRow.ColumnDefinitions.Add($cdf) }
+    foreach ($cw0 in 'Auto', 'Auto', '*') { $cdf = New-Object Windows.Controls.ColumnDefinition; $cdf.Width = $(if ($cw0 -eq '*') { New-Object Windows.GridLength(1, 'Star') } else { [Windows.GridLength]::Auto }); $UI.EqChanRow.ColumnDefinitions.Add($cdf) }
     $nm = New-Object Windows.Controls.TextBlock; $nm.Text = $ChanInfo[$cn].Label; $nm.Foreground = Brush '#F4F4F8'; $nm.FontSize = 12.5; $nm.FontWeight = [Windows.FontWeights]::Bold
     $nm.VerticalAlignment = 'Center'; $nm.MinWidth = 48; $nm.MaxWidth = 84; $nm.TextTrimming = 'CharacterEllipsis'; $nm.Margin = New-Object Windows.Thickness(0, 0, 4, 0)
     [Windows.Controls.Grid]::SetColumn($nm, 0); [void]$UI.EqChanRow.Children.Add($nm)
@@ -6917,10 +7081,11 @@ $chanAppsTimer = New-Object Windows.Threading.DispatcherTimer
 $chanAppsTimer.Interval = [TimeSpan]::FromSeconds(1.5)
 $chanAppsTimer.Add_Tick({ try {
     try { Update-GameLive } catch {}
+    try { Update-MeterDevice } catch {}
+    try { Update-StreamAuto } catch {}
     if (-not $S.Channels) { if ($ChanAppsNow.Count) { $script:ChanAppsNow = @{}; Refresh-Channels }; return }
     if (-not $S.Expanded -and -not $BigEq) { return }
-    $busy = $false; foreach ($cb in @($ChanBars)) { if ($cb.Bar.IsMouseCaptured) { $busy = $true } }
-    if (-not $busy -and (Update-ChanApps)) { Refresh-Channels }
+    if (Update-ChanApps) { Refresh-Channels }
     if ($S.View -eq 'AppEq' -and $PerAppUI.AppsBox) { Fill-AppsBox }
 } catch {} })
 $chanAppsTimer.Start()
@@ -8324,13 +8489,6 @@ function Update-ShellClip {
     $l = $(if ($ShellJoin -eq 'Left') { 0 } else { 19 }); $r = $(if ($ShellJoin -eq 'Right') { 0 } else { 19 })
     $UI.ShellClip.Clip = New-RoundGeo $sw $sh $l $r $r $l
 }
-function Set-ShellJoin([string]$side) {
-    $script:ShellJoin = $side
-    $l = $(if ($side -eq 'Left') { 0 } else { 20 }); $r = $(if ($side -eq 'Right') { 0 } else { 20 })
-    $UI.Shell.CornerRadius = New-Object Windows.CornerRadius($l, $r, $r, $l)
-    $UI.Shell.BorderThickness = New-Object Windows.Thickness($(if ($side -eq 'Left') { 0 } else { 1 }), 1, $(if ($side -eq 'Right') { 0 } else { 1 }), 1)
-    Update-ShellClip
-}
 # put the panel right against the card: on the left if there's room, otherwise on the right
 function Get-WidgetArea { return (Get-AreaAt ($window.Left + $window.ActualWidth / 2) ($window.Top + $window.ActualHeight / 2)) }
 # the usable area (no taskbar) of the display under a point, in WPF units
@@ -8850,8 +9008,6 @@ function Apply-OrbLayout($Lo) {
     foreach ($tb in $OrbUI.OrbLyA, $OrbUI.OrbLyB) { $tb.TextAlignment = $al; $tb.VerticalAlignment = $va }
     $OrbWin.Width = $Lo.W; $OrbWin.Height = $Lo.H
 }
-function Orb-W([double]$ko) { return $OrbL.W }
-function Orb-H([double]$ko) { return $OrbL.H }
 # where the logo's centre sits inside that window (the logo moves to the left end when the lyrics flip to the right)
 # the symbol's centre inside the logo window
 function Orb-OffX([double]$ko) { return ($OrbL.HostX + $ORB_HC * $ko) }
@@ -9637,16 +9793,19 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.26.2'
+$AppVersion = '1.27.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The channel bars on the EQ page are now live meters only: they show how loud each channel is playing, and clicking or dragging them no longer changes volume. Use the Preamp slider to set a channel's loudness.
-Any volume you had set on those bars was moved into that channel's Preamp, so nothing sounds louder or quieter after updating.
-The meters now also move for Game, Chat and other channels that play straight to your speakers.
+No more doubled audio on Discord streams: streaming mode now turns itself on when you go live or share your screen on Discord, and back off after (you can still flip it yourself on the Channels page).
+Your Unmusique mic now goes into its cable privately, so a screen share can't record your voice a second time. The Mic card tells you if your cable doesn't allow it.
+Fixed sound being 6 dB quieter than without Unmusique: Equalizer APO's sample settings were still turned on, and Unmusique now cancels them out.
+The album visualizer and Master's meter now follow your real speakers, so they move with your music even when a channel cable is Windows' default output.
+Channel meters for Game, Chat and anything playing straight to your speakers now show only that channel's own apps (Discord's meter no longer moves with your music).
+A channel's Preamp now sets its volume even when it plays straight to your speakers.
+Cleaned up old unused code.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
-$UpdUU = $null
 $Upd = [hashtable]::Synchronized(@{ Busy = $false; Ready = $false; Version = ''; Notes = ''; Tags = @(); Staged = $null; Error = ''; Prompted = '' })
 function Start-UpdateCheck {
     if ($Upd.Busy -or $Upd.Ready) { return }
@@ -9712,262 +9871,6 @@ function Apply-Update {
     return $true
 }
 
-# ---- the update prompt: the Unmusique mark spins in like the opening animation, but red and glowing
-$UpdWin = $null
-$updXaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unmusique update" Width="360" Height="470" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        Topmost="True" ShowInTaskbar="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
-  <Window.Resources>
-    <!-- tooltips: dark rounded glass that fades and rises in, instead of the plain white box -->
-    <Style TargetType="ToolTip">
-      <Setter Property="OverridesDefaultStyle" Value="True"/>
-      <Setter Property="HasDropShadow" Value="False"/>
-      <Setter Property="Placement" Value="Top"/>
-      <Setter Property="VerticalOffset" Value="-2"/>
-      <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="ToolTip">
-          <Border x:Name="tb" Margin="12" CornerRadius="10" Background="#F2141217" BorderBrush="#30FFFFFF" BorderThickness="1"
-                  Padding="11,7" MaxWidth="270" Opacity="0" RenderTransformOrigin="0.5,1">
-            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="ts" ScaleX="0.96" ScaleY="0.96"/><TranslateTransform x:Name="tt" Y="5"/></TransformGroup></Border.RenderTransform>
-            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
-            <ContentPresenter TextElement.Foreground="#ECECF2" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
-              <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsOpen" Value="True">
-              <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="tb" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
-                <DoubleAnimation Storyboard.TargetName="tt" Storyboard.TargetProperty="Y" From="5" To="0" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleX" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                <DoubleAnimation Storyboard.TargetName="ts" Storyboard.TargetProperty="ScaleY" From="0.96" To="1" Duration="0:0:0.22"><DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-              </Storyboard></BeginStoryboard></Trigger.EnterActions>
-            </Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-    <Style x:Key="UBtn" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Foreground" Value="#F4F4F8"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13.5"/>
-      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border x:Name="b" CornerRadius="19" Height="38" Padding="18,0" Background="{TemplateBinding Background}" BorderBrush="#26FFFFFF" BorderThickness="1">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger></ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-    <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="5"/><Setter Property="MinWidth" Value="5"/><Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="ScrollBar">
-          <Border CornerRadius="3" Background="#0FFFFFFF">
-            <Track x:Name="PART_Track" IsDirectionReversed="True">
-              <Track.Thumb>
-                <Thumb>
-                  <Thumb.Template>
-                    <ControlTemplate TargetType="Thumb">
-                      <Border x:Name="t" CornerRadius="3" Background="#66FF8A94" MinHeight="22"/>
-                      <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="#AAFF8A94"/></Trigger>
-                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="t" Property="Background" Value="#DDFF8A94"/></Trigger>
-                      </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                  </Thumb.Template>
-                </Thumb>
-              </Track.Thumb>
-            </Track>
-          </Border>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-  </Window.Resources>
-  <Grid>
-    <!-- the red glowing mark -->
-    <Grid x:Name="Mark" Width="150" Height="150" VerticalAlignment="Top" Margin="0,18,0,0" RenderTransformOrigin="0.5,0.5" Opacity="0">
-      <Grid.RenderTransform><TransformGroup>
-        <ScaleTransform x:Name="MarkScale" ScaleX="0.45" ScaleY="0.45"/><RotateTransform x:Name="MarkRot" Angle="-140"/>
-      </TransformGroup></Grid.RenderTransform>
-      <Grid.Effect><DropShadowEffect x:Name="MarkGlow" Color="#FF2A3A" BlurRadius="40" ShadowDepth="0" Opacity="0.9"/></Grid.Effect>
-      <Rectangle x:Name="MarkRed">
-        <Rectangle.Fill>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#FF6B6B" Offset="0"/><GradientStop Color="#E5112A" Offset="0.55"/><GradientStop Color="#8E0A1C" Offset="1"/>
-          </LinearGradientBrush>
-        </Rectangle.Fill>
-      </Rectangle>
-      <Rectangle x:Name="MarkFlash" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
-    </Grid>
-    <!-- effects layer: rings, sparks, orbiting arcs -->
-    <Canvas x:Name="Fx" IsHitTestVisible="False"/>
-    <!-- the prompt card -->
-    <Border x:Name="Card" VerticalAlignment="Bottom" Margin="10,0,10,10" CornerRadius="22" Padding="22,20,22,20" Opacity="0"
-            Background="#F20B0B0E" BorderBrush="#40FF3B4E" BorderThickness="1">
-      <Border.RenderTransform><TranslateTransform x:Name="CardY" Y="24"/></Border.RenderTransform>
-      <Border.Effect><DropShadowEffect Color="#FF2A3A" BlurRadius="30" ShadowDepth="0" Opacity="0.35"/></Border.Effect>
-      <Grid>
-      <!-- a light sweep that runs across the card once it lands -->
-      <Rectangle x:Name="CardSheen" IsHitTestVisible="False" Opacity="0">
-        <Rectangle.Fill>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.6">
-            <LinearGradientBrush.RelativeTransform><TranslateTransform x:Name="CardSheenX" X="-1.2"/></LinearGradientBrush.RelativeTransform>
-            <GradientStop Color="#00FFFFFF" Offset="0.38"/><GradientStop Color="#22FFFFFF" Offset="0.5"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
-          </LinearGradientBrush>
-        </Rectangle.Fill>
-      </Rectangle>
-      <StackPanel x:Name="CardBody">
-        <TextBlock Text="Update available" Foreground="#FFFFFF" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center"/>
-        <TextBlock x:Name="Ver" Foreground="#FF8A94" FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-        <WrapPanel x:Name="Tags" HorizontalAlignment="Center" Margin="0,14,0,2"/>
-        <ScrollViewer x:Name="NotesBox" MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
-          <TextBlock x:Name="Notes" Foreground="#C9C6D4" FontFamily="Segoe UI" FontSize="12.5" TextWrapping="Wrap" LineHeight="18" Margin="0,0,12,0"/>
-        </ScrollViewer>
-        <TextBlock x:Name="Info" Text="Your settings carry over." Foreground="#8E8B99" FontFamily="Segoe UI" FontSize="11.5" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
-          <Button x:Name="Later" Style="{StaticResource UBtn}" Content="Later" Background="#1AFFFFFF" Margin="0,0,10,0"/>
-          <Button x:Name="Install" Style="{StaticResource UBtn}" Content="Install &amp; restart">
-            <Button.Background>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF3B4E" Offset="0"/><GradientStop Color="#B10D22" Offset="1"/></LinearGradientBrush>
-            </Button.Background>
-          </Button>
-        </StackPanel>
-      </StackPanel>
-      </Grid>
-    </Border>
-  </Grid>
-</Window>
-'@
-function Show-UpdatePrompt([switch]$Done) {
-    $xml = $updXaml
-    if ($Done) {
-        foreach ($pair in @(@('#FF2A3A','#2A8CFF'), @('#FF6B6B','#7CC4FF'), @('#E5112A','#1E6FE8'), @('#8E0A1C','#0B2F8F'),
-                            @('#40FF3B4E','#403B8EFF'), @('#FF8A94','#8AC4FF'), @('#FF3B4E','#3B8EFF'), @('#B10D22','#0D3DB1'))) {
-            $xml = $xml.Replace($pair[0], $pair[1])
-        }
-        $xml = $xml.Replace('Text="Update available"', 'Text="Updated"').Replace('Text="Your settings carry over."', 'Text="Your settings were kept."')
-    }
-    $uw = [Windows.Markup.XamlReader]::Parse($xml)
-    $UU = @{}
-    foreach ($n in 'Mark','MarkScale','MarkRot','MarkGlow','MarkRed','MarkFlash','Fx','CardBody','CardSheen','CardSheenX','Card','CardY','Ver','Tags','NotesBox','Notes','Info','Later','Install') { $UU[$n] = $uw.FindName($n) }
-    # the mark's shape, filled red
-    $markPng = Join-Path $AppDir 'mark.png'
-    if (Test-Path $markPng) {
-        $mb = New-Object Windows.Media.Imaging.BitmapImage
-        $mb.BeginInit(); $mb.UriSource = New-Object Uri $markPng; $mb.CacheOption = 'OnLoad'; $mb.EndInit()
-        $ib = New-Object Windows.Media.ImageBrush $mb; $ib.Stretch = 'Uniform'
-        $UU.MarkRed.OpacityMask = $ib; $UU.MarkFlash.OpacityMask = $ib
-    }
-    if ($Done) {
-        $UU.Ver.Text = 'Now on v' + $AppVersion
-        $UU.Notes.Text = $(if ($AppNotes.Trim()) { $AppNotes.Trim() } else { 'Fixes and improvements.' })
-        $UU.Later.Visibility = 'Collapsed'; $UU.Install.Content = 'Got it'; $UU.Tags.Visibility = 'Collapsed'
-        $UU.Install.Add_Click({ Close-UpdWin })
-    } else {
-        $UU.Ver.Text = 'v' + $AppVersion + '  >  v' + $Upd.Version
-        # the red prompt only sums the update up ("Bug fixes", "New features"...); the full list shows in the blue window afterwards
-        $tagList = @($Upd.Tags | Where-Object { $_ })
-        if (-not $tagList.Count) { $tagList = @(([string]$Upd.Notes) -split '\s*[,\u00B7]\s*' | Where-Object { $_ -and $_.Length -le 28 }) }
-        if (-not $tagList.Count) { $tagList = @('Fixes and improvements') }
-        foreach ($tagText in $tagList) {
-            $chip = New-Object Windows.Controls.Border
-            $chip.CornerRadius = New-Object Windows.CornerRadius 12; $chip.Padding = New-Object Windows.Thickness 12,5,12,5
-            $chip.Margin = New-Object Windows.Thickness 4; $chip.BorderThickness = New-Object Windows.Thickness 1
-            $chip.Background = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#26FF3B4E'))
-            $chip.BorderBrush = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#66FF3B4E'))
-            $chipText = New-Object Windows.Controls.TextBlock
-            $chipText.Text = [string]$tagText; $chipText.FontFamily = 'Segoe UI'; $chipText.FontSize = 12.5; $chipText.FontWeight = 'SemiBold'
-            $chipText.Foreground = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#FFD0D5'))
-            $chip.Child = $chipText; [void]$UU.Tags.Children.Add($chip)
-        }
-        $UU.NotesBox.Visibility = 'Collapsed'
-    }
-    $UU.Later.Add_Click({ Close-UpdWin })
-    if (-not $Done) {
-        $UU.Install.Add_Click({ param($src, $e)
-            $src.IsEnabled = $false; $src.Content = 'Installing...'
-            Tween $UpdUU.MarkRot ([Windows.Media.RotateTransform]::AngleProperty) 0 360 900 0 'Linear' -Forever
-            $UpdUU.Fx.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
-            if (-not (Apply-Update)) { $src.Content = 'Already up to date' }
-        })
-    }
-    $uw.Add_MouseLeftButtonDown({ param($src, $e) try { $src.DragMove() } catch {} })
-    $uw.Add_Closed({ $script:UpdWin = $null })
-    $script:UpdWin = $uw
-    $script:UpdUU = $UU
-    $uw.Show()
-    $uw.UpdateLayout()
-    # colours for this variant (red = update available, blue = updated)
-    $hot = $(if ($Done) { '#3B8EFF' } else { '#FF3B4E' }); $soft = $(if ($Done) { '#8AC4FF' } else { '#FF8A94' })
-    $sx = [Windows.Media.ScaleTransform]::ScaleXProperty; $sy = [Windows.Media.ScaleTransform]::ScaleYProperty
-    $angP = [Windows.Media.RotateTransform]::AngleProperty
-    $mc = $UU.Mark.TranslatePoint((New-Object Windows.Point(75, 75)), $uw.Content)
-    $cx = $mc.X; $cy = $mc.Y
-    $lock = 820
-    # 1) energy gathers: rings collapse inward and a charge line circles once
-    $UU.Mark.BeginAnimation($OP, $null); $UU.Mark.Opacity = 1
-    $UU.MarkRed.Opacity = 0
-    foreach ($ri in 0, 1, 2) { Fx-Ring $UU.Fx $cx $cy 180 $soft (30 + $ri * 100) 540 2.2 0.3 0.55 1.4 'InOut' }
-    Fx-Arc $UU.Fx $cx $cy 92 $hot 60 700 300 340 0.8 1.6
-    # 2) the mark slams together from slices, tilting into place, with a scan line
-    $mkU = { $pc = New-Object Windows.Shapes.Rectangle; $pc.Width = 150; $pc.Height = 150
-             $pc.Fill = $UU.MarkRed.Fill; $pc.OpacityMask = $UU.MarkRed.OpacityMask; $pc }
-    Fx-Slices $UU.Mark $mkU 6 150 150 380 44 150 $lock 440
-    Fx-Scan $UU.Mark 150 150 400 560 $soft
-    Keys $UU.MarkRed $OP @(@(0, 0), @($lock, 0, 'Linear'), @(($lock + 30), 1, 'Linear'))
-    Keys $UU.MarkScale $sx @(@(0, 1.3), @(380, 1.3, 'Linear'), @(($lock + 160), 1, 'Back'))
-    Keys $UU.MarkScale $sy @(@(0, 1.3), @(380, 1.3, 'Linear'), @(($lock + 160), 1, 'Back'))
-    Keys $UU.MarkRot $angP @(@(0, -28), @(380, -28, 'Linear'), @(($lock + 160), 0, 'Back'))
-    # 3) impact: white flash, two shockwaves, sparks; then two arcs keep orbiting while the prompt is open
-    Keys $UU.MarkFlash $OP @(@(0, 0), @($lock, 0, 'Linear'), @(($lock + 40), 0.95, 'Linear'), @(($lock + 420), 0, 'Soft'))
-    Fx-Ring $UU.Fx $cx $cy 150 '#FFFFFF' $lock 620 0.5 1.9 0.9 2.2
-    Fx-Ring $UU.Fx $cx $cy 150 $hot ($lock + 80) 820 0.5 2.6 0.6 1.4
-    Fx-Burst $UU.Fx $cx $cy 26 @($hot, $soft, '#FFFFFF') ($lock + 10) 150 780
-    Fx-Arc $UU.Fx $cx $cy 86 $soft ($lock + 200) 3400 100 360 0.55 1.6 -Forever
-    Fx-Arc $UU.Fx $cx $cy 98 $hot ($lock + 350) 5200 60 -360 0.4 1.2 -Forever
-    $pulse = New-Object Windows.Media.Animation.DoubleAnimation
-    $pulse.From = 22; $pulse.To = 58; $pulse.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(1300))
-    $pulse.AutoReverse = $true; $pulse.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-    $pulse.BeginTime = [TimeSpan]::FromMilliseconds($lock + 100)
-    $UU.MarkGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $pulse)
-    # 4) the card rises, then its contents cascade in one by one and a light sweeps across it
-    $UU.CardY.Y = 34
-    Anim $UU.Card $OP 1 380 ($lock + 40) 'Soft'; Anim $UU.CardY $TY 0 620 ($lock + 40) 'Back'
-    $ci = 0
-    foreach ($kid in @($UU.CardBody.Children)) {
-        if ($kid.Visibility -ne 'Visible') { continue }
-        $kt = New-Object Windows.Media.TranslateTransform 0, 12; $kid.RenderTransform = $kt
-        $kd = $lock + 200 + $ci * 70
-        Keys $kid $OP @(@(0, 0), @($kd, 0, 'Linear'), @(($kd + 300), 1, 'Soft'))
-        Tween $kt $TY 12 0 420 $kd 'Out'
-        $ci++
-    }
-    $UU.CardSheen.Opacity = 1
-    Tween $UU.CardSheenX $TX -1.2 1.2 1100 ($lock + 520) 'Soft'
-}
-# the prompt leaves by imploding back into the mark
-$updCloser = New-Object Windows.Threading.DispatcherTimer
-$updCloser.Interval = [TimeSpan]::FromMilliseconds(460)
-$updCloser.Add_Tick({ $updCloser.Stop(); if ($UpdWin) { try { $UpdWin.Close() } catch {} } })
-function Close-UpdWin {
-    if (-not $UpdWin -or -not $UpdUU) { return }
-    if ($updCloser.IsEnabled) { return }
-    $u = $UpdUU
-    $mc = $u.Mark.TranslatePoint((New-Object Windows.Point(75, 75)), $UpdWin.Content)
-    Anim $u.Card $OP 0 220 0 'Soft'; Anim $u.CardY $TY 26 300 0 'In'
-    Anim $u.MarkScale ([Windows.Media.ScaleTransform]::ScaleXProperty) 0.2 380 60 'In'
-    Anim $u.MarkScale ([Windows.Media.ScaleTransform]::ScaleYProperty) 0.2 380 60 'In'
-    Anim $u.MarkRot ([Windows.Media.RotateTransform]::AngleProperty) 120 380 60 'In'
-    Anim $u.Mark $OP 0 200 240 'Soft'
-    foreach ($fk in @($u.Fx.Children)) { Anim $fk $OP 0 200 }
-    Fx-Ring $u.Fx $mc.X $mc.Y 150 '#FFFFFF' 60 380 1.6 0.2 0.6 1.6 'In'
-    $updCloser.Start()
-}
 $LastVerPath = Join-Path $DataDir 'last-version.txt'
 $JustUpdated = $false
 # ---- updates live in a small pill at the bottom of the card, in place of the credit line.
@@ -10171,74 +10074,6 @@ $introTimer.Interval = [TimeSpan]::FromMilliseconds(2750)
 $introTimer.Add_Tick({ $introTimer.Stop(); $UI.Splash.Visibility = 'Collapsed'; $UI.Fx.Children.Clear(); $mediaTimer.Start(); $volTimer.Start(); Update-FloatLyric -Force
     if ($S.Mini) { Minimize-ToLogo } })
 
-function Start-Intro {
-    $UI.WinGrid.UpdateLayout()
-    $UI.Fx.Children.Clear()
-    # where the logo lands: the artwork spot on the left of the pill
-    $land = $UI.PillArtBox.TranslatePoint((New-Object Windows.Point(21, 21)), $UI.WinGrid)
-    $from = $UI.SplashHolder.TranslatePoint((New-Object Windows.Point(85, 85)), $UI.WinGrid)
-    $dx = $land.X - $from.X; $dy = $land.Y - $from.Y
-    $cx = $from.X; $cy = $from.Y
-    $end = 42.0 / 170.0
-    $sx = [Windows.Media.ScaleTransform]::ScaleXProperty; $sy = [Windows.Media.ScaleTransform]::ScaleYProperty
-    $ang = [Windows.Media.RotateTransform]::AngleProperty
-    $lock = 780; $fly = 1550; $arrive = 2250
-    $chrome = @('#FFFFFF', '#E6E8EF', '#A9AEC0')
-
-    # 1) energy gathers: rings collapse onto the centre
-    foreach ($ri in 0, 1, 2) { Fx-Ring $UI.Fx $cx $cy 190 '#FFFFFF' (40 + $ri * 95) 520 2.1 0.3 0.45 1.4 'InOut' }
-    # 2) the logo slams together from slices while a scan line runs over it
-    $mk = { $pc = New-Object Windows.Controls.Image; $pc.Source = $markBmp; $pc.Stretch = 'Uniform'; $pc.Width = 170; $pc.Height = 170
-            [Windows.Media.RenderOptions]::SetBitmapScalingMode($pc, 'HighQuality'); $pc }
-    Fx-Slices $UI.SplashHolder $mk 7 170 170 300 42 130 $lock 430
-    Fx-Scan $UI.SplashHolder 170 170 320 560
-    Keys $UI.SplashMark $OP       @(@(0, 0), @($lock, 0, 'Linear'), @(($lock + 30), 1, 'Linear'))
-    Keys $UI.SplashHolder $OP     @(@(0, 0), @(280, 0, 'Linear'), @(330, 1, 'Linear'), @(($arrive - 90), 1, 'Linear'), @(($arrive + 40), 0, 'Out'))
-    Keys $UI.SplashScale $sx      @(@(0, 1.2), @(300, 1.2, 'Linear'), @(($lock + 140), 1, 'Back'), @($fly, 1, 'Linear'), @($arrive, $end, 'InOut'))
-    Keys $UI.SplashScale $sy      @(@(0, 1.2), @(300, 1.2, 'Linear'), @(($lock + 140), 1, 'Back'), @($fly, 1, 'Linear'), @($arrive, $end, 'InOut'))
-    Keys $UI.SplashRot $ang       @(@(0, 0), @($fly, 0, 'Linear'), @($arrive, 360, 'InOut'))
-    Keys $UI.SplashMove $TX       @(@(0, 0), @($fly, 0, 'Linear'), @($arrive, $dx, 'InOut'))
-    Keys $UI.SplashMove $TY       @(@(0, 0), @($fly, 0, 'Linear'), @($arrive, $dy, 'InOut'))
-    # 3) impact: a flash, two shockwaves, a ring of sparks and two arcs whipping round it
-    Keys $UI.SplashGlow ([Windows.Media.Effects.DropShadowEffect]::OpacityProperty) @(@(0, 0), @(($lock - 10), 0, 'Linear'), @(($lock + 40), 1, 'Out'), @(($lock + 420), 0.5, 'Soft'), @(($fly + 100), 0.5, 'Linear'), @(($arrive - 100), 0, 'Soft'))
-    Keys $UI.SplashGlow ([Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty) @(@(0, 34), @(($lock - 10), 34, 'Linear'), @(($lock + 40), 70, 'Out'), @(($lock + 500), 34, 'Soft'))
-    Fx-Ring $UI.Fx $cx $cy 170 '#FFFFFF' $lock 650 0.45 1.9 0.85 2.2
-    Fx-Ring $UI.Fx $cx $cy 170 '#C9CDDA' ($lock + 90) 800 0.45 2.5 0.45 1.1
-    Fx-Burst $UI.Fx $cx $cy 24 $chrome ($lock + 10) 150 760
-    Fx-Arc $UI.Fx $cx $cy 104 '#FFFFFF' ($lock + 30) 900 120 320 0.9 2.2
-    Fx-Arc $UI.Fx $cx $cy 118 '#A9AEC0' ($lock + 100) 950 80 -280 0.7 1.4
-    # 4) a chrome glint, then the logo spins off into the pill, leaving a motion trail
-    Keys $UI.SplashSheenX $TX     @(@(0, -1.3), @(($lock + 200), -1.3, 'Linear'), @(($lock + 800), 1.3, 'Soft'))
-    Keys $UI.SplashSheenX $TY     @(@(0, -1.3), @(($lock + 200), -1.3, 'Linear'), @(($lock + 800), 1.3, 'Soft'))
-    foreach ($gi in 1, 2, 3) {
-        $gh = New-Object Windows.Controls.Image
-        $gh.Source = $markBmp; $gh.Stretch = 'Uniform'; $gh.Width = 170; $gh.Height = 170
-        $gh.HorizontalAlignment = 'Left'; $gh.VerticalAlignment = 'Top'; $gh.Margin = $UI.SplashHolder.Margin; $gh.Opacity = 0
-        $gh.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
-        $gg = New-Object Windows.Media.TransformGroup
-        $gsc = New-Object Windows.Media.ScaleTransform 1, 1; $grt = New-Object Windows.Media.RotateTransform 0; $gmv = New-Object Windows.Media.TranslateTransform 0, 0
-        $gg.Children.Add($gsc); $gg.Children.Add($grt); $gg.Children.Add($gmv); $gh.RenderTransform = $gg
-        $UI.Splash.Children.Insert(0, $gh)
-        $lag = $gi * 48
-        Keys $gsc $sx @(@(0, 1), @(($fly + $lag), 1, 'Linear'), @(($arrive + $lag), $end, 'InOut'))
-        Keys $gsc $sy @(@(0, 1), @(($fly + $lag), 1, 'Linear'), @(($arrive + $lag), $end, 'InOut'))
-        Keys $grt $ang @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($arrive + $lag), 360, 'InOut'))
-        Keys $gmv $TX @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($arrive + $lag), $dx, 'InOut'))
-        Keys $gmv $TY @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($arrive + $lag), $dy, 'InOut'))
-        Keys $gh $OP @(@(0, 0), @(($fly + $lag), 0, 'Linear'), @(($fly + $lag + 160), (0.42 / $gi), 'Soft'), @(($arrive + $lag), 0, 'Soft'))
-    }
-    # 5) touchdown: the pill unfurls sideways out of the logo with a small shockwave
-    $ShellPop = New-Object Windows.Media.ScaleTransform 0.12, 0.7
-    $ShellPop.CenterX = 30; $ShellPop.CenterY = 30
-    $UI.Shell.RenderTransform = $ShellPop
-    Keys $ShellPop $sx            @(@(0, 0.12), @(($arrive - 60), 0.12, 'Linear'), @(($arrive + 420), 1, 'Back'))
-    Keys $ShellPop $sy            @(@(0, 0.7), @(($arrive - 60), 0.7, 'Linear'), @(($arrive + 300), 1, 'Back'))
-    Keys $UI.Shell $OP            @(@(0, 0), @(($arrive - 120), 0, 'Linear'), @(($arrive + 120), 1, 'Out'))
-    Keys $UI.PillArtBox $OP       @(@(0, 0), @(($arrive - 30), 0, 'Linear'), @(($arrive + 80), 1, 'Out'))
-    Fx-Ring $UI.Fx $land.X $land.Y 60 '#FFFFFF' ($arrive - 20) 620 0.5 2.0 0.7 1.6
-    Fx-Burst $UI.Fx $land.X $land.Y 10 $chrome ($arrive - 10) 46 520
-    $introTimer.Start()
-}
 
 try { Apply-AllSettings } catch {}
 try { Apply-ButtonStyle } catch {}
