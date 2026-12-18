@@ -489,27 +489,24 @@ public static class UmAudio {
         return null;
     }
 
-    // volume of the app that's playing (falls back to the whole PC's volume); -1 if unavailable
+    // volume of the app that's playing on the default device; -1 if it has no sound there (never the whole-PC volume)
     public static float GetVolume(string proc) {
         try {
-            float l;
-            IUmSimpleVolume v = FindApp(proc);
+            if (string.IsNullOrEmpty(proc)) return -1f;
+            float l; IUmSimpleVolume v = FindApp(proc);
             if (v != null) { v.GetMasterVolume(out l); return l; }
-            IUmEndpointVolume ep = Activate("5CDF2C82-841E-4546-9722-0CF74078229A") as IUmEndpointVolume;
-            if (ep == null) return -1f;
-            ep.GetMasterVolumeLevelScalar(out l);
-            return l;
+            return -1f;
         } catch { return -1f; }
     }
 
+    // sets one app's own volume. If the app has no sound session right now, it does nothing and returns false:
+    // it must NEVER fall back to the whole-PC volume (that would turn down everything, not just the app).
     public static bool SetVolume(string proc, float level) {
         try {
+            if (string.IsNullOrEmpty(proc)) return false;
             Guid ctx = Guid.Empty;
             IUmSimpleVolume v = FindApp(proc);
             if (v != null) { v.SetMasterVolume(level, ref ctx); return true; }
-            IUmEndpointVolume ep = Activate("5CDF2C82-841E-4546-9722-0CF74078229A") as IUmEndpointVolume;
-            if (ep == null) return false;
-            ep.SetMasterVolumeLevelScalar(level, ref ctx);
             return false;
         } catch { return false; }
     }
@@ -3195,11 +3192,14 @@ function Draw-Volume {
 }
 function Refresh-Volume {
     if (-not $AudioOk) { $UI.VolLabel.Text = ''; return }
-    $v = [UmAudio]::GetVolume($M.Proc)
-    if ($v -ge 0) { $M.Vol = $v }
-    $M.AppVol = [UmAudio]::HasApp($M.Proc)
-    if (-not $M.AppVol -and $RouteOk -and $M.Proc) { $rv = [UmRoute]::AppVolume($M.Proc); if ($rv -ge 0) { $M.Vol = $rv; $M.AppVol = $true } }
-    $UI.VolLabel.Text = $(if ($M.AppVol) { $M.App + ' volume' } else { 'PC volume' })
+    $found = $false
+    if ($M.Proc) {
+        # the app's own volume, on any device it plays to (its channel cable included)
+        if ($RouteOk) { $rv = [UmRoute]::AppVolume($M.Proc); if ($rv -ge 0) { $M.Vol = $rv; $found = $true } }
+        if (-not $found) { $v = [UmAudio]::GetVolume($M.Proc); if ($v -ge 0) { $M.Vol = $v; $found = $true } }
+    }
+    $M.AppVol = $found
+    $UI.VolLabel.Text = $(if ($M.Proc) { $M.App + ' volume' } else { 'Volume' })
     $UI.VolTrack.ToolTip = $UI.VolLabel.Text
     Draw-Volume
 }
@@ -6139,10 +6139,12 @@ function Get-RouteState([string]$cn) {
     return $(if ($apps.Count) { 'live' } else { 'waiting' })
 }
 # app volume that still works once an app plays into a cable
+# the main volume slider: it changes only the current music app's own volume, on whatever device it plays to (its
+# channel cable included). It never changes the whole-PC volume, even when the app has no sound open right now.
 function Set-AppVol([float]$lv) {
-    if (-not $AudioOk) { return }
-    if ($RouteOk -and $M.Proc -and -not [UmAudio]::HasApp($M.Proc)) { if ([UmRoute]::SetAppVolume($M.Proc, $lv)) { return } }
-    [void][UmAudio]::SetVolume($M.Proc, $lv)
+    if (-not $AudioOk -or -not $M.Proc) { return }
+    if ($RouteOk -and [UmRoute]::SetAppVolume($M.Proc, $lv)) { return }   # every session the app has, on every device
+    [void][UmAudio]::SetVolume($M.Proc, $lv)                              # fallback: its session on the default device
 }
 # a channel's volume / mute changed (Master lives in Equalizer APO, the rest in their paths)
 function Set-ChanLevel([string]$cn, [double]$vol, $mute) {
@@ -10352,11 +10354,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.3'
+$AppVersion = '1.28.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the gap where a song you unpause (or a friend hears) takes a moment to come through on a channel. Unmusique now keeps each channel cable awake with a silent stream, so capture never has to cold-start and sound resumes instantly.
-This helps both normal channel listening and the in-Discord engine.
+Fixed the main volume slider turning down your whole PC instead of just your music. Now that a channel puts your music app on a cable, the slider could lose track of the app and fall back to the system volume; it no longer does that on either reading or setting. It only ever changes the current music app, on whatever device it plays to, and does nothing (rather than touching the PC volume) when that app has no sound open.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

@@ -1,3 +1,2 @@
-tags: channels, fixes
-Fixed the gap where a song you unpause (or a friend hears) takes a moment to come through on a channel. Unmusique now keeps each channel cable awake with a silent stream, so capture never has to cold-start and sound resumes instantly.
-This helps both normal channel listening and the in-Discord engine.
+tags: volume, fixes
+Fixed the main volume slider turning down your whole PC instead of just your music. Now that a channel puts your music app on a cable, the slider could lose track of the app and fall back to the system volume; it no longer does that on either reading or setting. It only ever changes the current music app, on whatever device it plays to, and does nothing (rather than touching the PC volume) when that app has no sound open.
