@@ -9426,10 +9426,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.23.2'
+$AppVersion = '1.23.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Sisterhood is now just the eye: the lid, lashes, spiral iris and lower lid, with the hair strokes taken out.
+Sisterhood: the eyebrow is back, and the last strand of hair under the eye is gone, along with the stray specks.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
