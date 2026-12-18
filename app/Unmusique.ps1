@@ -6319,6 +6319,7 @@ function Engine-Exe {
             $cp.GenerateExecutable = $true; $cp.GenerateInMemory = $false; $cp.OutputAssembly = $exe
             $cp.CompilerOptions = '/target:winexe /optimize+ /main:UmEngineHost'
             [void]$cp.ReferencedAssemblies.Add('System.dll')
+            [void]$cp.ReferencedAssemblies.Add('System.Core.dll')
             $res = $prov.CompileAssemblyFromSource($cp, $src)
             if ($res.Errors.HasErrors) { $engSync.BuildError = (@($res.Errors | Where-Object { -not $_.IsWarning } | Select-Object -First 3 | ForEach-Object { $_.ErrorText }) -join ' / ') }
             else { $engSync.Exe = $exe }
@@ -10295,11 +10296,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.0'
+$AppVersion = '1.28.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Discord streams no longer hear anything from Unmusique. While Discord is open, Unmusique plays your channels through a small sound engine that runs as part of Discord, and Discord's stream always leaves out Discord's own sound. Your friends hear each app once, straight from the app, while you keep every EQ, with nothing to switch on or off.
-New switch on the Channels page: "Keep Unmusique out of Discord streams" (on by default). If the engine can't start on a PC, streaming mode takes over like before.
+Fixed the in-Discord sound engine failing to build on your PC (a missing reference), so "Keep Unmusique out of Discord streams" now actually runs and your streams stop doubling with nothing to switch.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

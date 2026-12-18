@@ -1,3 +1,2 @@
-tags: channels, discord
-Discord streams no longer hear anything from Unmusique. While Discord is open, Unmusique plays your channels through a small sound engine that runs as part of Discord, and Discord's stream always leaves out Discord's own sound. Your friends hear each app once, straight from the app, while you keep every EQ, with nothing to switch on or off.
-New switch on the Channels page: "Keep Unmusique out of Discord streams" (on by default). If the engine can't start on a PC, streaming mode takes over like before.
+tags: discord, fixes
+Fixed the in-Discord sound engine failing to build on your PC (a missing reference), so "Keep Unmusique out of Discord streams" now actually runs and your streams stop doubling with nothing to switch.

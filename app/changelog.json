@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.28.1",
+  "date": "2026-12-18",
+  "tags": "discord, fixes",
+  "notes": [
+   "Fixed the in-Discord sound engine failing to build on your PC (a missing reference), so \"Keep Unmusique out of Discord streams\" now actually runs and your streams stop doubling with nothing to switch."
+  ]
+ },
+ {
   "version": "1.28.0",
   "date": "2026-12-18",
   "tags": "channels, discord",
