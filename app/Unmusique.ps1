@@ -659,7 +659,7 @@ try {
             if ([string]$o.PulseMode -in 'tempo', 'music') { $S.PulseMode = [string]$o.PulseMode }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
-            if ([string]$o.LogoDesign -in 'unmusique', 'amor', 'vanille', 'ciao') { $S.LogoDesign = [string]$o.LogoDesign }
+            if ([string]$o.LogoDesign -in 'unmusique', 'amor', 'vanille', 'ciao', 'sisterhood') { $S.LogoDesign = [string]$o.LogoDesign }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ([string]$o.LogoColor -eq 'design') { $S.LogoColor = 'design' }
@@ -2391,6 +2391,7 @@ function Set-SetChoice([string]$key, [string]$val) {
             # designs with their own artwork colours start in them; you can still pick any colour after
             # each style remembers the colour you picked for it; a style you haven't coloured yet keeps your current colour
             if ($S.LogoColorBy.ContainsKey($val)) { $S.LogoColor = [string]$S.LogoColorBy[$val] }
+            elseif ($val -eq 'sisterhood') { $S.LogoColor = 'design' }   # 40's drawing starts in its own red pencil on paper
             if ([string]$S.LogoColor -eq 'design' -and -not $Designs[$val].Own) { $S.LogoColor = 'album' }
             try { Set-DesignLayers $OrbLayers 1.0 } catch {}
             Refresh-Logo -NoRebuild
@@ -2645,7 +2646,7 @@ function Build-SetMoreNow {
     Add-SetChoice $sec 'LogoLyricSide' 'Lyrics beside the logo' 'Where the lyric sits around the minimized logo. Auto keeps it away from the edge of the screen' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right'), @('above', 'Above'), @('below', 'Below')) ([string]$S.LogoLyricSide)
     $sec = New-SetSection 'MINIMIZED LOGO'
     Add-LogoPreview $sec
-    Add-SetChoice $sec 'LogoDesign' 'Style' 'Which logo: the Unmusique symbol, Mi amor''s heartbeat, the Fete de la vanille sticker, or Ciao''s snake that turns while music plays' @(@('unmusique', 'Unmusique'), @('amor', 'Mi amor'), @('vanille', $Designs['vanille'].Label), @('ciao', 'Ciao')) ([string]$S.LogoDesign)
+    Add-SetChoice $sec 'LogoDesign' 'Style' 'Which logo: the Unmusique symbol, Mi amor''s heartbeat, the Fete de la vanille sticker, Ciao''s snake that turns while music plays, or Sisterhood, the spiral eye drawn by 40' @(@('unmusique', 'Unmusique'), @('amor', 'Mi amor'), @('vanille', $Designs['vanille'].Label), @('ciao', 'Ciao'), @('sisterhood', 'Sisterhood')) ([string]$S.LogoDesign)
     Add-SetChoice $sec 'LogoStyle' 'Finish' 'Solid, see-through glass, glowing neon, or just a hint of it' @(@('solid', 'Solid'), @('glass', 'Glass'), @('neon', 'Neon'), @('clear', 'Transparent')) ([string]$S.LogoStyle)
     Add-LogoColours $sec
     Add-SetToggle $sec 'LogoGrad' 'Two-tone' 'Blend your colour into a second, neighbouring shade'
@@ -8779,6 +8780,9 @@ $Designs = [ordered]@{
                    Own = @{ C = '#F5AFC6'; Line = '#FFF7FA'; Edge = '#FFFFFF'; Glow = '#FF9DC0' } }
     ciao      = @{ Label = 'Ciao'; Body = $markBmp; Mask = $markBmp; Size = 46; RingBody = (Load-Design 'design-ciao-ring-body.png'); RingLine = (Load-Design 'design-ciao-ring-line.png')
                    Own = @{ C = '#EEECF2'; Ring = '#ECE8E2'; RingLine = '#16140F'; Glow = '#E8E0D2' } }
+    # drawn by 40: the spiral eye, on its paper, in red pencil
+    sisterhood = @{ Label = 'Sisterhood'; Body = (Load-Design 'design-sisterhood-body.png'); Line = (Load-Design 'design-sisterhood-line.png'); Mask = (Load-Design 'design-sisterhood-body.png'); Size = 84
+                   Own = @{ C = '#E9DCCB'; Line = '#7B1A33'; Glow = '#B3304F' } }
 }
 function Get-Design {
     $dz = $Designs[[string]$S.LogoDesign]
@@ -9421,10 +9425,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.22.3'
+$AppVersion = '1.23.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The player switcher opens with one click and closes with another click on the badge.
+New minimized logo style: Sisterhood, the spiral eye drawn by 40, in red pencil on paper (Settings > Minimized logo > Style). It starts in the drawing's own colours, and like the others you can tint it, change the finish and glow, and it pulses with the music.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

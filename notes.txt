@@ -1,2 +1,2 @@
-tags: fixes
-The player switcher opens with one click and closes with another click on the badge.
+tags: logo
+New minimized logo style: Sisterhood, the spiral eye drawn by 40, in red pencil on paper (Settings > Minimized logo > Style). It starts in the drawing's own colours, and like the others you can tint it, change the finish and glow, and it pulses with the music.
