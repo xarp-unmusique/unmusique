@@ -1,4 +1,3 @@
-tags: channels, discord, fixes
-Fixed Spotify still being doubled on Discord streams. Discord listening to your outputs while you stream made Unmusique think Discord was playing into the Spotify cable, so it kept that path running.
-When you go live, an app that doesn't follow the move to your speakers (Spotify only switches when it reopens its sound) gets nudged: its cable is switched off and straight back on so it reopens on your speakers.
-The log now notes where each app was sent when streaming mode switches.
+tags: channels, discord
+Discord streams no longer hear anything from Unmusique. While Discord is open, Unmusique plays your channels through a small sound engine that runs as part of Discord, and Discord's stream always leaves out Discord's own sound. Your friends hear each app once, straight from the app, while you keep every EQ, with nothing to switch on or off.
+New switch on the Channels page: "Keep Unmusique out of Discord streams" (on by default). If the engine can't start on a PC, streaming mode takes over like before.

@@ -561,7 +561,7 @@ $S = @{
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
     Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
-    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
+    PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; EngineInDiscord = $true; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
 }
@@ -688,6 +688,7 @@ try {
             if ($o.CableAsked) { $S.CableAsked = $true }
             if ($o.StreamMode) { $S.StreamMode = $true }
             if ($null -ne $o.StreamAuto) { $S.StreamAuto = [bool]$o.StreamAuto }
+            if ($null -ne $o.EngineInDiscord) { $S.EngineInDiscord = [bool]$o.EngineInDiscord }
             if ($o.StreamByAuto) { $S.StreamByAuto = $true }
             if ($o.Direct) { foreach ($pq in $o.Direct.PSObject.Properties) { $S.Direct[$pq.Name] = [bool]$pq.Value } }
             if ($o.RebootFor) { $S.RebootFor = [string]$o.RebootFor }
@@ -875,7 +876,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -5105,7 +5106,7 @@ public static class UmRoute
                     int st = 0; try { s.GetState(out st); } catch { }
                     if (st == 2) continue;   // expired
                     try {
-                        string pn = PName(pid); if (pn == null) continue;
+                        string pn = PName(pid); if (pn == null || pn == "UnmusiqueAudio") continue;   // Unmusique's own engine
                         string key = pn.ToLowerInvariant() + "|" + did;
                         if (!seen.Add(key)) continue;
                         if (st == 1) { act.Add(pn + "|" + did); actProc.Add(pn.ToLowerInvariant()); } else idle.Add(pn + "|" + did);
@@ -5138,7 +5139,7 @@ public static class UmRoute
                 IAudioSessionControl2 s; if (en.GetSession(i, out s) != 0 || s == null) continue;
                 uint pid; s.GetProcessId(out pid);
                 if (pid == 0) continue;
-                try { list.Add(Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant()); } catch { }
+                try { string pn0 = Process.GetProcessById((int)pid).ProcessName; if (pn0 != "UnmusiqueAudio") list.Add(pn0.ToLowerInvariant()); } catch { }
             }
         } catch { }
         return list.ToArray();
@@ -5327,6 +5328,87 @@ public static class UmRoute
     }
     public static string Status(string name) { lock (Routes) { Route r; return Routes.TryGetValue(name, out r) ? r.Status : "off"; } }
     public static bool IsOn(string name) { lock (Routes) { return Routes.ContainsKey(name); } }
+    public static string[] Names() { lock (Routes) { return new List<string>(Routes.Keys).ToArray(); } }
+
+    // ---------------------------------------------------------------- running the channel paths inside Discord's family
+    // Discord's stream records every program's sound except Discord's own (Discord and the programs it started). A small
+    // Unmusique sound engine started as one of Discord's own programs plays the channel paths, so the stream hears
+    // each app once (from the app itself) and never Unmusique's copy.
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, ref PBI info, int size, out int ret);
+    [StructLayout(LayoutKind.Sequential)] struct PBI { public IntPtr Reserved1; public IntPtr PebBaseAddress; public IntPtr Reserved2_0; public IntPtr Reserved2_1; public IntPtr UniqueProcessId; public IntPtr InheritedFromUniqueProcessId; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    static int ParentOf(int pid) {
+        IntPtr h = OpenProcess(0x1000 /* query limited */, false, pid); if (h == IntPtr.Zero) return 0;
+        try { var pbi = new PBI(); int ret; if (NtQueryInformationProcess(h, 0, ref pbi, Marshal.SizeOf(typeof(PBI)), out ret) != 0) return 0; return pbi.InheritedFromUniqueProcessId.ToInt32(); }
+        finally { CloseHandle(h); }
+    }
+    // Discord's main program (the one no other Discord program started), or 0 if Discord isn't running
+    public static int DiscordRootPid() {
+        var ids = new HashSet<int>(); var all = new List<Process>();
+        foreach (var nm in new[] { "Discord", "DiscordPTB", "DiscordCanary" }) foreach (var p in Process.GetProcessesByName(nm)) { ids.Add(p.Id); all.Add(p); }
+        foreach (var p in all) { int par = ParentOf(p.Id); if (par != 0 && !ids.Contains(par)) return p.Id; }
+        return all.Count > 0 ? all[0].Id : 0;
+    }
+    // the Discord program that plays / records sound (its voice), or 0
+    public static int DiscordAudioPid() {
+        try {
+            IMMDeviceCollection col;
+            if (Enum().EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out col) != 0) return 0;
+            int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++) {
+                IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                object o; Guid g = IID_SessMgr2;
+                if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
+                IAudioSessionEnumerator en; if (((IAudioSessionManager2)o).GetSessionEnumerator(out en) != 0) continue;
+                int m; en.GetCount(out m);
+                for (int j = 0; j < m; j++) {
+                    IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
+                    uint pid; s.GetProcessId(out pid); if (pid == 0) continue;
+                    string pn = PName(pid); if (pn != null && pn.StartsWith("Discord", StringComparison.OrdinalIgnoreCase)) return (int)pid;
+                }
+            }
+        } catch { }
+        return 0;
+    }
+    public static string ProcTree(string name) {
+        var sb = new System.Text.StringBuilder();
+        foreach (var p in Process.GetProcessesByName(name)) sb.Append(p.Id + "<" + ParentOf(p.Id) + " ");
+        return sb.ToString().Trim();
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFOEX { public STARTUPINFO si; public IntPtr attrs; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO {
+        public int cb; public string r1, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public IntPtr r3, hin, hout, herr;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct PROCINFO { public IntPtr hProcess, hThread; public int pid, tid; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, int flags, IntPtr attr, IntPtr value, IntPtr size, IntPtr prev, IntPtr retSize);
+    [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(IntPtr list);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessW(string app, System.Text.StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref STARTUPINFOEX si, out PROCINFO pi);
+    // starts exe as a program of parentPid (so it belongs to that program's family). Returns its id, or "error ..."
+    public static string LaunchUnder(int parentPid, string exe, string args) {
+        IntPtr hp = OpenProcess(0x0080 /* create process */, false, parentPid);
+        if (hp == IntPtr.Zero) return "error open " + Marshal.GetLastWin32Error();
+        IntPtr list = IntPtr.Zero, val = IntPtr.Zero;
+        try {
+            IntPtr size = IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+            list = Marshal.AllocHGlobal(size);
+            if (!InitializeProcThreadAttributeList(list, 1, 0, ref size)) return "error attrs " + Marshal.GetLastWin32Error();
+            val = Marshal.AllocHGlobal(IntPtr.Size); Marshal.WriteIntPtr(val, hp);
+            if (!UpdateProcThreadAttribute(list, 0, (IntPtr)0x00020000 /* parent process */, val, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) return "error parent " + Marshal.GetLastWin32Error();
+            var si = new STARTUPINFOEX(); si.si.cb = Marshal.SizeOf(typeof(STARTUPINFOEX)); si.attrs = list;
+            PROCINFO pi;
+            var cmd = new System.Text.StringBuilder("\"" + exe + "\" " + args);
+            if (!CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, 0x00080000 /* extended startup info */ | 0x08000000 /* no window */, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref si, out pi))
+                return "error start " + Marshal.GetLastWin32Error();
+            CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+            return pi.pid.ToString();
+        } finally {
+            if (list != IntPtr.Zero) { DeleteProcThreadAttributeList(list); Marshal.FreeHGlobal(list); }
+            if (val != IntPtr.Zero) Marshal.FreeHGlobal(val);
+            CloseHandle(hp);
+        }
+    }
 
     // volume 0..1 and mute for a route (smoothly applied, no clicks)
     public static void SetLevel(string name, double vol, bool mute) {
@@ -5629,6 +5711,143 @@ public static class UmRoute
 
     static byte[] ReadBytes(IntPtr p, int off, int len) { var b = new byte[len]; Marshal.Copy(new IntPtr(p.ToInt64() + off), b, 0, len); return b; }
 }
+
+// ---- the link to the sound engine (Unmusique's side): two one-way pipes, commands out and the engine's state back
+public static class UmEngineLink {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateNamedPipeW(string name, int openMode, int pipeMode, int maxInst, int outBuf, int inBuf, int timeout, IntPtr sa);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool ConnectNamedPipe(IntPtr h, IntPtr ov);
+    static System.IO.StreamWriter wr; static Thread th;
+    static readonly Dictionary<string, string[]> state = new Dictionary<string, string[]>();
+    static readonly HashSet<string> started = new HashSet<string>();
+    public static volatile bool Alive, Opened;
+    public static volatile string Error = "";
+    public static int EnginePid;
+    // opens the pipes and waits (in the background) for the engine to connect
+    public static void Open(string name) {
+        Close();
+        Error = ""; Opened = true;
+        IntPtr hc = CreateNamedPipeW(@"\\.\pipe\" + name + "-cmd", 2 /* outbound */, 0, 1, 65536, 65536, 0, IntPtr.Zero);
+        IntPtr hs = CreateNamedPipeW(@"\\.\pipe\" + name + "-st", 1 /* inbound */, 0, 1, 65536, 65536, 0, IntPtr.Zero);
+        if (hc == new IntPtr(-1) || hs == new IntPtr(-1)) { Error = "pipe " + Marshal.GetLastWin32Error(); Opened = false; return; }
+        th = new Thread(() => {
+            try {
+                ConnectNamedPipe(hc, IntPtr.Zero); ConnectNamedPipe(hs, IntPtr.Zero);
+                var fc = new System.IO.FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(hc, true), System.IO.FileAccess.Write, 4096, false);
+                var fs = new System.IO.FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(hs, true), System.IO.FileAccess.Read, 4096, false);
+                lock (state) { wr = new System.IO.StreamWriter(fc, new System.Text.UTF8Encoding(false)); wr.AutoFlush = true; }
+                Alive = true;
+                var rd = new System.IO.StreamReader(fs, System.Text.Encoding.UTF8);
+                string ln;
+                while ((ln = rd.ReadLine()) != null) {
+                    if (!ln.StartsWith("state\t")) continue;
+                    var fresh = new Dictionary<string, string[]>();
+                    foreach (var part in ln.Substring(6).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) {
+                        var f = part.Split('|'); if (f.Length >= 4) fresh[f[0]] = f;
+                    }
+                    lock (state) { state.Clear(); foreach (var kv in fresh) state[kv.Key] = kv.Value; }
+                }
+            } catch (Exception ex) { Error = ex.Message; }
+            Alive = false;
+        }) { IsBackground = true, Name = "Unmusique engine link" };
+        th.Start();
+    }
+    public static void Close() {
+        Alive = false; Opened = false;
+        lock (state) { try { if (wr != null) { wr.WriteLine("quit"); wr.Dispose(); } } catch { } wr = null; state.Clear(); started.Clear(); }
+    }
+    static bool Send(string line) {
+        lock (state) {
+            if (!Alive || wr == null) return false;
+            try { wr.WriteLine(line); return true; } catch (Exception ex) { Error = ex.Message; Alive = false; return false; }
+        }
+    }
+    static string N(double v) { return v.ToString("R", System.Globalization.CultureInfo.InvariantCulture); }
+    public static void Start(string name, string src, string dst, bool loop) { if (Send("start\t" + name + "\t" + src + "\t" + (dst ?? "") + "\t" + (loop ? "1" : "0"))) lock (state) started.Add(name); }
+    public static void Stop(string name) { Send("stop\t" + name); lock (state) { started.Remove(name); state.Remove(name); } }
+    public static void StopAll() { Send("stopall"); lock (state) { started.Clear(); state.Clear(); } }
+    public static void SetEq(string name, double[] freqs, double[] gains, double q, double pre, double shelfFc, double shelfDb) {
+        var fs = new List<string>(); foreach (var x in freqs) fs.Add(N(x));
+        var gs = new List<string>(); foreach (var x in gains) gs.Add(N(x));
+        Send("eq\t" + name + "\t" + string.Join(",", fs.ToArray()) + "\t" + string.Join(",", gs.ToArray()) + "\t" + N(q) + "\t" + N(pre) + "\t" + N(shelfFc) + "\t" + N(shelfDb));
+    }
+    public static void SetLevel(string name, double vol, bool mute) { Send("level\t" + name + "\t" + N(vol) + "\t" + (mute ? "1" : "0")); }
+    public static bool IsOn(string name) { lock (state) return started.Contains(name); }
+    static string[] Get(string name) { lock (state) { string[] f; return state.TryGetValue(name, out f) ? f : null; } }
+    public static float Peak(string name) { var f = Get(name); float p; return f != null && float.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out p) ? p : 0f; }
+    public static string Status(string name) { if (!IsOn(name)) return "off"; var f = Get(name); return f != null ? f[2] : "starting"; }
+    public static bool IsExclusive(string name) { var f = Get(name); return f != null && f[3] == "1"; }
+}
+
+// ---- the sound engine itself (its own small program, started as one of Discord's): plays the paths it's told to
+public static class UmEngineHost {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string name, int access, int share, IntPtr sa, int disp, int flags, IntPtr tmpl);
+    static double[] Nums(string s) { var r = new List<double>(); foreach (var x in s.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) r.Add(double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)); return r.ToArray(); }
+    static double D(string s) { return double.Parse(s, System.Globalization.CultureInfo.InvariantCulture); }
+    public static void Main(string[] args) {
+        if (args.Length < 2) return;
+        string name = args[0]; int owner = int.Parse(args[1]);
+        IntPtr hc = new IntPtr(-1), hs = new IntPtr(-1);
+        for (int i = 0; i < 50 && (hc == new IntPtr(-1) || hs == new IntPtr(-1)); i++) {
+            if (hc == new IntPtr(-1)) hc = CreateFileW(@"\\.\pipe\" + name + "-cmd", unchecked((int)0x80000000) /* read */, 0, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (hs == new IntPtr(-1)) hs = CreateFileW(@"\\.\pipe\" + name + "-st", 0x40000000 /* write */, 0, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (hc == new IntPtr(-1) || hs == new IntPtr(-1)) Thread.Sleep(100);
+        }
+        if (hc == new IntPtr(-1) || hs == new IntPtr(-1)) return;
+        var rd = new System.IO.StreamReader(new System.IO.FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(hc, true), System.IO.FileAccess.Read, 4096, false), System.Text.Encoding.UTF8);
+        var wr = new System.IO.StreamWriter(new System.IO.FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(hs, true), System.IO.FileAccess.Write, 4096, false), new System.Text.UTF8Encoding(false));
+        wr.AutoFlush = true;
+        // state back to Unmusique ~20 times a second; leave as soon as Unmusique is gone
+        var tick = new Thread(() => {
+            try {
+                while (true) {
+                    Thread.Sleep(50);
+                    try { if (Process.GetProcessById(owner).HasExited) break; } catch { break; }
+                    var sb = new System.Text.StringBuilder("state\t");
+                    foreach (var n in UmRoute.Names())
+                        sb.Append(n + "|" + UmRoute.Peak(n).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "|" + UmRoute.Status(n).Replace("|", "/").Replace(";", ",") + "|" + (UmRoute.IsExclusive(n) ? "1" : "0") + ";");
+                    wr.WriteLine(sb.ToString());
+                }
+            } catch { }
+            try { UmRoute.StopAll(); } catch { }
+            Environment.Exit(0);
+        }) { IsBackground = true };
+        tick.Start();
+        try {
+            string ln;
+            while ((ln = rd.ReadLine()) != null) {
+                var f = ln.Split('\t');
+                try {
+                    switch (f[0]) {
+                        case "start": UmRoute.Start(f[1], f[2], f[3], f[4] == "1"); break;
+                        case "stop": UmRoute.Stop(f[1]); break;
+                        case "stopall": UmRoute.StopAll(); break;
+                        case "eq": UmRoute.SetEq(f[1], Nums(f[2]), Nums(f[3]), D(f[4]), D(f[5]), D(f[6]), D(f[7])); break;
+                        case "level": UmRoute.SetLevel(f[1], D(f[2]), f[3] == "1"); break;
+                        case "quit": UmRoute.StopAll(); Environment.Exit(0); break;
+                    }
+                } catch { }
+            }
+        } catch { }
+        try { UmRoute.StopAll(); } catch { }
+        Environment.Exit(0);
+    }
+}
+
+// ---- the channel paths, wherever they run: in the sound engine (inside Discord's family) when it's connected,
+// otherwise right here in Unmusique
+public static class UmR {
+    public static volatile bool UseEngine;
+    static bool E { get { return UseEngine && UmEngineLink.Alive; } }
+    public static void Start(string name, string src, string dst, bool loop) { if (E) UmEngineLink.Start(name, src, dst, loop); else UmRoute.Start(name, src, dst, loop); }
+    public static void Stop(string name) { if (E) UmEngineLink.Stop(name); else UmRoute.Stop(name); }
+    public static void StopAll() { if (E) UmEngineLink.StopAll(); UmRoute.StopAll(); }
+    public static bool IsOn(string name) { return E ? UmEngineLink.IsOn(name) : UmRoute.IsOn(name); }
+    public static void SetEq(string name, double[] freqs, double[] gains, double q, double pre, double shelfFc, double shelfDb) { if (E) UmEngineLink.SetEq(name, freqs, gains, q, pre, shelfFc, shelfDb); else UmRoute.SetEq(name, freqs, gains, q, pre, shelfFc, shelfDb); }
+    public static void SetLevel(string name, double vol, bool mute) { if (E) UmEngineLink.SetLevel(name, vol, mute); else UmRoute.SetLevel(name, vol, mute); }
+    public static float Peak(string name) { return E ? UmEngineLink.Peak(name) : UmRoute.Peak(name); }
+    public static string Status(string name) { return E ? UmEngineLink.Status(name) : UmRoute.Status(name); }
+    public static bool IsExclusive(string name) { return E ? UmEngineLink.IsExclusive(name) : UmRoute.IsExclusive(name); }
+}
 '@
 function Load-Router {
     if ($RouteOk) { return $true }
@@ -5735,18 +5954,18 @@ function Get-MicIn {
 }
 # a channel's EQ, volume and mute into its running path (cheap, called on every EQ change)
 function Push-ChanEq([string]$cn) {
-    if (-not $RouteOk -or -not [UmRoute]::IsOn($cn)) { return }
+    if (-not $RouteOk -or -not [UmR]::IsOn($cn)) { return }
     $pr = $S.Profiles[$cn]; $gd = New-Object double[] 10; $pre = 0.0; $sh = 0.0
     if ($pr.On) { for ($i = 0; $i -lt 10; $i++) { $gd[$i] = [double]$pr.Gains[$i] }; $pre = [double]$pr.Preamp; if ($pr.Bass) { $sh = [double]$BassGain } }
-    [UmRoute]::SetEq($cn, $Freqs, $gd, [double]$BandQ, $pre, [double]$BassFc, $sh)
-    [UmRoute]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute)
+    [UmR]::SetEq($cn, $Freqs, $gd, [double]$BandQ, $pre, [double]$BassFc, $sh)
+    [UmR]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute)
 }
 function Push-AllEq { foreach ($cn in $ChanRouted) { try { Push-ChanEq $cn } catch {} } }
 # starts / stops each channel's path to match the settings
 $DirectWarned = @{}; $DirectSince = @{}
 function Update-Routes {
     if (-not $S.Channels) {
-        if ($RouteOk) { try { [UmRoute]::StopAll() } catch {} }
+        if ($RouteOk) { try { [UmR]::StopAll() } catch {} }
         foreach ($k in @($RouteIds.Keys)) { $RouteIds[$k] = '' }
         Restore-Default; try { Update-SpareMutes -ReleaseAll } catch {}; return
     }
@@ -5775,9 +5994,9 @@ function Update-Routes {
                 Write-Log 'channels' ($selfPick[0] + ' picked the ' + $cn + ' cable itself; kept that path running')
             }
         }
-        if (-not $cab -or -not $src -or -not $dst) { if ($RouteIds[$cn]) { [UmRoute]::Stop($cn); $RouteIds[$cn] = '' }; continue }
+        if (-not $cab -or -not $src -or -not $dst) { if ($RouteIds[$cn]) { [UmR]::Stop($cn); $RouteIds[$cn] = '' }; continue }
         $key = $src + '>' + $dst
-        if ($RouteIds[$cn] -ne $key -or -not [UmRoute]::IsOn($cn)) { [UmRoute]::Start($cn, $src, $dst, $loop); $RouteIds[$cn] = $key }
+        if ($RouteIds[$cn] -ne $key -or -not [UmR]::IsOn($cn)) { [UmR]::Start($cn, $src, $dst, $loop); $RouteIds[$cn] = $key }
         Push-ChanEq $cn
     }
     try { Update-SpareMutes } catch {}
@@ -5856,7 +6075,7 @@ function Get-RouteState([string]$cn) {
     $cab = [string]$S[('Route' + $cn)]
     if (-not $cab) { return 'none' }
     if (-not $RouteOk) { return 'engine' }
-    $st = [string][UmRoute]::Status($cn)
+    $st = [string][UmR]::Status($cn)
     if ($st -like 'error*' -or $st -in 'cable missing', 'output missing', 'cable is the default output', 'unsupported cable format', 'no speakers') { return $st }
     if ($cn -eq 'Mic') { return $(if ($st -eq 'running') { 'live' } else { 'waiting' }) }
     $apps = @(); try { $apps = @([UmRoute]::AppsOn($cab) | Where-Object { $_ -notin 'powershell', 'unmusique', 'audiodg' }) } catch {}
@@ -5875,7 +6094,7 @@ function Set-ChanLevel([string]$cn, [double]$vol, $mute) {
     if ($null -ne $vol -and $vol -ge 0) { $pr.Vol = [Math]::Max(0.0, [Math]::Min(1.0, $vol)) }
     if ($null -ne $mute) { $pr.Mute = [bool]$mute }
     if (Is-Direct $cn) { try { Apply-DirectVolumes -Force } catch {} }
-    if ($cn -eq 'Master') { $chanApply.Stop(); $chanApply.Start() } else { try { if ($RouteOk -and [UmRoute]::IsOn($cn)) { [UmRoute]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute) } } catch {} }
+    if ($cn -eq 'Master') { $chanApply.Stop(); $chanApply.Start() } else { try { if ($RouteOk -and [UmR]::IsOn($cn)) { [UmR]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute) } } catch {} }
     Queue-Save
 }
 $chanApply = New-Object Windows.Threading.DispatcherTimer
@@ -5956,7 +6175,7 @@ $gameCompSoon.Interval = [TimeSpan]::FromMilliseconds(160)
 $gameCompSoon.Add_Tick({ $gameCompSoon.Stop(); Apply-GameComp })
 function Apply-GameComp {
     try { Apply-DirectVolumes -Force } catch {}
-    foreach ($cn in $ChanRouted) { if ($cn -ne 'Game' -and $cn -ne 'Mic') { try { if ($RouteOk -and [UmRoute]::IsOn($cn)) { $pr = $S.Profiles[$cn]; [UmRoute]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute) } } catch {} } }
+    foreach ($cn in $ChanRouted) { if ($cn -ne 'Game' -and $cn -ne 'Mic') { try { if ($RouteOk -and [UmR]::IsOn($cn)) { $pr = $S.Profiles[$cn]; [UmR]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute) } } catch {} } }
 }
 # is a game making sound right now (on the Game channel)?
 function Update-GameLive {
@@ -6060,6 +6279,7 @@ function Update-StreamAuto {
         return
     }
     $lv = [int]$SessSync.Live
+    if ($EngOn) { $lv = 0 }   # the engine already keeps Unmusique out of your stream
     if ($lv -eq 1) {
         $script:StreamLiveAt = [DateTime]::Now
         if (-not $S.StreamMode -and -not $StreamHeld) {
@@ -6075,6 +6295,103 @@ function Update-StreamAuto {
         Set-Note 'Your Discord stream ended: channels are back to their own EQs'
     }
 }
+# ---- the sound engine inside Discord's family of programs
+# Discord's stream records every program except Discord's own. While Discord runs, the channel paths are played by a
+# small Unmusique engine started as one of Discord's programs, so a stream hears each app once (from the app itself),
+# never Unmusique's copy. Without Discord, or if that fails, the paths run in Unmusique as before.
+$Eng = [hashtable]::Synchronized(@{ Exe = ''; Building = $false; BuildError = '' })
+$EngOn = $false; $EngLaunchAt = [DateTime]::MinValue; $EngTriedAt = [DateTime]::MinValue; $EngFails = 0; $EngPid = 0; $EngParent = 0
+function Engine-Exe {
+    if ($Eng.Exe -and (Test-Path -LiteralPath $Eng.Exe)) { return $Eng.Exe }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $h = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($routeCs))) -replace '-', '').Substring(0, 12)
+    $dir = Join-Path $DataDir ('engine\' + $h); $exe = Join-Path $dir 'UnmusiqueAudio.exe'
+    if (Test-Path -LiteralPath $exe) { $Eng.Exe = $exe; return $exe }
+    if ($Eng.Building) { return '' }
+    $Eng.Building = $true
+    # built once per version, in the background (a second or two)
+    $bp = [powershell]::Create()
+    [void]$bp.AddScript({ param($src, $dir, $exe, $engSync)
+        try {
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $prov = New-Object Microsoft.CSharp.CSharpCodeProvider
+            $cp = New-Object System.CodeDom.Compiler.CompilerParameters
+            $cp.GenerateExecutable = $true; $cp.GenerateInMemory = $false; $cp.OutputAssembly = $exe
+            $cp.CompilerOptions = '/target:winexe /optimize+ /main:UmEngineHost'
+            [void]$cp.ReferencedAssemblies.Add('System.dll')
+            $res = $prov.CompileAssemblyFromSource($cp, $src)
+            if ($res.Errors.HasErrors) { $engSync.BuildError = (@($res.Errors | Where-Object { -not $_.IsWarning } | Select-Object -First 3 | ForEach-Object { $_.ErrorText }) -join ' / ') }
+            else { $engSync.Exe = $exe }
+            # older engines (other versions) aren't needed any more
+            Get-ChildItem -LiteralPath (Split-Path $dir -Parent) -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $dir } | ForEach-Object { try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop } catch {} }
+        } catch { $engSync.BuildError = $_.Exception.Message }
+        $engSync.Building = $false
+    }).AddArgument($routeCs).AddArgument($dir).AddArgument($exe).AddArgument($Eng)
+    [void]$bp.BeginInvoke()
+    return ''
+}
+# move the channel paths to wherever they should run now
+function Switch-Paths([bool]$toEngine) {
+    try { [UmRoute]::StopAll() } catch {}
+    [UmR]::UseEngine = $toEngine
+    foreach ($k in @($RouteIds.Keys)) { $RouteIds[$k] = '' }
+    try { Update-Routes } catch {}
+    try { Push-AllEq } catch {}
+}
+function Update-Engine {
+    if (-not $RouteOk) { return }
+    $want = [bool]($S.Channels -and $S.EngineInDiscord)
+    $now = [DateTime]::Now
+    if ($EngOn) {
+        $gone = $false; if ($EngPid) { try { $gone = (Get-Process -Id $EngPid -ErrorAction Stop).HasExited } catch { $gone = $true } }
+        if ([UmEngineLink]::Alive -and -not $gone -and $want) { return }
+        # Discord closed (the engine goes with it), or it was switched off: back to running the paths here
+        Write-Log 'engine' $(if ($want) { 'the engine stopped (Discord closed?); channel paths run in Unmusique again' } else { 'switched off; channel paths run in Unmusique' })
+        $script:EngOn = $false; [UmR]::UseEngine = $false
+        try { [UmEngineLink]::Close() } catch {}
+        Switch-Paths $false
+        $script:EngTriedAt = $now
+        return
+    }
+    if (-not $want) { return }
+    # waiting for a just-started engine to connect
+    if ([UmEngineLink]::Opened -and -not [UmEngineLink]::Alive) {
+        if (($now - $EngLaunchAt).TotalSeconds -lt 6) { return }
+        Write-Log 'engine' ('the engine didn''t connect' + $(if ([UmEngineLink]::Error) { ': ' + [UmEngineLink]::Error } else { '' }))
+        try { [UmEngineLink]::Close() } catch {}; try { if ($EngPid) { Stop-Process -Id $EngPid -Force -ErrorAction SilentlyContinue } } catch {}
+        $script:EngFails++; $script:EngTriedAt = $now; return
+    }
+    if ([UmEngineLink]::Alive) {
+        $script:EngOn = $true
+        Write-Log 'engine' ('channel paths now run inside Discord (engine ' + $EngPid + ' under Discord ' + $EngParent + '), so streams hear each app once')
+        Switch-Paths $true
+        $script:DiagStart = [DateTime]::Now; $script:DiagAt = [DateTime]::MinValue
+        if ($S.StreamMode -and $S.StreamByAuto) { $S.StreamByAuto = $false; Set-StreamMode $false }
+        $script:EngFails = 0
+        try { Refresh-PerApp } catch {}
+        return
+    }
+    if (($now - $EngTriedAt).TotalSeconds -lt $(if ($EngFails -ge 3) { 600 } else { 20 })) { return }
+    $par = 0; try { $par = [UmRoute]::DiscordAudioPid(); if (-not $par) { $par = [UmRoute]::DiscordRootPid() } } catch {}
+    if (-not $par) { return }
+    $exe = Engine-Exe
+    if (-not $exe) { if ($Eng.BuildError) { Write-Log 'engine' ('couldn''t build the engine: ' + $Eng.BuildError); $Eng.BuildError = ''; $script:EngFails = 3; $script:EngTriedAt = $now }; return }
+    $script:EngTriedAt = $now
+    $name = 'unmusique-' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
+    [UmEngineLink]::Open($name)
+    $r = [string][UmRoute]::LaunchUnder($par, $exe, ($name + ' ' + $PID))
+    if ($r -like 'error*') {
+        # the program that plays Discord's sound may not allow it; try Discord's main program
+        $root = 0; try { $root = [UmRoute]::DiscordRootPid() } catch {}
+        if ($root -and $root -ne $par) { $r2 = [string][UmRoute]::LaunchUnder($root, $exe, ($name + ' ' + $PID)); if ($r2 -notlike 'error*') { $r = $r2; $par = $root } }
+    }
+    if ($r -like 'error*') {
+        Write-Log 'engine' ('couldn''t start the engine under Discord ' + $par + ': ' + $r + ' (Discord: ' + [UmRoute]::ProcTree('Discord') + ')')
+        try { [UmEngineLink]::Close() } catch {}; $script:EngFails++; return
+    }
+    $script:EngPid = [int]$r; $script:EngParent = $par; $script:EngLaunchAt = $now
+}
+
 # older versions could put Voicemeeter's own program on a channel; undo that once (it plays its mix to your speakers)
 $VmFreed = $false
 function Free-Voicemeeter {
@@ -6093,7 +6410,7 @@ function Log-AudioDiag {
     $now = [DateTime]::Now
     if (($now - $DiagStart).TotalMinutes -gt 10 -or ($now - $DiagAt).TotalSeconds -lt 20) { return }
     $script:DiagAt = $now
-    $rs = @(); foreach ($cn in $ChanRouted) { try { $st0 = [string][UmRoute]::Status($cn); if ($st0 -and $st0 -ne 'off') { $rs += ($cn + ':' + $st0) } } catch {} }
+    $rs = @(); foreach ($cn in $ChanRouted) { try { $st0 = [string][UmR]::Status($cn); if ($st0 -and $st0 -ne 'off') { $rs += ($cn + ':' + $st0) } } catch {} }
     $ma = ''; try { $ma = [UmRoute]::NameOfId([string][UmAudio]::MeterId) } catch {}
     $vp = ''; try { $vp = ' viz ' + ([UmRoute]::OutputPeak($MeterDev)).ToString('0.00', $inv) + '/' + ([UmAudio]::Peak()).ToString('0.00', $inv) } catch {}
     Write-Log 'diag' ('player ' + [string]$M.Proc + $vp + ' '  + $(if ($M.Playing) { ' playing' } else { ' paused' }) + '; stream ' + [bool]$S.StreamMode + '; meter ' + $ma + '; paths ' + ($rs -join ', ') + ';' + [UmRoute]::Diag())
@@ -6326,7 +6643,7 @@ $chanTimer.Add_Tick({ try {
         $cab = [string]$S[('Route' + $cn)]
         if (-not $cab -or -not $S.MutedSpares.ContainsKey($cab)) { $SpareQuiet.Remove($cn); continue }
         $playing = $false; try { $playing = (@([UmRoute]::AppsOn($cab)).Count -gt 0) } catch {}
-        if ($playing -and [double][UmRoute]::Peak($cn) -lt 0.0005) { if (-not $SpareQuiet[$cn]) { $SpareQuiet[$cn] = [DateTime]::Now } } else { $SpareQuiet.Remove($cn) }
+        if ($playing -and [double][UmR]::Peak($cn) -lt 0.0005) { if (-not $SpareQuiet[$cn]) { $SpareQuiet[$cn] = [DateTime]::Now } } else { $SpareQuiet.Remove($cn) }
     }
     if ($S.View -eq 'AppEq' -and $PerAppUI.Count) { Update-PerAppStatus }
 } catch {} })
@@ -6756,13 +7073,23 @@ function Build-AppEq {
     if ($S.Channels) {
         Add-GreenDivider $in
         $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
-        [void]$row.Children.Add((New-SetLabel 'Streaming on Discord' $(if ($S.StreamMode -and $S.StreamByAuto) { 'On because you''re live on Discord: everything plays straight to your speakers, so friends hear each sound once' } else { 'While on, everything plays straight to your speakers so friends hear each sound once (channel EQs rest, Master stays)' })))
-        [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamMode) 'streammode'))
+        $engTip = $(if (-not $S.EngineInDiscord) { 'Off: use streaming mode below while you share your screen' }
+                    elseif ($EngOn) { 'On: your channels play as part of Discord, so a stream hears each app once, EQs and all, with nothing to switch' }
+                    elseif ($EngFails -ge 3) { 'Couldn''t start inside Discord on this PC, so streaming mode below takes care of it' }
+                    else { 'Starts once Discord is open: then a stream hears each app once, with nothing to switch' })
+        [void]$row.Children.Add((New-SetLabel 'Keep Unmusique out of Discord streams' $engTip))
+        [void]$row.Children.Add((New-GreenSwitch ([bool]$S.EngineInDiscord) 'engine'))
         [void]$in.Children.Add($row)
-        $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
-        [void]$row.Children.Add((New-SetLabel 'Turn it on by itself' $(if ([int]$SessSync.Live -lt 0) { 'Can''t tell when you go live on this PC (your graphics card doesn''t report it), so use the switch above' } else { 'Switches on when you go live or share your screen on Discord, and off again after' })))
-        [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamAuto) 'streamauto'))
-        [void]$in.Children.Add($row)
+        if (-not $EngOn) {
+            $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
+            [void]$row.Children.Add((New-SetLabel 'Streaming on Discord' $(if ($S.StreamMode -and $S.StreamByAuto) { 'On because you''re live on Discord: everything plays straight to your speakers, so friends hear each sound once' } else { 'While on, everything plays straight to your speakers so friends hear each sound once (channel EQs rest, Master stays)' })))
+            [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamMode) 'streammode'))
+            [void]$in.Children.Add($row)
+            $row = New-Object Windows.Controls.Grid; $row.MinHeight = 44
+            [void]$row.Children.Add((New-SetLabel 'Turn it on by itself' $(if ([int]$SessSync.Live -lt 0) { 'Can''t tell when you go live on this PC (your graphics card doesn''t report it), so use the switch above' } else { 'Switches on when you go live or share your screen on Discord, and off again after' })))
+            [void]$row.Children.Add((New-GreenSwitch ([bool]$S.StreamAuto) 'streamauto'))
+            [void]$in.Children.Add($row)
+        }
         $selfAll = @()
         foreach ($cn0 in 'Game', 'Chat') { $cb0 = [string]$S[('Route' + $cn0)]; if ((Is-Direct $cn0) -and $cb0) { $selfAll += @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cb0) } | ForEach-Object { (Get-AppName (([string]$_).Split('|')[0])) + ' (set to ' + (Cable-NameFor $cn0) + ')' }) } }
         if ($selfAll.Count) {
@@ -6853,7 +7180,7 @@ function Build-AppEq {
             # ends are left out, since picking one would feed a channel back into itself
             foreach ($i2 in @(Get-Inputs -Fresh)) { if (-not $cabIn[$i2.Id]) { [void]$mw.Children.Add((New-Choice (Short-Name $i2.Name) ('mic|' + $i2.Id) ($i2.Id -eq $mi))) } }
             [void]$in.Children.Add($mw)
-            $ex0 = $false; $on0 = $false; try { $on0 = [UmRoute]::IsOn('Mic'); $ex0 = [UmRoute]::IsExclusive('Mic') } catch {}
+            $ex0 = $false; $on0 = $false; try { $on0 = [UmR]::IsOn('Mic'); $ex0 = [UmR]::IsExclusive('Mic') } catch {}
             if ($on0) {
             $mt = New-GreenText $(if ($ex0) { 'Private: your voice goes into its cable directly, so a screen share can''t record it a second time.' } else { 'Your cable doesn''t allow private use, so a screen share with sound may record your voice twice. In Windows sound settings, open this cable''s Properties > Advanced and tick "Allow applications to take exclusive control".' }) $(if ($ex0) { '#8FA597' } else { '#F2C46B' }) 10.5 $false
             $mt.Margin = New-Object Windows.Thickness(0, 6, 0, 0); [void]$in.Children.Add($mt)
@@ -6961,6 +7288,7 @@ function Do-PerApp([string]$act) {
             if (-not $on0 -and ([DateTime]::Now - $StreamLiveAt).TotalSeconds -lt 12) { $script:StreamHeld = $true }
             $S.StreamByAuto = $false; Set-StreamMode $on0; return }
         'streamauto' { $S.StreamAuto = -not [bool]$S.StreamAuto; Queue-Save; Refresh-PerApp; return }
+        'engine' { $S.EngineInDiscord = -not [bool]$S.EngineInDiscord; $script:EngFails = 0; $script:EngTriedAt = [DateTime]::MinValue; Queue-Save; try { Update-Engine } catch {}; Refresh-PerApp; return }
         'direct' {
             $cn = $pp[1]; if (-not $S.Direct) { $S.Direct = @{} }; if (-not $S.ChanOff) { $S.ChanOff = @{} }
             if ($pp[2] -eq 'off') { $S.ChanOff[$cn] = $true; $S.Direct[$cn] = $true }
@@ -7067,7 +7395,7 @@ $chanMeter.Add_Tick({ try {
             if ($null -eq $appPk) { $appPk = @{}; foreach ($ln in @([UmRoute]::AppPeaks())) { $pp = ([string]$ln).Split('|'); if ($pp.Count -eq 2) { $appPk[$pp[0]] = [double]::Parse($pp[1], [Globalization.CultureInfo]::InvariantCulture) } } }
             foreach ($ap in @($ChanAppsNow[$cb.Cn])) { $v = $appPk[[string]$ap]; if ($v -and [double]$v -gt $pk) { $pk = [double]$v } }
         }
-        elseif ($RouteOk) { $pk = [double][UmRoute]::Peak($cb.Cn) }
+        elseif ($RouteOk) { $pk = [double][UmR]::Peak($cb.Cn) }
         $tw = $cb.Bar.ActualWidth * [Math]::Min(1.0, [Math]::Sqrt($pk))
         $cb.Meter.Width = $cb.Meter.Width + ($tw - $cb.Meter.Width) * $(if ($tw -gt $cb.Meter.Width) { 0.7 } else { 0.18 })
     }
@@ -7251,6 +7579,7 @@ $chanAppsTimer.Interval = [TimeSpan]::FromSeconds(1.5)
 $chanAppsTimer.Add_Tick({ try {
     try { Update-GameLive } catch {}
     try { Update-MeterDevice } catch {}
+    try { Update-Engine } catch {}
     try { Update-StreamAuto } catch {}
     try { Log-AudioDiag } catch {}
     if (-not $VmFreed -and $RouteOk) { $script:VmFreed = $true; Free-Voicemeeter }
@@ -9951,7 +10280,7 @@ $UI.MiniBtn.Add_Click({ Minimize-ToLogo })
 $window.Add_Closed({
     Release-SingleInstance
     try { $SessSync.Stop = $true } catch {}
-    try { if ($RouteOk) { Restore-Default; [UmRoute]::StopAll() } } catch {}
+    try { if ($RouteOk) { Restore-Default; [UmR]::StopAll(); [UmEngineLink]::Close() } } catch {}
     try { Update-SpareMutes -ReleaseAll } catch {}
     try { if ($BigEq) { Close-BigEq -Instant } } catch {}
     try { $orbPulse.Stop(); $OrbWin.Close() } catch {}
@@ -9966,12 +10295,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.6'
+$AppVersion = '1.28.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed Spotify still being doubled on Discord streams. Discord listening to your outputs while you stream made Unmusique think Discord was playing into the Spotify cable, so it kept that path running.
-When you go live, an app that doesn't follow the move to your speakers (Spotify only switches when it reopens its sound) gets nudged: its cable is switched off and straight back on so it reopens on your speakers.
-The log now notes where each app was sent when streaming mode switches.
+Discord streams no longer hear anything from Unmusique. While Discord is open, Unmusique plays your channels through a small sound engine that runs as part of Discord, and Discord's stream always leaves out Discord's own sound. Your friends hear each app once, straight from the app, while you keep every EQ, with nothing to switch on or off.
+New switch on the Channels page: "Keep Unmusique out of Discord streams" (on by default). If the engine can't start on a PC, streaming mode takes over like before.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
