@@ -93,7 +93,8 @@ static class UnmusiqueHost {
 
     // If Unmusique can't even start (say a broken update), it fixes itself: it fetches the newest files from
     // GitHub, checks each one, puts them in place, and tries again. So a bad update can't lock you out.
-    static bool Repair(string dir) {
+    static bool Repair(string dir) { return Repair(dir, false); }
+    static bool Repair(string dir, bool onlyIfNewer) {
         try {
             System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;   // TLS 1.2
             var wc = new System.Net.WebClient(); wc.Headers["User-Agent"] = "Unmusique-repair";
@@ -114,7 +115,10 @@ static class UnmusiqueHost {
                 string have;
                 using (var sh = System.Security.Cryptography.SHA256.Create()) have = BitConverter.ToString(sh.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
                 if (have != want) return false;
-                File.WriteAllBytes(Path.Combine(dir, name), data); got++;
+                string local = Path.Combine(dir, name), mine = "";
+                try { using (var sh2 = System.Security.Cryptography.SHA256.Create()) mine = BitConverter.ToString(sh2.ComputeHash(File.ReadAllBytes(local))).Replace("-", "").ToLowerInvariant(); } catch { }
+                if (mine == want) { if (!onlyIfNewer) got++; continue; }
+                File.WriteAllBytes(local, data); got++;
             }
             return got > 0;
         } catch { return false; }
@@ -129,6 +133,11 @@ static class UnmusiqueHost {
             catch (ParseException) {
                 // the script itself is broken: repair from GitHub and start again
                 if (!Repair(dir)) throw;
+                Run(script);
+            }
+            catch (Exception) {
+                // it broke while starting: if GitHub has something newer, put it in and start again
+                if (!Repair(dir, true)) throw;
                 Run(script);
             }
             return 0;
@@ -172,7 +181,7 @@ function Update-Shortcuts {
     try { Set-ItemProperty -Path $UninstallKey -Name 'DisplayIcon' -Value ($ExePath + ',0') -ErrorAction Stop } catch {}
 }
 
-$LauncherVer = '2'
+$LauncherVer = '3'
 $LauncherMark = Join-Path $AppDir 'launcher.ver'
 function Test-LauncherOld { try { return ((Get-Content -Path $LauncherMark -Raw -ErrorAction Stop).Trim() -ne $LauncherVer) } catch { return $true } }
 try { Remove-Item -LiteralPath (Join-Path $AppDir 'Unmusique.old.exe') -Force -ErrorAction SilentlyContinue } catch {}
@@ -1054,15 +1063,15 @@ $xaml = @'
                   <Border x:Name="SourceBadge" CornerRadius="13" Background="#8C0B0B0E" Height="30" Padding="11,0,12,0" Opacity="0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                       <TextBlock x:Name="SourceIcon" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="11.5" Foreground="#C9C6D4" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                      <TextBlock x:Name="SourceText" Text="" Foreground="#F4F4F8" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="SourceText" Text="" Foreground="#F4F4F8" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" MaxWidth="120" TextTrimming="CharacterEllipsis"/>
                       <TextBlock x:Name="SourceSwitch" Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#C9C6D4" VerticalAlignment="Center" Margin="7,1,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                   </Border>
-                  <Button x:Name="VideoBtn" Style="{StaticResource Chip}" Background="#8C0B0B0E" Height="30" Margin="6,0,0,0" Padding="10,0,12,0" Visibility="Collapsed"
+                  <Button x:Name="VideoBtn" Style="{StaticResource Chip}" Background="#8C0B0B0E" Height="26" MinWidth="26" Margin="5,2,0,0" Padding="7,0,7,0" Visibility="Collapsed" VerticalAlignment="Top"
                           ToolTip="Watch this video right here in the card">
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="&#xE714;" FontFamily="{StaticResource Icons}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                      <TextBlock x:Name="VideoBtnText" Text="Watch" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                      <TextBlock Text="&#xE714;" FontFamily="{StaticResource Icons}" FontSize="10.5" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="VideoBtnText" Text="" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,0,0"/>
                     </StackPanel>
                   </Button>
                 </StackPanel>
@@ -1557,7 +1566,7 @@ $xaml = @'
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
 $UI = @{}
 foreach ($n in 'MiniBtn','VideoTools','HideBrowserBtn','ArtShade','ArtButtons','PopOutBtn','VideoBtn','VideoLayer','VideoImg','VideoStatus','ProfileBtn','ProfileIcon','ProfileIconY','ProfileText','ProfileTextY','PaletteBtn','AccentPopup','AccentSwatches','AlbumAccentBtn','CustomAccentBtn','SeekBg','SeekThumbScale','VolBg','VolThumb','VolThumbScale','PreBg','PreThumbScale','Backdrop','Backdrop2','Shade','WinGrid','Shell','ShellClip','Tint','TintA','TintB','PillLayer','PillArtBox','PillArt','PillTitle','PillArtist','PillBars',
-               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceRow','VideoBtnText','EqTargets','EqChanRow','LyricsBtn','EqBtn',
+               'CardLayer','PlayerView','PlayerX','ArtBox','ArtBack','ArtFront','ArtBlur','ArtMark','Viz','SourceText','SourceBadge','SourceIcon','SourceSwitch','SourceRow','VideoBtnText','EqTargets','EqChanRow','LyricsBtn','EqBtn',
                'CardLyric','CardTitle','CardArtist','SeekTrack','SeekFill','SeekThumb','PosText','DurText',
                'PlayGlow','ShuffleBtn','SmartBadge','PrevBtn','PlayBtn','NextBtn','RepeatBtn','RepeatBadge','MuteIcon','VolTrack','VolFill','VolLabel',
                'WingHost','SetSearch','SetSearchHint','SetSearchClear','SetSearchBox','SetPage','SetNoMatch','SetTopHead','SetTopCardBox','SetTopCard','SetFontHead','AppEqView','AppEqX','AppEqBackBtn','AppEqMark','AppEqScroll','AppEqList','AppEqPill','AppEqPillText','AppEqPillY','AppEqPillMark','AppEqPillGlow','LogsBtn','LogsIcon','CommView','CommX','CommBackBtn','CommSub','CommScroll','CommList','VersionTag','CreditRow','CreditY','CreditName','UpdPill','UpdPillY','UpdMark','UpdMarkFill','UpdMarkRot','UpdMarkGlow','UpdPillText','UpdDot','UpdDotGlow','NewsView','NewsX','NewsBackBtn','NewsMark','NewsTitle','NewsList','VolTrack','InfoBtn','InfoView','InfoX','InfoBackBtn','InfoList','LyricSwatches','SetScroll','SetMore','SetBtn','SetView','SetX','SetBackBtn','SetPreview','FontChips','AddFontBtn','SetNote','EqExpandBtn','EqView','EqX','BackBtn','EqSwitch','EqKnob','EqDot','EqStatus','Graph','PreTrack','PreFill','PreThumb','PreText',
@@ -2733,7 +2742,9 @@ $SourceIcons = @{ Spotify = [string][char]0xE8D6; Browser = [string][char]0xE774
 function Update-VideoBtn([bool]$isB) {
     $show = ($isB -or $VideoOn -or $PopOpen)
     $UI.VideoBtn.Visibility = $(if ($show) { 'Visible' } else { 'Collapsed' })
-    $UI.VideoBtnText.Text = $(if ($VideoOn -or $PopOpen) { 'Video on' } else { 'Watch' })
+    # just the icon, so the badge and switcher have room; it says "On" while the video is showing
+    $UI.VideoBtnText.Text = $(if ($VideoOn -or $PopOpen) { 'On' } else { '' })
+    $UI.VideoBtnText.Margin = $(if ($VideoOn -or $PopOpen) { New-Object Windows.Thickness(5, 0, 0, 0) } else { New-Object Windows.Thickness(0) })
 }
 function Update-Source([switch]$Force) {
     if (-not $M.App) { $UI.SourceText.Text = ''; Anim $UI.SourceBadge $OP 0 200; return }
@@ -8573,6 +8584,9 @@ $window.Add_PreviewMouseWheel({ param($src, $e)
 # no dotted focus rectangles anywhere (they showed up as stray dashed lines over the widget)
 $noFocusBox = [Windows.Input.KeyboardFocusChangedEventHandler]{ param($src, $e) try { if ($e.NewFocus -is [Windows.FrameworkElement]) { $e.NewFocus.FocusVisualStyle = $null } } catch {} }
 $window.AddHandler([Windows.Input.Keyboard]::PreviewGotKeyboardFocusEvent, $noFocusBox)
+$window.Dispatcher.add_UnhandledException({ param($src, $e)
+    try { Write-Log 'error' ($e.Exception.Message + ' | ' + ($e.Exception.ErrorRecord.InvocationInfo.PositionMessage -replace '\s+', ' ')) } catch {}
+    $e.Handled = $true })
 $window.Add_PreviewKeyDown({ param($src, $e)
     # typing in any box (search, preset name, profile...) never triggers the shortcuts
     if ([Windows.Input.Keyboard]::FocusedElement -is [Windows.Controls.Primitives.TextBoxBase]) { return }
@@ -9402,10 +9416,13 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.22.0'
+$AppVersion = '1.22.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Pick which player the widget shows: click the player badge on the album art (like "Spotify") to choose between everything that has audio open (Spotify, a browser, Media Player...). The one you pick takes over the front: its cover and colours, title, lyrics, and the play, skip, shuffle and repeat buttons. "Automatic" goes back to choosing by itself, and it switches back on its own if that player closes. A small arrow on the badge shows when there's more than one to choose from.
+Fixed Unmusique not starting in 1.22.0 ("The property Visibility cannot be found").
+The player badge switcher is back on the album art: click it to swap between Spotify, SoundCloud in your browser and anything else playing.
+The browser video button is now a small icon, so the badge and the switcher never get crammed.
+A mistake in one button can no longer close the whole app, and if Unmusique ever fails to start, it fetches a fixed version by itself.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

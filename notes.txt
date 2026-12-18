@@ -1,2 +1,5 @@
-tags: player
-Pick which player the widget shows: click the player badge on the album art (like "Spotify") to choose between everything that has audio open (Spotify, a browser, Media Player...). The one you pick takes over the front: its cover and colours, title, lyrics, and the play, skip, shuffle and repeat buttons. "Automatic" goes back to choosing by itself, and it switches back on its own if that player closes. A small arrow on the badge shows when there's more than one to choose from.
+tags: fixes, player
+Fixed Unmusique not starting in 1.22.0 ("The property Visibility cannot be found").
+The player badge switcher is back on the album art: click it to swap between Spotify, SoundCloud in your browser and anything else playing.
+The browser video button is now a small icon, so the badge and the switcher never get crammed.
+A mistake in one button can no longer close the whole app, and if Unmusique ever fails to start, it fetches a fixed version by itself.
