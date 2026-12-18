@@ -8780,9 +8780,10 @@ $Designs = [ordered]@{
                    Own = @{ C = '#F5AFC6'; Line = '#FFF7FA'; Edge = '#FFFFFF'; Glow = '#FF9DC0' } }
     ciao      = @{ Label = 'Ciao'; Body = $markBmp; Mask = $markBmp; Size = 46; RingBody = (Load-Design 'design-ciao-ring-body.png'); RingLine = (Load-Design 'design-ciao-ring-line.png')
                    Own = @{ C = '#EEECF2'; Ring = '#ECE8E2'; RingLine = '#16140F'; Glow = '#E8E0D2' } }
-    # drawn by 40: the spiral eye, on its paper, in red pencil
-    sisterhood = @{ Label = 'Sisterhood'; Body = (Load-Design 'design-sisterhood-body.png'); Line = (Load-Design 'design-sisterhood-line.png'); Mask = (Load-Design 'design-sisterhood-body.png'); Size = 84
-                   Own = @{ C = '#E9DCCB'; Line = '#7B1A33'; Glow = '#B3304F' } }
+    # drawn by 40: the spiral eye in red pencil
+    # just the line art, nothing behind it: the pencil strokes take the logo colour (red in the drawing's own colours)
+    sisterhood = @{ Label = 'Sisterhood'; Body = (Load-Design 'design-sisterhood-body.png'); Mask = (Load-Design 'design-sisterhood-body.png'); Size = 100
+                   Own = @{ C = '#9E1F40'; Glow = '#B3304F' } }
 }
 function Get-Design {
     $dz = $Designs[[string]$S.LogoDesign]
@@ -9425,10 +9426,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.23.0'
+$AppVersion = '1.23.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New minimized logo style: Sisterhood, the spiral eye drawn by 40, in red pencil on paper (Settings > Minimized logo > Style). It starts in the drawing's own colours, and like the others you can tint it, change the finish and glow, and it pulses with the music.
+Sisterhood is now just the eye's line art, with nothing behind it: no circle and no paper, only 40's pencil strokes floating on your desktop, fading softly at the edges.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

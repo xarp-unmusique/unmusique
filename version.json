@@ -1,5 +1,5 @@
 {
-  "version": "1.23.0",
+  "version": "1.23.1",
   "notes": "logo",
   "tags": [
     "logo"
@@ -8,16 +8,15 @@
     "Uninstall.ps1": "f846b37b8c53d90342ebf8b865863e22d165269fb2af0487edae8f1487912d1e",
     "Uninstall.vbs": "584f4bc40ab70494fee38d9da9620d61314b66c7889a7101afa04db707b8eb80",
     "Unmusique.ico": "f755ac3117f1139cca14cf6058bf116805d48e8837dfeb9e72299cdc833ca229",
-    "Unmusique.ps1": "523fd9ee7cf466a1b273d9141df26f60ce8d13b462e8736ef27f865f9ba07957",
+    "Unmusique.ps1": "1272660d32044ac7c8d700a71b9d2afb0530b48a3ffa9dd63c65934ff78ba501",
     "Unmusique.vbs": "175a41756a342cb9b3671ca9d23d71d1e39b2aad3789fa5807653d8d95241874",
-    "changelog.json": "c783ce6e67920e2baf6d99d1c7fda9f4ed811ac04e6c7bab407a17a0530618da",
+    "changelog.json": "4124307760d36df4446ea826455aae9e27cb6b319bfd98d8f2fb821ce0f09d81",
     "design-amor-body.png": "1276db3f09847ea90bc13918e6e369e35a324acb31f46ce1d75197ceafe27b1d",
     "design-amor-line.png": "00a28aacb3f0eff5f69b22f3e8bfd836b13c3ae38fc47742f993bd53c762d92b",
     "design-amor-mask.png": "622d15ca23f8f8f2cdcbe15e3e89d134e82ffea9d34015161e6f2980edda8cb5",
     "design-ciao-ring-body.png": "fd56a3afc1814f4917b2ef8bd43b7b8ee0da596f573d90d219b2b2905ec0de17",
     "design-ciao-ring-line.png": "7c8828cceec8746b56f5da3959184db092fa5cbbab8029a5aca22c211aeb7d89",
-    "design-sisterhood-body.png": "b205e8ded0a10b576f2438c73a470c23f9587bb4c4837a0eddf650fdf7612062",
-    "design-sisterhood-line.png": "06dca26a7dae77d6659102484ef3d161dfde5db39e07fcf11e1fbfb0bd5c1d09",
+    "design-sisterhood-body.png": "e913fc924a5699ec3ae47f313814bb5fa842a4be2860eb22f37e71181c89d1c7",
     "design-vanille-edge.png": "88270965cda6ff26b9b4635c35b889dc775e9c45429d5211b6c861be9b50076a",
     "design-vanille-mask.png": "88270965cda6ff26b9b4635c35b889dc775e9c45429d5211b6c861be9b50076a",
     "logo.png": "6991aadd3672a85286caccfdef82cc3526a1bc43cf4646fbf9f563dc269da489",

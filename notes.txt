@@ -1,2 +1,2 @@
 tags: logo
-New minimized logo style: Sisterhood, the spiral eye drawn by 40, in red pencil on paper (Settings > Minimized logo > Style). It starts in the drawing's own colours, and like the others you can tint it, change the finish and glow, and it pulses with the music.
+Sisterhood is now just the eye's line art, with nothing behind it: no circle and no paper, only 40's pencil strokes floating on your desktop, fading softly at the edges.
