@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.22.0",
+  "date": "2026-12-17",
+  "tags": "player",
+  "notes": [
+   "Pick which player the widget shows: click the player badge on the album art (like \"Spotify\") to choose between everything that has audio open (Spotify, a browser, Media Player...). The one you pick takes over the front: its cover and colours, title, lyrics, and the play, skip, shuffle and repeat buttons. \"Automatic\" goes back to choosing by itself, and it switches back on its own if that player closes. A small arrow on the badge shows when there's more than one to choose from."
+  ]
+ },
+ {
   "version": "1.21.5",
   "date": "2026-12-17",
   "tags": "eq, fixes",

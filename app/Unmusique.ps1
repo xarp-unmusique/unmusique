@@ -1055,6 +1055,7 @@ $xaml = @'
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                       <TextBlock x:Name="SourceIcon" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="11.5" Foreground="#C9C6D4" VerticalAlignment="Center" Margin="0,0,7,0"/>
                       <TextBlock x:Name="SourceText" Text="" Foreground="#F4F4F8" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="SourceSwitch" Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#C9C6D4" VerticalAlignment="Center" Margin="7,1,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                   </Border>
                   <Button x:Name="VideoBtn" Style="{StaticResource Chip}" Background="#8C0B0B0E" Height="30" Margin="6,0,0,0" Padding="10,0,12,0" Visibility="Collapsed"
@@ -2671,7 +2672,7 @@ function Build-SetMoreNow {
 # ------------------------------------------------------------------ now playing (Windows media controls)
 $M = @{ Mgr = $null; Sess = $null; Key = ''; Title = ''; Artist = ''; App = ''; Proc = ''; Source = ''
         PosBase = 0.0; PosAt = [DateTime]::Now; RawPos = -1.0; RawAt = [DateTime]::MinValue; RawPlaying = $false; Dur = 0.0; Playing = $false; Shuffle = $false; Repeat = 0
-        SeekDrag = $false; SeekPreview = -1.0; SeekSentAt = [DateTime]::MinValue; VolDrag = $false; PreDrag = $false; AppVol = $false; Vol = 0.5; ShuffleMode = ''
+        SeekDrag = $false; PinApp = ''; SessCount = 0; SeekPreview = -1.0; SeekSentAt = [DateTime]::MinValue; VolDrag = $false; PreDrag = $false; AppVol = $false; Vol = 0.5; ShuffleMode = ''
         CanShuffle = $false; CanRepeat = $false; ModeHold = [DateTime]::MinValue; ArtTries = 0 }
 
 $WinRtAsTask = $null
@@ -2741,14 +2742,50 @@ function Update-Source([switch]$Force) {
     $lbl = $(if ($site) { $site } else { [string]$M.App })
     $M.Source = $lbl
     Update-VideoBtn $isB
+    $UI.SourceSwitch.Visibility = $(if ([int]$M.SessCount -gt 1 -or $M.PinApp) { 'Visible' } else { 'Collapsed' })
     if ($UI.SourceText.Text -eq $lbl -and -not $Force) { return }
     $UI.SourceText.Text = $lbl
     $UI.SourceIcon.Text = $(if ($site -in 'YouTube', 'Twitch', 'Netflix', 'Kick') { $SourceIcons.Video } elseif ($isB -and -not $site) { $SourceIcons.Browser } else { $SourceIcons.Other })
-    $UI.SourceBadge.ToolTip = $(if ($site) { 'Playing on ' + $site + ' in ' + $M.App } else { 'Playing in ' + $M.App })
+    $UI.SourceBadge.ToolTip = $(if ($site) { 'Playing on ' + $site + ' in ' + $M.App } else { 'Playing in ' + $M.App }) + "`nClick to pick which player to show and control" + $(if ($M.PinApp) { ' (picked by you)' } else { '' })
     $UI.ArtBox.ToolTip = $UI.SourceBadge.ToolTip
     if (-not $M.Artist) { $UI.PillArtist.Text = $lbl; $UI.CardArtist.Text = $lbl }
     Keys $UI.SourceBadge $OP @(@(0, 0), @(320, 1, 'Soft'))
 }
+# switch which player the widget shows (and controls: play, skip, shuffle, repeat, art, lyrics). With more than one
+# player open, the badge on the art gets a small arrow; click it to pick. "Automatic" goes back to choosing by itself.
+$UI.SourceBadge.Cursor = [Windows.Input.Cursors]::Hand
+$SrcPop = New-Object Windows.Controls.Primitives.Popup
+$SrcPop.AllowsTransparency = $true; $SrcPop.StaysOpen = $false; $SrcPop.Placement = 'Bottom'; $SrcPop.PlacementTarget = $UI.SourceBadge; $SrcPop.VerticalOffset = 6
+function Show-SourcePicker {
+    if (-not $M.Mgr) { return }
+    $list = @(); try { $list = @($M.Mgr.GetSessions() | Where-Object { $_ }) } catch {}
+    $box = New-Object Windows.Controls.Border; $box.CornerRadius = New-Object Windows.CornerRadius(14); $box.Background = Brush '#F2141318'; $box.BorderBrush = Brush '#26FFFFFF'; $box.BorderThickness = New-Object Windows.Thickness(1); $box.Padding = New-Object Windows.Thickness(6)
+    $sh = New-Object Windows.Media.Effects.DropShadowEffect; $sh.BlurRadius = 18; $sh.ShadowDepth = 4; $sh.Opacity = 0.5; $box.Effect = $sh
+    $sp = New-Object Windows.Controls.StackPanel; $sp.MinWidth = 210; $box.Child = $sp
+    $hd = New-Object Windows.Controls.TextBlock; $hd.Text = 'SHOW AND CONTROL'; $hd.Foreground = Brush '#77747F'; $hd.FontSize = 10; $hd.FontWeight = [Windows.FontWeights]::SemiBold; $hd.Margin = New-Object Windows.Thickness(8, 4, 0, 6); [void]$sp.Children.Add($hd)
+    $rows = @(@{ Id = ''; Name = 'Automatic'; Sub = 'Music first, whatever''s playing'; Play = $false })
+    foreach ($c in $list) {
+        $id = [string]$c.SourceAppUserModelId; $inf = App-Info $id
+        $ti = ''; try { $pp0 = Wait-WinRT ($c.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]); if ($pp0) { $ti = [string]$pp0.Title + $(if ($pp0.Artist) { '  ' + [char]0x00B7 + '  ' + $pp0.Artist } else { '' }) } } catch {}
+        $pl = $false; try { $pl = ($c.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing') } catch {}
+        $rows += @{ Id = $id; Name = $inf.Name; Sub = $(if ($ti) { $ti } else { 'Nothing playing' }); Play = $pl }
+    }
+    foreach ($r in $rows) {
+        $on = $(if ($r.Id) { [string]$M.PinApp -eq $r.Id } else { -not $M.PinApp })
+        $b = New-Object Windows.Controls.Border; $b.CornerRadius = New-Object Windows.CornerRadius(9); $b.Padding = New-Object Windows.Thickness(10, 6, 10, 6); $b.Margin = New-Object Windows.Thickness(0, 0, 0, 2); $b.Cursor = [Windows.Input.Cursors]::Hand; $b.Tag = $r.Id
+        $b.Background = Brush $(if ($on) { '#22FFFFFF' } else { '#00FFFFFF' })
+        $rg = New-Object Windows.Controls.StackPanel
+        $t1 = New-Object Windows.Controls.TextBlock; $t1.Text = $r.Name + $(if ($r.Play) { '   ' + [char]0x25CF } else { '' }); $t1.Foreground = Brush $(if ($on) { (Acc) } else { '#F4F4F8' }); $t1.FontSize = 12.5; $t1.FontWeight = [Windows.FontWeights]::SemiBold
+        $t2 = New-Object Windows.Controls.TextBlock; $t2.Text = $r.Sub; $t2.Foreground = Brush '#8D8A98'; $t2.FontSize = 10.5; $t2.TextTrimming = 'CharacterEllipsis'; $t2.MaxWidth = 230
+        [void]$rg.Children.Add($t1); [void]$rg.Children.Add($t2); $b.Child = $rg
+        $b.Add_MouseEnter({ param($src, $e) if ($src.Background.Color.A -lt 0x22) { $src.Background = Brush '#14FFFFFF' } })
+        $b.Add_MouseLeave({ param($src, $e) if ($src.Background.Color.A -lt 0x22) { $src.Background = Brush '#00FFFFFF' } })
+        $b.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; $M.PinApp = [string]$src.Tag; $SrcPop.IsOpen = $false; $M.Key = ''; Poll-Media; Update-Source -Force })
+        [void]$sp.Children.Add($b)
+    }
+    $SrcPop.Child = $box; $SrcPop.IsOpen = $true
+}
+$UI.SourceBadge.Add_MouseLeftButtonDown({ param($src, $e) $e.Handled = $true; Show-SourcePicker })
 $srcTimer = New-Object Windows.Threading.DispatcherTimer
 $srcTimer.Interval = [TimeSpan]::FromSeconds(3)
 $srcTimer.Add_Tick({ try { if ($M.App -and $S.Expanded -and ([string]$M.Proc).ToLowerInvariant() -match $BrowserIds) { Update-Source } } catch {} })
@@ -2929,6 +2966,12 @@ function Set-Nothing {
 # Order: music app playing > browser playing > music app paused > browser paused. Ties keep whatever is already shown.
 $BrowserIds = 'chrome|msedge|firefox|opera|brave|vivaldi|arc|librewolf|waterfox|zen|thorium|yandex|iexplore|browser'
 function Pick-Session($mgr) {
+    $all0 = @(); try { $all0 = @($mgr.GetSessions() | Where-Object { $_ }) } catch {}
+    $M.SessCount = $all0.Count
+    if ($M.PinApp) {
+        foreach ($c0 in $all0) { if ([string]$c0.SourceAppUserModelId -eq [string]$M.PinApp) { return $c0 } }
+        $M.PinApp = ''   # that player closed: back to choosing automatically
+    }
     if (-not $S.MusicFirst) { try { return $mgr.GetCurrentSession() } catch { return $null } }
     $best = $null; $bestRank = -1
     $sysSess = $null; try { $sysSess = $mgr.GetCurrentSession() } catch {}
@@ -9359,10 +9402,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.21.5'
+$AppVersion = '1.22.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Keep it simple: Master now always shapes everything you hear. While Spotify or a browser plays, its own EQ is added on top of Master (before, it replaced Master, so Master seemed to stop working whenever Spotify played). The status line says what you're hearing.
+Pick which player the widget shows: click the player badge on the album art (like "Spotify") to choose between everything that has audio open (Spotify, a browser, Media Player...). The one you pick takes over the front: its cover and colours, title, lyrics, and the play, skip, shuffle and repeat buttons. "Automatic" goes back to choosing by itself, and it switches back on its own if that player closes. A small arrow on the badge shows when there's more than one to choose from.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
