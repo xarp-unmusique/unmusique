@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.25.2",
+  "date": "2026-12-18",
+  "tags": "channels, games",
+  "notes": [
+   "Turning up Game's EQ or preamp no longer makes Discord (or Spotify and Browser) louder: while a game is playing, the other channels are turned down by the same amount Game is boosted, so they stay at the volume you set."
+  ]
+ },
+ {
   "version": "1.25.1",
   "date": "2026-12-18",
   "tags": "channels, games",

@@ -820,6 +820,7 @@ function Apply-Eq {
     if ($devG) { $lines += 'Device: all' }
     try { [IO.File]::WriteAllText($boostPath, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) } catch {}
     try { Push-AllEq } catch {}
+    if ($GameLive -and $gameCompSoon) { $gameCompSoon.Stop(); $gameCompSoon.Start() }
 }
 function Save-State {
     try {
@@ -5454,7 +5455,7 @@ function Push-ChanEq([string]$cn) {
     $pr = $S.Profiles[$cn]; $gd = New-Object double[] 10; $pre = 0.0; $sh = 0.0
     if ($pr.On) { for ($i = 0; $i -lt 10; $i++) { $gd[$i] = [double]$pr.Gains[$i] }; $pre = [double]$pr.Preamp; if ($pr.Bass) { $sh = [double]$BassGain } }
     [UmRoute]::SetEq($cn, $Freqs, $gd, [double]$BandQ, $pre, [double]$BassFc, $sh)
-    [UmRoute]::SetLevel($cn, [double]$pr.Vol, [bool]$pr.Mute)
+    [UmRoute]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute)
 }
 function Push-AllEq { foreach ($cn in $ChanRouted) { try { Push-ChanEq $cn } catch {} } }
 # starts / stops each channel's path to match the settings
@@ -5594,7 +5595,7 @@ function Set-ChanLevel([string]$cn, [double]$vol, $mute) {
     if ($null -ne $vol -and $vol -ge 0) { $pr.Vol = [Math]::Max(0.0, [Math]::Min(1.0, $vol)) }
     if ($null -ne $mute) { $pr.Mute = [bool]$mute }
     if (Is-Direct $cn) { try { Apply-DirectVolumes -Force } catch {} }
-    if ($cn -eq 'Master') { $chanApply.Stop(); $chanApply.Start() } else { try { if ($RouteOk -and [UmRoute]::IsOn($cn)) { [UmRoute]::SetLevel($cn, [double]$pr.Vol, [bool]$pr.Mute) } } catch {} }
+    if ($cn -eq 'Master') { $chanApply.Stop(); $chanApply.Start() } else { try { if ($RouteOk -and [UmRoute]::IsOn($cn)) { [UmRoute]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute) } } catch {} }
     Queue-Save
 }
 $chanApply = New-Object Windows.Threading.DispatcherTimer
@@ -5658,6 +5659,25 @@ function Release-StrayApps {
 # through Unmusique's own output, so a Discord screen share doesn't pick up a second copy. Their volume slider sets
 # the apps' own volume instead (their EQ is off while direct).
 $GameLive = $false
+# Game's boost rides on everything coming out of your speakers while a game plays, so the other channels (Discord,
+# Spotify, Browser) are turned down by the same amount at that moment: they stay as loud as you set them
+function Game-Comp([string]$cn) {
+    if ($cn -eq 'Game' -or $cn -eq 'Master' -or -not $GameLive) { return 1.0 }
+    $gp0 = $S.Profiles['Game']; if (-not $gp0 -or -not $gp0.On) { return 1.0 }
+    $db = [double]$gp0.Preamp
+    # the voice / music range of the EQ (250 Hz to 4 kHz) is what you hear as "louder"
+    $sum = 0.0; for ($i = 3; $i -le 7; $i++) { $sum += [double]$gp0.Gains[$i] }; $db += $sum / 5.0
+    if ($gp0.Bass) { $db += 1.0 }
+    if ($db -le 0.05) { return 1.0 }
+    return [Math]::Pow(10, -$db / 20.0)
+}
+$gameCompSoon = New-Object Windows.Threading.DispatcherTimer
+$gameCompSoon.Interval = [TimeSpan]::FromMilliseconds(160)
+$gameCompSoon.Add_Tick({ $gameCompSoon.Stop(); Apply-GameComp })
+function Apply-GameComp {
+    try { Apply-DirectVolumes -Force } catch {}
+    foreach ($cn in $ChanRouted) { if ($cn -ne 'Game' -and $cn -ne 'Mic') { try { if ($RouteOk -and [UmRoute]::IsOn($cn)) { $pr = $S.Profiles[$cn]; [UmRoute]::SetLevel($cn, [double]$pr.Vol * (Game-Comp $cn), [bool]$pr.Mute) } } catch {} } }
+}
 # is a game making sound right now (on the Game channel)?
 function Update-GameLive {
     $live = $false
@@ -5669,6 +5689,7 @@ function Update-GameLive {
         $script:GameLive = $live
         Write-Log 'eq' $(if ($live) { 'a game is playing: Game''s EQ is on' } else { 'no game playing: Game''s EQ is off' })
         try { Apply-Eq } catch {}
+        Apply-GameComp
     }
 }
 function Is-Direct([string]$cn) { return ($cn -in 'Game', 'Chat' -and $S.Direct -and [bool]$S.Direct[$cn]) }
@@ -5678,7 +5699,7 @@ function Apply-DirectVolumes([switch]$Force) {
     if (-not $S.Channels -or -not $RouteOk) { return }
     foreach ($it in @(Get-ChanSessions)) {
         $cn = [string]$it.Chan; if (-not (Is-Direct $cn)) { continue }
-        $pr = $S.Profiles[$cn]; $v = $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol })
+        $pr = $S.Profiles[$cn]; $v = $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol * (Game-Comp $cn) })
         $k = $it.Proc.ToLowerInvariant()
         if (-not $Force -and $DirVolSet.ContainsKey($k) -and [Math]::Abs([double]$DirVolSet[$k] - $v) -lt 0.001) { continue }
         try { if ([UmRoute]::SetAppVolume($it.Proc, [float]$v)) { $DirVolSet[$k] = $v } } catch {}
@@ -9518,10 +9539,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.25.1'
+$AppVersion = '1.25.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Game's EQ, preamp (louder than 100%) and bass boost work again, still with no delay: while a game is playing, they are added on top of Master in Equalizer APO itself instead of going through Unmusique's own path. They switch on by themselves when a game makes sound and off when it stops. While they're on, they also shape anything else you hear at that time.
+Turning up Game's EQ or preamp no longer makes Discord (or Spotify and Browser) louder: while a game is playing, the other channels are turned down by the same amount Game is boosted, so they stay at the volume you set.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
