@@ -5669,7 +5669,6 @@ function Update-Routes {
         }
         if ((Is-Direct $cn) -and $cab) {
             $selfPick = @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cab) } | ForEach-Object { ([string]$_).Split('|')[0] })
-            if ($S.StreamMode) { if ($selfPick.Count -and -not $DirectWarned[$cn]) { $DirectWarned[$cn] = $true; Set-Note ((Get-AppName $selfPick[0]) + ' is set to ' + (Cable-NameFor $cn) + ' in its own settings, so it''s silent while streaming. Set its output to Default there.') }; $selfPick = @() }
             if (-not $selfPick.Count) { $cab = ''; $DirectSince.Remove($cn) } elseif (-not $DirectSince[$cn]) { $DirectSince[$cn] = [DateTime]::Now }
             elseif (-not $DirectWarned[$cn] -and $DirectSince[$cn] -and ([DateTime]::Now - $DirectSince[$cn]).TotalSeconds -gt 12) {
                 $DirectWarned[$cn] = $true
@@ -5740,7 +5739,8 @@ function Ensure-RealDefault {
 }
 $BrowserDefSet = $false
 # where "Speakers" is for an app: with Browser holding the default, your real speakers by name; otherwise just the default
-function Speaker-Target { if (Browser-Default) { return [string](Get-Physical) } return '' }
+# (while streaming too: an app is moved by naming the device, since clearing its pick doesn't move it while it plays)
+function Speaker-Target { if ((Browser-Default) -or ($S.Channels -and $S.StreamMode)) { return [string](Get-Physical) } return '' }
 # "Other apps go to Aux": the Aux cable becomes Windows' default output while Unmusique runs (put back when it closes)
 $AuxSet = $false
 $SpareQuiet = @{}
@@ -5885,20 +5885,31 @@ function Is-Direct([string]$cn) {
 }
 function Set-StreamMode([bool]$on) {
     $S.StreamMode = $on; Queue-Save
-    try { Update-Routes } catch {}
-    # every app goes to where its channel now lives (your speakers while streaming, its cable after)
+    $DirVolSet.Clear()
+    # the order keeps sound playing the whole time: going live, apps move to your speakers first and then their
+    # channel paths stop; afterwards the paths start first and then the apps move back onto them
+    if ($on) { Move-ChanApps; try { Update-Routes } catch {} }
+    else { try { Update-Routes } catch {}; Move-ChanApps }
+    if ($on) { try { Apply-DirectVolumes -Force } catch {} }
+    else { foreach ($it in @(Get-ChanSessions)) { if (-not (Is-Direct ([string]$it.Chan))) { try { [void][UmRoute]::SetAppVolume($it.Proc, [float]1.0) } catch {} } } }
+    # check again shortly: an app that didn't move gets another go, and its path is kept running (doubled on the
+    # stream is better than silent)
+    $streamRecheck.Stop(); $streamRecheck.Start()
+    Set-Note $(if ($on) { 'Streaming mode on: everything plays straight to your speakers, so your stream has no doubled audio' } else { 'Streaming mode off: channels are back to their own EQs' })
+    try { Refresh-PerApp } catch {}
+}
+# every app with sound goes to where its channel lives right now (your speakers while streaming, its cable after)
+function Move-ChanApps {
     foreach ($it in @(Get-ChanSessions)) {
         $k = $it.Proc.ToLowerInvariant()
         $w = $(if ($S.UserPicked -and $S.UserPicked.ContainsKey($k)) { [string]$S.UserPicked[$k] } else { Guess-Channel $it.Proc })
         if ($w -eq '*speakers') { $w = '' }
-        if ($w -and (Chan-On $w)) { [void](Assign-App $it.Proc $w) }
+        if ($w -and (Chan-On $w)) { try { [void](Assign-App $it.Proc $w) } catch {} }
     }
-    if (-not $on) { foreach ($it in @(Get-ChanSessions)) { if (-not (Is-Direct ([string]$it.Chan))) { try { [void][UmRoute]::SetAppVolume($it.Proc, [float]1.0) } catch {} } } }
-    $DirVolSet.Clear()
-    try { Update-Routes } catch {}
-    Set-Note $(if ($on) { 'Streaming mode on: everything plays straight to your speakers, so your stream has no doubled audio' } else { 'Streaming mode off: channels are back to their own EQs' })
-    try { Refresh-PerApp } catch {}
 }
+$streamRecheck = New-Object Windows.Threading.DispatcherTimer
+$streamRecheck.Interval = [TimeSpan]::FromMilliseconds(2500)
+$streamRecheck.Add_Tick({ $streamRecheck.Stop(); try { $SessSync.Kick = $true; Move-ChanApps; Update-Routes; Apply-DirectVolumes -Force } catch {} })
 # the visualizer and Master's meter listen to your real speakers (with channels a cable can be Windows' default
 # output, and that cable only carries part of what you hear)
 function Update-MeterDevice {
@@ -5907,7 +5918,8 @@ function Update-MeterDevice {
     try { if ([UmViz]::MeterId -ne $id) { [UmViz]::MeterId = $id } } catch {}
 }
 # streaming mode turns itself on while you're live on Discord, and back off a little after you stop
-$StreamLiveAt = [DateTime]::MinValue
+# (after a restart while it was on by itself, give Discord a moment before deciding the stream is over)
+$StreamLiveAt = $(if ($S.StreamByAuto) { [DateTime]::Now.AddSeconds(10) } else { [DateTime]::MinValue })
 $StreamHeld = $false   # you switched it off yourself during this stream: leave it off until the stream ends
 function Update-StreamAuto {
     $SessSync.Auto = [bool]($S.Channels -and $S.StreamAuto)
@@ -5958,7 +5970,8 @@ function Assign-App([string]$proc, [string]$cn) {
     $dev = $(if ($cn -and -not (Is-Direct $cn)) { [string]$S[('Route' + $cn)] } else { Speaker-Target })
     # Browser rides Windows' default output, so a browser is sent to "default" (clearing any old pick that pinned it to
     # another cable), and follows the Browser cable from there
-    if ($cn -eq 'Browser' -and (Browser-Default)) { $dev = '' }
+    # (while streaming, browsers follow Windows' default too, which is then your real speakers)
+    if ($cn -eq 'Browser' -and ((Browser-Default) -or $S.StreamMode)) { $dev = '' }
     if ($cn -and -not $dev -and -not (Is-Direct $cn) -and $cn -ne 'Browser') { Set-Note ('Pick a cable for ' + $cn + ' first'); return $false }
     $n = [UmRoute]::SetAppOutput($proc, $dev)
     if ($n -lt 0) { Set-Note 'Windows didn''t let Unmusique move that app. Use App volume settings instead.'; try { Start-Process 'ms-settings:apps-volume' } catch {}; return $false }
@@ -9793,16 +9806,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.0'
+$AppVersion = '1.27.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-No more doubled audio on Discord streams: streaming mode now turns itself on when you go live or share your screen on Discord, and back off after (you can still flip it yourself on the Channels page).
-Your Unmusique mic now goes into its cable privately, so a screen share can't record your voice a second time. The Mic card tells you if your cable doesn't allow it.
-Fixed sound being 6 dB quieter than without Unmusique: Equalizer APO's sample settings were still turned on, and Unmusique now cancels them out.
-The album visualizer and Master's meter now follow your real speakers, so they move with your music even when a channel cable is Windows' default output.
-Channel meters for Game, Chat and anything playing straight to your speakers now show only that channel's own apps (Discord's meter no longer moves with your music).
-A channel's Preamp now sets its volume even when it plays straight to your speakers.
-Cleaned up old unused code.
+Fixed Spotify and other apps going silent when streaming mode turned on. Apps now move to your speakers before their channel paths stop, and get moved by name so the switch takes effect while they're playing.
+While streaming, an app that stays on one of Unmusique's cables keeps playing instead of going silent (your stream may double just that app; the Channels page tells you which).
+Turning streaming mode off starts the channel paths first, then moves apps back, so there's no gap.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

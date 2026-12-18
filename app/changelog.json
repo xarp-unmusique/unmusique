@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.27.1",
+  "date": "2026-12-18",
+  "tags": "channels, discord, fixes",
+  "notes": [
+   "Fixed Spotify and other apps going silent when streaming mode turned on. Apps now move to your speakers before their channel paths stop, and get moved by name so the switch takes effect while they're playing.",
+   "While streaming, an app that stays on one of Unmusique's cables keeps playing instead of going silent (your stream may double just that app; the Channels page tells you which).",
+   "Turning streaming mode off starts the channel paths first, then moves apps back, so there's no gap."
+  ]
+ },
+ {
   "version": "1.27.0",
   "date": "2026-12-18",
   "tags": "channels, discord, fixes",

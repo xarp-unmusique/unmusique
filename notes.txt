@@ -1,8 +1,4 @@
 tags: channels, discord, fixes
-No more doubled audio on Discord streams: streaming mode now turns itself on when you go live or share your screen on Discord, and back off after (you can still flip it yourself on the Channels page).
-Your Unmusique mic now goes into its cable privately, so a screen share can't record your voice a second time. The Mic card tells you if your cable doesn't allow it.
-Fixed sound being 6 dB quieter than without Unmusique: Equalizer APO's sample settings were still turned on, and Unmusique now cancels them out.
-The album visualizer and Master's meter now follow your real speakers, so they move with your music even when a channel cable is Windows' default output.
-Channel meters for Game, Chat and anything playing straight to your speakers now show only that channel's own apps (Discord's meter no longer moves with your music).
-A channel's Preamp now sets its volume even when it plays straight to your speakers.
-Cleaned up old unused code.
+Fixed Spotify and other apps going silent when streaming mode turned on. Apps now move to your speakers before their channel paths stop, and get moved by name so the switch takes effect while they're playing.
+While streaming, an app that stays on one of Unmusique's cables keeps playing instead of going silent (your stream may double just that app; the Channels page tells you which).
+Turning streaming mode off starts the channel paths first, then moves apps back, so there's no gap.
