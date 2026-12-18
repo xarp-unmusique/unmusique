@@ -1,3 +1,4 @@
-tags: fixes
-Fixed the album visualizer and Master's meter staying flat with channels on: they now read your real speakers through Unmusique's audio engine.
-Fixed the Chat (Discord) meter moving with your music: apps that record what you hear (Discord's echo cancelling, Medal, OBS) report your whole output as their own level, so that's now ignored when another app is the one playing.
+tags: channels, discord, fixes
+Fixed Spotify still being doubled on Discord streams. Discord listening to your outputs while you stream made Unmusique think Discord was playing into the Spotify cable, so it kept that path running.
+When you go live, an app that doesn't follow the move to your speakers (Spotify only switches when it reopens its sound) gets nudged: its cable is switched off and straight back on so it reopens on your speakers.
+The log now notes where each app was sent when streaming mode switches.

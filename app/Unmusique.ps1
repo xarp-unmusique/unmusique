@@ -4977,6 +4977,21 @@ public static class UmRoute
         [PreserveSig] int GetProcessingPeriod(); [PreserveSig] int SetProcessingPeriod(); [PreserveSig] int GetShareMode(); [PreserveSig] int SetShareMode();
         [PreserveSig] int GetPropertyValue(); [PreserveSig] int SetPropertyValue();
         [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, int role);
+        [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string deviceId, int visible);
+    }
+    // switch a cable off and straight back on (what the Sound panel's Disable / Enable does). Apps playing into it have
+    // to reopen their sound, and then they go wherever Windows now sends them: the way to move apps that don't follow a
+    // change while they play (Spotify). Returns "" when it worked, else what went wrong.
+    public static string Nudge(string deviceId) {
+        try {
+            var pc = (IPolicyConfig)new PolicyConfigCo();
+            int h1 = pc.SetEndpointVisibility(deviceId, 0);
+            if (h1 != 0) return "off: 0x" + h1.ToString("X8");
+            Thread.Sleep(300);
+            int h2 = pc.SetEndpointVisibility(deviceId, 1);
+            for (int i = 0; i < 5 && h2 != 0; i++) { Thread.Sleep(200); h2 = pc.SetEndpointVisibility(deviceId, 1); }
+            return h2 == 0 ? "" : "on: 0x" + h2.ToString("X8");
+        } catch (Exception ex) { try { ((IPolicyConfig)new PolicyConfigCo()).SetEndpointVisibility(deviceId, 1); } catch { } return ex.Message; }
     }
     // one role only: 0 = games/system sounds, 1 = music & video, 2 = voice chat
     public static bool SetDefaultOutputRole(string deviceId, int role) {
@@ -5036,6 +5051,22 @@ public static class UmRoute
             } finally { if (h != IntPtr.Zero) WindowsDeleteString(h); }
         } catch { return -1; }
         return done;
+    }
+    // where Windows sends an app ("" = the default device)
+    public static string AppOutput(string procName) {
+        try {
+            IntPtr f = PolicyFactory(); if (f == IntPtr.Zero) return "";
+            var get = (GetPersistedFn)Marshal.GetDelegateForFunctionPointer(Slot(f, 26), typeof(GetPersistedFn));
+            foreach (var p in Process.GetProcessesByName(procName)) {
+                IntPtr h; if (get(f, (uint)p.Id, 0, 1, out h) != 0 || h == IntPtr.Zero) continue;
+                uint len; string s = Marshal.PtrToStringUni(WindowsGetStringRawBuffer(h, out len), (int)len); WindowsDeleteString(h);
+                if (string.IsNullOrEmpty(s)) continue;
+                int a = s.IndexOf("MMDEVAPI#", StringComparison.OrdinalIgnoreCase), b = s.LastIndexOf("#{", StringComparison.Ordinal);
+                if (a >= 0 && b > a) return s.Substring(a + 9, b - a - 9);
+                return s;
+            }
+        } catch { }
+        return "";
     }
     // every app that has sound open on any output: "process|deviceId" (one line per app and device)
     // apps with sound open: "process|device". Sessions that are playing come first; an app's idle leftovers on other
@@ -5733,6 +5764,9 @@ function Update-Routes {
         }
         if ((Is-Direct $cn) -and $cab) {
             $selfPick = @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cab) } | ForEach-Object { ([string]$_).Split('|')[0] })
+            # apps that record what you hear (Discord while you stream, Medal, OBS) show up on every output they listen
+            # to; that isn't them playing there (Discord counts on Chat only, where it can really be set to play)
+            $selfPick = @($selfPick | Where-Object { -not (Is-Recorder $_) -or ($cn -eq 'Chat' -and $_ -match '^discord') })
             if (-not $selfPick.Count) { $cab = ''; $DirectSince.Remove($cn) } elseif (-not $DirectSince[$cn]) { $DirectSince[$cn] = [DateTime]::Now }
             elseif (-not $DirectWarned[$cn] -and $DirectSince[$cn] -and ([DateTime]::Now - $DirectSince[$cn]).TotalSeconds -gt 12) {
                 $DirectWarned[$cn] = $true
@@ -5958,22 +5992,47 @@ function Set-StreamMode([bool]$on) {
     else { foreach ($it in @(Get-ChanSessions)) { if (-not (Is-Direct ([string]$it.Chan))) { try { [void][UmRoute]::SetAppVolume($it.Proc, [float]1.0) } catch {} } } }
     # check again shortly: an app that didn't move gets another go, and its path is kept running (doubled on the
     # stream is better than silent)
+    $script:StreamStep = 0; $script:DiagStart = [DateTime]::Now; $script:DiagAt = [DateTime]::MinValue
     $streamRecheck.Stop(); $streamRecheck.Start()
     Set-Note $(if ($on) { 'Streaming mode on: everything plays straight to your speakers, so your stream has no doubled audio' } else { 'Streaming mode off: channels are back to their own EQs' })
     try { Refresh-PerApp } catch {}
 }
 # every app with sound goes to where its channel lives right now (your speakers while streaming, its cable after)
-function Move-ChanApps {
+function Move-ChanApps([switch]$Quiet) {
     foreach ($it in @(Get-ChanSessions)) {
         $k = $it.Proc.ToLowerInvariant()
+        if (Is-Recorder $it.Proc) { continue }
         $w = $(if ($S.UserPicked -and $S.UserPicked.ContainsKey($k)) { [string]$S.UserPicked[$k] } else { Guess-Channel $it.Proc })
         if ($w -eq '*speakers') { $w = '' }
-        if ($w -and (Chan-On $w)) { try { [void](Assign-App $it.Proc $w) } catch {} }
+        if ($w -and (Chan-On $w)) {
+            $ok0 = $false; try { $ok0 = [bool](Assign-App $it.Proc $w) } catch {}
+            if (-not $Quiet) { $now0 = ''; try { $now0 = [UmRoute]::NameOfId([string][UmRoute]::AppOutput($it.Proc)) } catch {}; Write-Log 'stream' ($it.Proc + ' -> ' + $w + $(if ($ok0) { ' (set' } else { ' (not set' }) + '; Windows has it on ' + $(if ($now0) { $now0 } else { 'default' }) + ')') }
+        }
+    }
+}
+function Is-Recorder([string]$p) { return ($p -match '^(discord|medal|obs|streamlabs|nvcontainer|nvidia share)') }
+# going live: an app that still plays into its channel's cable a moment later didn't follow the move (Spotify only
+# picks up a new output when it reopens its sound), so its cable is switched off and on once to make it reopen
+function Nudge-Stuck {
+    if (-not $S.StreamMode -or -not $RouteOk) { return }
+    foreach ($cn in $ChanApp) {
+        $cab = [string]$S[('Route' + $cn)]; if (-not $cab -or -not (Is-Direct $cn)) { continue }
+        $stuck = @(Read-Sessions -OnlyPlaying | Where-Object { ([string]$_).EndsWith('|' + $cab) } | ForEach-Object { ([string]$_).Split('|')[0] } | Where-Object { -not (Is-Recorder $_) -and [string]$S.AppMap[$_.ToLowerInvariant()] -eq $cn })
+        if (-not $stuck.Count) { continue }
+        $r0 = 'error'; try { $r0 = [string][UmRoute]::Nudge($cab) } catch {}
+        Write-Log 'stream' ('still on ' + (Cable-NameFor $cn) + ': ' + ($stuck -join ', ') + '; switched the cable off and on ' + $(if ($r0) { 'failed: ' + $r0 } else { 'to move it' }))
     }
 }
 $streamRecheck = New-Object Windows.Threading.DispatcherTimer
 $streamRecheck.Interval = [TimeSpan]::FromMilliseconds(2500)
-$streamRecheck.Add_Tick({ $streamRecheck.Stop(); try { $SessSync.Kick = $true; Move-ChanApps; Update-Routes; Apply-DirectVolumes -Force } catch {} })
+$StreamStep = 0
+$streamRecheck.Add_Tick({ $streamRecheck.Stop(); try {
+    $script:StreamStep++
+    $SessSync.Kick = $true
+    if ($S.StreamMode -and $StreamStep -eq 1) { Move-ChanApps -Quiet; Nudge-Stuck; $streamRecheck.Start() }   # look once more after the nudge
+    else { Move-ChanApps -Quiet }
+    Update-Routes; Apply-DirectVolumes -Force
+} catch {} })
 # the visualizer and Master's meter listen to your real speakers (with channels a cable can be Windows' default
 # output, and that cable only carries part of what you hear)
 $MeterDev = ''
@@ -9907,11 +9966,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.5'
+$AppVersion = '1.27.6'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the album visualizer and Master's meter staying flat with channels on: they now read your real speakers through Unmusique's audio engine.
-Fixed the Chat (Discord) meter moving with your music: apps that record what you hear (Discord's echo cancelling, Medal, OBS) report your whole output as their own level, so that's now ignored when another app is the one playing.
+Fixed Spotify still being doubled on Discord streams. Discord listening to your outputs while you stream made Unmusique think Discord was playing into the Spotify cable, so it kept that path running.
+When you go live, an app that doesn't follow the move to your speakers (Spotify only switches when it reopens its sound) gets nudged: its cable is switched off and straight back on so it reopens on your speakers.
+The log now notes where each app was sent when streaming mode switches.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

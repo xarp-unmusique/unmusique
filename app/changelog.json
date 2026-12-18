@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.27.6",
+  "date": "2026-12-18",
+  "tags": "channels, discord, fixes",
+  "notes": [
+   "Fixed Spotify still being doubled on Discord streams. Discord listening to your outputs while you stream made Unmusique think Discord was playing into the Spotify cable, so it kept that path running.",
+   "When you go live, an app that doesn't follow the move to your speakers (Spotify only switches when it reopens its sound) gets nudged: its cable is switched off and straight back on so it reopens on your speakers.",
+   "The log now notes where each app was sent when streaming mode switches."
+  ]
+ },
+ {
   "version": "1.27.5",
   "date": "2026-12-18",
   "tags": "fixes",
