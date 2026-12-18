@@ -5110,8 +5110,29 @@ public static class UmRoute
     public static float AppVolume(string proc) {
         try { var v = FindAnywhere(proc); if (v == null) return -1f; float l; v.GetMasterVolume(out l); return l; } catch { return -1f; }
     }
+    // every sound stream the app has, on every device (Discord alone has several: voice, sounds, streams)
     public static bool SetAppVolume(string proc, float level) {
-        try { var v = FindAnywhere(proc); if (v == null) return false; Guid ctx = Guid.Empty; v.SetMasterVolume(level, ref ctx); return true; } catch { return false; }
+        bool any = false;
+        try {
+            IMMDeviceCollection col;
+            if (Enum().EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out col) != 0) return false;
+            int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++) {
+                IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                object o; Guid g = IID_SessMgr2;
+                if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
+                IAudioSessionEnumerator en; if (((IAudioSessionManager2)o).GetSessionEnumerator(out en) != 0) continue;
+                int m; en.GetCount(out m);
+                for (int j = 0; j < m; j++) {
+                    IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
+                    uint pid; s.GetProcessId(out pid); if (pid == 0) continue;
+                    string pn; if (!PidNames.TryGetValue(pid, out pn)) { try { pn = Process.GetProcessById((int)pid).ProcessName; PidNames[pid] = pn; } catch { continue; } }
+                    if (!string.Equals(pn, proc, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { Guid ctx = Guid.Empty; ((ISimpleAudioVolume)s).SetMasterVolume(level, ref ctx); any = true; } catch { }
+                }
+            }
+        } catch { }
+        return any;
     }
 
     // ---------------------------------------------------------------- the EQ (same filters as Equalizer APO's)
@@ -5911,7 +5932,7 @@ $chanTimer.Add_Tick({ try {
             $SortTried[$k] = [DateTime]::Now; [void](Assign-App $it.Proc ([string]$it.Chan))
         }
     }
-    try { Apply-DirectVolumes } catch {}
+    try { Apply-DirectVolumes -Force:($ChanTick % 3 -eq 0) } catch {}   # every ~9 s again, for streams an app opens later (joining a call)
     foreach ($cn in $ChanApp) {
         $cab = [string]$S[('Route' + $cn)]
         if (-not $cab -or -not $S.MutedSpares.ContainsKey($cab)) { $SpareQuiet.Remove($cn); continue }
@@ -9542,10 +9563,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.25.3'
+$AppVersion = '1.25.4'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed Discord getting louder and quieter while a game is open: Game's boost (and the matching turn-down of the other channels) now stays on the whole time the game is open, menus and pauses included, instead of switching every time the game went quiet.
+Fixed the Chat and Game sliders (and the Game-boost turn-down) only reaching one of an app's sound streams: Discord's voice is now included, along with streams it opens later, like joining a call.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

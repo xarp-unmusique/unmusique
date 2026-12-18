@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.25.4",
+  "date": "2026-12-18",
+  "tags": "channels, fixes",
+  "notes": [
+   "Fixed the Chat and Game sliders (and the Game-boost turn-down) only reaching one of an app's sound streams: Discord's voice is now included, along with streams it opens later, like joining a call."
+  ]
+ },
+ {
   "version": "1.25.3",
   "date": "2026-12-18",
   "tags": "channels, games",

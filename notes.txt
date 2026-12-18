@@ -1,2 +1,2 @@
-tags: channels, games
-Fixed Discord getting louder and quieter while a game is open: Game's boost (and the matching turn-down of the other channels) now stays on the whole time the game is open, menus and pauses included, instead of switching every time the game went quiet.
+tags: channels, fixes
+Fixed the Chat and Game sliders (and the Game-boost turn-down) only reaching one of an app's sound streams: Discord's voice is now included, along with streams it opens later, like joining a call.
