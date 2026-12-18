@@ -1,2 +1,3 @@
-tags: widget
-The card only folds back into the pill by itself on the main player screen. Equalizer, Per-app EQ, Settings and every other page stay open until you go back or fold it yourself.
+tags: fixes
+Fixed the album visualizer and Master's meter staying flat with channels on: they now read your real speakers through Unmusique's audio engine.
+Fixed the Chat (Discord) meter moving with your music: apps that record what you hear (Discord's echo cancelling, Medal, OBS) report your whole output as their own level, so that's now ignored when another app is the one playing.

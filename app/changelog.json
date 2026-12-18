@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.27.5",
+  "date": "2026-12-18",
+  "tags": "fixes",
+  "notes": [
+   "Fixed the album visualizer and Master's meter staying flat with channels on: they now read your real speakers through Unmusique's audio engine.",
+   "Fixed the Chat (Discord) meter moving with your music: apps that record what you hear (Discord's echo cancelling, Medal, OBS) report your whole output as their own level, so that's now ignored when another app is the one playing."
+  ]
+ },
+ {
   "version": "1.27.4",
   "date": "2026-12-18",
   "tags": "widget",

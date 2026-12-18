@@ -3247,7 +3247,7 @@ for ($i = 0; $i -lt $PILL_N; $i++) {
 }
 
 function Tick-Viz {
-    $peak = if ($AudioOk) { [UmAudio]::Peak() } else { 0 }
+    $peak = Out-Peak
     if (-not $M.Playing) { $peak = 0 }
     $lvl = [Math]::Pow([Math]::Min(1, $peak * 1.35), 0.6)
     $Viz.Level += ($lvl - $Viz.Level) * $(if ($lvl -gt $Viz.Level) { 0.55 } else { 0.18 })
@@ -3308,6 +3308,7 @@ public static class UmViz {
     static bool hooked;
 
     public static string MeterId = "";   // your real speakers ("" = Windows' default output)
+    public static float ExtPeak = -1f;   // the level read by Unmusique's audio engine (-1 = read it here)
     static string meterOf = "";
     static float Peak() {
         try {
@@ -3341,7 +3342,7 @@ public static class UmViz {
         DateTime now = DateTime.Now;
         double dt = Math.Min(0.05, (now - last).TotalSeconds); last = now;
         if (bars == null || (!ShowCard && !ShowPill)) return;
-        float peak = Playing ? Peak() : 0f;
+        float peak = Playing ? (ExtPeak >= 0 ? ExtPeak : Peak()) : 0f;
         double lvl = Math.Pow(Math.Min(1.0, peak * 1.35), 0.6);
         level += (lvl - level) * (1 - Math.Exp(-dt * (lvl > level ? 30 : 7)));
         double t = Environment.TickCount / 1000.0;
@@ -5199,10 +5200,15 @@ public static class UmRoute
             int n; col.GetCount(out n);
             for (int i = 0; i < n; i++) {
                 IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                // the output's own level: apps that record what you hear (Discord's echo cancelling, Medal, OBS) show it as
+                // their level too, so for them a level equal to the output's only counts when no other app explains it
+                float ep = 0f; object mo; Guid mg = typeof(IAudioMeterInformation).GUID;
+                try { if (d.Activate(ref mg, CLSCTX_ALL, IntPtr.Zero, out mo) == 0) ((IAudioMeterInformation)mo).GetPeakValue(out ep); } catch { }
                 object o; Guid g = IID_SessMgr2;
                 if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
                 IAudioSessionEnumerator en; if (((IAudioSessionManager2)o).GetSessionEnumerator(out en) != 0) continue;
                 int m; en.GetCount(out m);
+                var names = new List<string>(); var pks = new List<float>();
                 for (int j = 0; j < m; j++) {
                     IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
                     int st = 0; try { s.GetState(out st); } catch { }
@@ -5210,13 +5216,38 @@ public static class UmRoute
                     uint pid; s.GetProcessId(out pid); if (pid == 0) continue;
                     string pn = PName(pid); if (pn == null) continue;
                     float pk = 0f; try { ((IAudioMeterInformation)s).GetPeakValue(out pk); } catch { }
-                    float old; if (!best.TryGetValue(pn, out old) || pk > old) best[pn] = pk;
+                    names.Add(pn); pks.Add(pk);
+                }
+                bool explained = false;   // a normal app is as loud as the whole output
+                for (int k = 0; k < names.Count; k++) if (!Records(names[k]) && ep > 0.01f && Math.Abs(pks[k] - ep) < 0.015f) explained = true;
+                for (int k = 0; k < names.Count; k++) {
+                    float pk = pks[k];
+                    if (Records(names[k]) && explained && Math.Abs(pk - ep) < 0.015f) pk = 0f;
+                    float old; if (!best.TryGetValue(names[k], out old) || pk > old) best[names[k]] = pk;
                 }
             }
         } catch { }
         var res = new List<string>();
         foreach (var kv in best) res.Add(kv.Key + "|" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return res.ToArray();
+    }
+    static bool Records(string pn) {
+        string p = pn.ToLowerInvariant();
+        return p.StartsWith("discord") || p.StartsWith("medal") || p.StartsWith("obs") || p.StartsWith("streamlabs") || p == "nvcontainer" || p.StartsWith("teams") || p == "ms-teams" || p == "zoom" || p == "slack" || p.StartsWith("skype");
+    }
+    // the level of one output (your speakers), for the visualizer and Master's meter
+    static IAudioMeterInformation epMeter; static string epId = ""; static DateTime epAt = DateTime.MinValue;
+    public static float OutputPeak(string id) {
+        try {
+            if (epMeter == null || epId != id || (DateTime.Now - epAt).TotalSeconds > 3) {
+                epMeter = null; epId = id; epAt = DateTime.Now;
+                IMMDevice d; if (Enum().GetDevice(id, out d) == 0 && d != null) {
+                    object mo; Guid g = typeof(IAudioMeterInformation).GUID;
+                    if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out mo) == 0) epMeter = (IAudioMeterInformation)mo;
+                }
+            }
+            float p = 0f; if (epMeter != null) epMeter.GetPeakValue(out p); return p;
+        } catch { epMeter = null; return 0f; }
     }
 
     // ---------------------------------------------------------------- the EQ (same filters as Equalizer APO's)
@@ -5945,8 +5976,16 @@ $streamRecheck.Interval = [TimeSpan]::FromMilliseconds(2500)
 $streamRecheck.Add_Tick({ $streamRecheck.Stop(); try { $SessSync.Kick = $true; Move-ChanApps; Update-Routes; Apply-DirectVolumes -Force } catch {} })
 # the visualizer and Master's meter listen to your real speakers (with channels a cable can be Windows' default
 # output, and that cable only carries part of what you hear)
+$MeterDev = ''
+# how loud your speakers are right now (0..1)
+function Out-Peak {
+    if ($MeterDev -and $RouteOk) { return [double][UmRoute]::OutputPeak($MeterDev) }
+    if ($AudioOk) { return [double][UmAudio]::Peak() }
+    return 0.0
+}
 function Update-MeterDevice {
     $id = ''; if ($S.Channels -and $RouteOk) { try { $id = [string](Get-Physical) } catch {} }
+    $script:MeterDev = $id
     if ($AudioOk -and [UmAudio]::MeterId -ne $id) { [UmAudio]::MeterId = $id }
     try { if ([UmViz]::MeterId -ne $id) { [UmViz]::MeterId = $id } } catch {}
 }
@@ -5997,7 +6036,8 @@ function Log-AudioDiag {
     $script:DiagAt = $now
     $rs = @(); foreach ($cn in $ChanRouted) { try { $st0 = [string][UmRoute]::Status($cn); if ($st0 -and $st0 -ne 'off') { $rs += ($cn + ':' + $st0) } } catch {} }
     $ma = ''; try { $ma = [UmRoute]::NameOfId([string][UmAudio]::MeterId) } catch {}
-    Write-Log 'diag' ('player ' + [string]$M.Proc + $(if ($M.Playing) { ' playing' } else { ' paused' }) + '; stream ' + [bool]$S.StreamMode + '; meter ' + $ma + '; paths ' + ($rs -join ', ') + ';' + [UmRoute]::Diag())
+    $vp = ''; try { $vp = ' viz ' + ([UmRoute]::OutputPeak($MeterDev)).ToString('0.00', $inv) + '/' + ([UmAudio]::Peak()).ToString('0.00', $inv) } catch {}
+    Write-Log 'diag' ('player ' + [string]$M.Proc + $vp + ' '  + $(if ($M.Playing) { ' playing' } else { ' paused' }) + '; stream ' + [bool]$S.StreamMode + '; meter ' + $ma + '; paths ' + ($rs -join ', ') + ';' + [UmRoute]::Diag())
 }
 function Chan-On([string]$cn) { if ($S.ChanOff -and $S.ChanOff[$cn]) { return $false }; return ((Is-Direct $cn) -or [bool][string]$S[('Route' + $cn)]) }
 $DirVolSet = @{}
@@ -6962,7 +7002,7 @@ $chanMeter.Add_Tick({ try {
         if (-not $cb.Bar.Parent) { continue }
         $pk = 0.0
         if ($S.Profiles[$cb.Cn].Mute) { $pk = 0.0 }
-        elseif ($cb.Cn -eq 'Master') { if ($AudioOk) { $pk = [double][UmAudio]::Peak() } }
+        elseif ($cb.Cn -eq 'Master') { $pk = Out-Peak }
         elseif ($RouteOk -and $cb.Cn -ne 'Mic' -and (Is-Direct $cb.Cn)) {
             # channels that play straight to the speakers: the loudest of their own apps (read from each app itself)
             if ($null -eq $appPk) { $appPk = @{}; foreach ($ln in @([UmRoute]::AppPeaks())) { $pp = ([string]$ln).Split('|'); if ($pp.Count -eq 2) { $appPk[$pp[0]] = [double]::Parse($pp[1], [Globalization.CultureInfo]::InvariantCulture) } } }
@@ -8889,6 +8929,8 @@ $frameTimer.Add_Tick({
     if (-not $window.IsVisible) { if ($VizFast) { [UmViz]::ShowCard = $false; [UmViz]::ShowPill = $false }; if ($MiniOn) { Tick-Lyrics }; return }
     if ($VizFast) {
         [UmViz]::Playing = [bool]$M.Playing
+        # with channels, the level comes from Unmusique's audio engine (your real speakers)
+        [UmViz]::ExtPeak = $(if ($MeterDev -and $RouteOk -and $M.Playing) { [float][UmRoute]::OutputPeak($MeterDev) } else { [float]-1 })
         [UmViz]::ShowCard = [bool]($S.Viz -and $S.Expanded -and $S.View -eq 'Player')
         [UmViz]::ShowPill = [bool]($S.Viz -and -not $S.Expanded)
     } elseif ($S.Viz) { Tick-Viz }
@@ -9604,7 +9646,7 @@ $beatTimer.Add_Tick({
         if (-not $MiniOn -or -not $OrbWin.IsVisible -or -not $M.Playing) {
             $Beat.Fast = 0; if (-not $MiniOn -or -not $M.Playing) { $beatTimer.Stop() }; return
         }
-        $pk = $(if ($AudioOk) { [double][UmAudio]::Peak() } else { 0.0 })
+        $pk = Out-Peak
         $Beat.Fast = [Math]::Max($pk, $Beat.Fast * 0.8)
         $Beat.Slow = $Beat.Slow * 0.965 + $pk * 0.035
         # the glow breathes with the loudness all the time
@@ -9865,10 +9907,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.27.4'
+$AppVersion = '1.27.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-The card only folds back into the pill by itself on the main player screen. Equalizer, Per-app EQ, Settings and every other page stay open until you go back or fold it yourself.
+Fixed the album visualizer and Master's meter staying flat with channels on: they now read your real speakers through Unmusique's audio engine.
+Fixed the Chat (Discord) meter moving with your music: apps that record what you hear (Discord's echo cancelling, Medal, OBS) report your whole output as their own level, so that's now ignored when another app is the one playing.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
