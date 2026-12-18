@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.26.2",
+  "date": "2026-12-18",
+  "tags": "eq, channels",
+  "notes": [
+   "The channel bars on the EQ page are now live meters only: they show how loud each channel is playing, and clicking or dragging them no longer changes volume. Use the Preamp slider to set a channel's loudness.",
+   "Any volume you had set on those bars was moved into that channel's Preamp, so nothing sounds louder or quieter after updating.",
+   "The meters now also move for Game, Chat and other channels that play straight to your speakers."
+  ]
+ },
+ {
   "version": "1.26.1",
   "date": "2026-12-18",
   "tags": "channels, discord",

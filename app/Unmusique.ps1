@@ -762,6 +762,11 @@ foreach ($pn in 'Game', 'Chat', 'Media', 'Browser', 'Aux', 'Mic') { if (-not $S.
 # 0% means silent, but only for now: Unmusique never starts up silent, a channel left at 0% comes back at 100%
 foreach ($pk0 in @($S.Profiles.Keys)) { try { if ([double]$S.Profiles[$pk0].Preamp -le -99) { $S.Profiles[$pk0].Preamp = 0.0 } } catch {} }
 if ([double]$S.Preamp -le -99) { $S.Preamp = 0.0 }
+# channel bars are meters now: fold any old channel volume into that channel's amp so nothing gets louder or quieter
+foreach ($pk0 in @($S.Profiles.Keys)) { try {
+    $pv0 = $S.Profiles[$pk0]; $v0 = [double]$pv0.Vol
+    if ($null -ne $pv0.Vol -and $v0 -lt 0.999) { $pv0.Preamp = [Math]::Max(-60.0, [double]$pv0.Preamp + 20 * [Math]::Log10([Math]::Max(0.001, $v0))); $pv0.Vol = 1.0 }
+} catch {} }
 # the editor starts on the channel you picked last time
 $S.Gains = [double[]]$S.Profiles[$S.Edit].Gains.Clone(); $S.Bass = $S.Profiles[$S.Edit].Bass
 $S.Preset = $S.Profiles[$S.Edit].Preset; $S.Preamp = $S.Profiles[$S.Edit].Preamp; $S.Enabled = [bool]$S.Profiles[$S.Edit].On
@@ -4820,6 +4825,11 @@ public static class UmRoute
         [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioMeterInformation {
+        [PreserveSig] int GetPeakValue(out float peak);
+    }
+
     const int eRender = 0, DEVICE_STATE_ACTIVE = 1, CLSCTX_ALL = 23;
     const int SHARED = 0, LOOPBACK = 0x00020000, AUTOCONVERT = unchecked((int)0x80000000), SRC_QUALITY = 0x08000000;
     static Guid IID_IAudioClient = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
@@ -5135,6 +5145,35 @@ public static class UmRoute
             }
         } catch { }
         return any;
+    }
+
+    // how loud each app is right now: "process|peak" for every app that's playing (loudest session per app)
+    public static string[] AppPeaks() {
+        var best = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        try {
+            IMMDeviceCollection col;
+            if (Enum().EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out col) != 0) return new string[0];
+            int n; col.GetCount(out n);
+            for (int i = 0; i < n; i++) {
+                IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                object o; Guid g = IID_SessMgr2;
+                if (d.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
+                IAudioSessionEnumerator en; if (((IAudioSessionManager2)o).GetSessionEnumerator(out en) != 0) continue;
+                int m; en.GetCount(out m);
+                for (int j = 0; j < m; j++) {
+                    IAudioSessionControl2 s; if (en.GetSession(j, out s) != 0 || s == null) continue;
+                    int st = 0; try { s.GetState(out st); } catch { }
+                    if (st != 1) continue;
+                    uint pid; s.GetProcessId(out pid); if (pid == 0) continue;
+                    string pn; if (!PidNames.TryGetValue(pid, out pn)) { try { pn = Process.GetProcessById((int)pid).ProcessName; PidNames[pid] = pn; } catch { continue; } }
+                    float pk = 0f; try { ((IAudioMeterInformation)s).GetPeakValue(out pk); } catch { }
+                    float old; if (!best.TryGetValue(pn, out old) || pk > old) best[pn] = pk;
+                }
+            }
+        } catch { }
+        var res = new List<string>();
+        foreach (var kv in best) res.Add(kv.Key + "|" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return res.ToArray();
     }
 
     // ---------------------------------------------------------------- the EQ (same filters as Equalizer APO's)
@@ -6655,32 +6694,23 @@ if (-not $S.Channels) { try { Fix-SimpleDefault } catch {} }
 function Chan-Vol([string]$cn) { $pr = $S.Profiles[$cn]; return $(if ($pr.Mute) { 0.0 } else { [double]$pr.Vol }) }
 # a slim volume bar with a live level meter behind it; drag or scroll to change
 function New-ChanVolBar([string]$cn, [double]$h) {
-    $bar = New-Object Windows.Controls.Grid; $bar.Height = [Math]::Max(14.0, $h + 10); $bar.Background = Brush '#01000000'; $bar.Cursor = [Windows.Input.Cursors]::Hand; $bar.Tag = $cn
-    $trk = New-Object Windows.Controls.Border; $trk.Height = $h; $trk.CornerRadius = New-Object Windows.CornerRadius($h / 2); $trk.Background = Brush '#22FFFFFF'; $trk.VerticalAlignment = 'Center'
-    $mtr = New-Object Windows.Controls.Border; $mtr.Height = $h; $mtr.CornerRadius = New-Object Windows.CornerRadius($h / 2); $mtr.Background = Brush '#30FFFFFF'; $mtr.VerticalAlignment = 'Center'; $mtr.HorizontalAlignment = 'Left'; $mtr.Width = 0
-    $fil = New-Object Windows.Controls.Border; $fil.Height = $h; $fil.CornerRadius = New-Object Windows.CornerRadius($h / 2); $fil.VerticalAlignment = 'Center'; $fil.HorizontalAlignment = 'Left'
-    [void]$bar.Children.Add($trk); [void]$bar.Children.Add($mtr); [void]$bar.Children.Add($fil)
-    [void]$ChanBars.Add(@{ Cn = $cn; Bar = $bar; Fill = $fil; Meter = $mtr })
+    # a live meter only (how loud the channel is right now); volume is set elsewhere
+    $bar = New-Object Windows.Controls.Grid; $bar.Height = [Math]::Max(14.0, $h + 10); $bar.Background = Brush '#01000000'; $bar.Tag = $cn; $bar.IsHitTestVisible = $false
+    $trk = New-Object Windows.Controls.Border; $trk.Height = $h; $trk.CornerRadius = New-Object Windows.CornerRadius($h / 2); $trk.Background = Brush '#1CFFFFFF'; $trk.VerticalAlignment = 'Center'
+    $mtr = New-Object Windows.Controls.Border; $mtr.Height = $h; $mtr.CornerRadius = New-Object Windows.CornerRadius($h / 2); $mtr.VerticalAlignment = 'Center'; $mtr.HorizontalAlignment = 'Left'; $mtr.Width = 0
+    [void]$bar.Children.Add($trk); [void]$bar.Children.Add($mtr)
+    [void]$ChanBars.Add(@{ Cn = $cn; Bar = $bar; Meter = $mtr; Hold = 0.0 })
     $bar.Add_SizeChanged({ param($src, $e) Draw-ChanBars })
-    $bar.Add_MouseLeftButtonDown({ param($src, $e) [void]$src.CaptureMouse(); Set-ChanFromBar $src $e; $e.Handled = $true })
-    $bar.Add_MouseMove({ param($src, $e) if ($src.IsMouseCaptured) { Set-ChanFromBar $src $e } })
-    $bar.Add_MouseLeftButtonUp({ param($src, $e) $src.ReleaseMouseCapture(); $e.Handled = $true })
     return $bar
 }
 $ChanBars = New-Object System.Collections.ArrayList
-function Set-ChanFromBar($src, $e) {
-    $w = [Math]::Max(1.0, $src.ActualWidth); $cn2 = [string]$src.Tag
-    Set-ChanLevel $cn2 ($e.GetPosition($src).X / $w) $null
-    Draw-ChanBars
-}
 function Draw-ChanBars {
     $acc = Acc
     foreach ($cb in @($ChanBars)) {
         if (-not $cb.Bar.IsLoaded -and -not $cb.Bar.Parent) { continue }
         $pr = $S.Profiles[$cb.Cn]
-        $cb.Fill.Width = [Math]::Max($cb.Fill.Height, $cb.Bar.ActualWidth * [double]$pr.Vol)
-        $cb.Fill.Background = Brush $(if ($pr.Mute) { '#55FFFFFF' } elseif ($cb.Cn -eq $S.Edit) { $acc } else { '#C9C6D4' })
-        $cb.Fill.Opacity = $(if ($pr.Mute) { 0.5 } else { 1.0 })
+        $cb.Meter.Background = Brush $(if ($pr.Mute) { '#55FFFFFF' } elseif ($cb.Cn -eq $S.Edit) { $acc } else { '#C9C6D4' })
+        $cb.Meter.Opacity = $(if ($pr.Mute) { 0.5 } else { 1.0 })
     }
     foreach ($lb in @($ChanPct)) { if ($lb.Tag) { $lb.Text = $(if ($S.Profiles[[string]$lb.Tag].Mute) { 'Muted' } else { [string][int][Math]::Round(100 * [double]$S.Profiles[[string]$lb.Tag].Vol) + '%' }) } }
 }
@@ -6690,11 +6720,20 @@ $chanMeter = New-Object Windows.Threading.DispatcherTimer
 $chanMeter.Interval = [TimeSpan]::FromMilliseconds(70)
 $chanMeter.Add_Tick({ try {
     if (-not $S.Expanded -or ($S.View -ne 'Eq' -and -not $BigEq)) { return }
+    $appPk = $null
     foreach ($cb in @($ChanBars)) {
         if (-not $cb.Bar.Parent) { continue }
         $pk = 0.0
-        if ($cb.Cn -eq 'Master') { if ($AudioOk) { $pk = [double][UmAudio]::Peak() } }
-        elseif ($RouteOk) { $pk = [double][UmRoute]::Peak($cb.Cn) }
+        if ($S.Profiles[$cb.Cn].Mute) { $pk = 0.0 }
+        elseif ($cb.Cn -eq 'Master') { if ($AudioOk) { $pk = [double][UmAudio]::Peak() } }
+        elseif ($RouteOk) {
+            $pk = [double][UmRoute]::Peak($cb.Cn)
+            # channels that play straight to the speakers have no route: read their apps' own meters
+            if ($pk -le 0 -and $cb.Cn -ne 'Mic' -and (Is-Direct $cb.Cn) -and @($ChanAppsNow[$cb.Cn]).Count) {
+                if ($null -eq $appPk) { $appPk = @{}; foreach ($ln in @([UmRoute]::AppPeaks())) { $pp = ([string]$ln).Split('|'); if ($pp.Count -eq 2) { $appPk[$pp[0]] = [double]::Parse($pp[1], [Globalization.CultureInfo]::InvariantCulture) } } }
+                foreach ($ap in @($ChanAppsNow[$cb.Cn])) { $v = $appPk[[string]$ap]; if ($v -and [double]$v -gt $pk) { $pk = [double]$v } }
+            }
+        }
         $tw = $cb.Bar.ActualWidth * [Math]::Min(1.0, [Math]::Sqrt($pk))
         $cb.Meter.Width = $cb.Meter.Width + ($tw - $cb.Meter.Width) * $(if ($tw -gt $cb.Meter.Width) { 0.7 } else { 0.18 })
     }
@@ -6751,10 +6790,7 @@ function Build-EqTargets {
     [Windows.Controls.Grid]::SetColumn($nm, 0); [void]$UI.EqChanRow.Children.Add($nm)
     $mb = New-MuteBtn $cn 26; [Windows.Controls.Grid]::SetColumn($mb, 1); $mb.Margin = New-Object Windows.Thickness(0, 0, 8, 0); [void]$UI.EqChanRow.Children.Add($mb)
     $vb = New-ChanVolBar $cn 5; [Windows.Controls.Grid]::SetColumn($vb, 2); [void]$UI.EqChanRow.Children.Add($vb)
-    $pc = New-Object Windows.Controls.TextBlock; $pc.Tag = $cn; $pc.Foreground = Brush '#D9D7E2'; $pc.FontSize = 12; $pc.FontWeight = [Windows.FontWeights]::SemiBold; $pc.VerticalAlignment = 'Center'; $pc.Width = 46; $pc.TextAlignment = 'Right'
-    [Windows.Controls.Grid]::SetColumn($pc, 3)
-    [void]$ChanPct.Add($pc); [void]$UI.EqChanRow.Children.Add($pc)
-    $UI.EqChanRow.ToolTip = $ChanInfo[$cn].Label + ' volume (scroll to fine-tune). Master is the overall output.'
+    $UI.EqChanRow.ToolTip = 'How loud ' + $ChanInfo[$cn].Label + ' is right now'
     Draw-ChanBars
 }
 function Refresh-Channels { try { Build-EqTargets } catch {}; try { if ($BigEq) { Build-BigTargets } } catch {}; try { Update-EqStatus } catch {} }
@@ -9601,11 +9637,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.26.1'
+$AppVersion = '1.26.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New Streaming on Discord switch at the top of the Channels page: while you screen share, everything plays straight to your speakers, so your friends hear each sound once instead of twice (Master's EQ stays on, channel EQs rest until you switch it off).
-The Channels page now warns you in orange when an app (usually Discord) is set to one of Unmusique's cables in its own settings, which is what makes a stream double it. Set that app's output to Default.
+The channel bars on the EQ page are now live meters only: they show how loud each channel is playing, and clicking or dragging them no longer changes volume. Use the Preamp slider to set a channel's loudness.
+Any volume you had set on those bars was moved into that channel's Preamp, so nothing sounds louder or quieter after updating.
+The meters now also move for Game, Chat and other channels that play straight to your speakers.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
