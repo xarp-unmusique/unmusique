@@ -1,2 +1,2 @@
-tags: discord, fixes
-Fixed the in-Discord sound engine failing to build on your PC (a missing reference), so "Keep Unmusique out of Discord streams" now actually runs and your streams stop doubling with nothing to switch.
+tags: updates
+Unmusique now checks for updates every 30 minutes instead of every 6 hours, so fixes reach you sooner. You can still check right away with the Check for updates button in Settings.

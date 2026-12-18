@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.28.2",
+  "date": "2026-12-18",
+  "tags": "updates",
+  "notes": [
+   "Unmusique now checks for updates every 30 minutes instead of every 6 hours, so fixes reach you sooner. You can still check right away with the Check for updates button in Settings."
+  ]
+ },
+ {
   "version": "1.28.1",
   "date": "2026-12-18",
   "tags": "discord, fixes",

@@ -10296,10 +10296,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.1'
+$AppVersion = '1.28.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the in-Discord sound engine failing to build on your PC (a missing reference), so "Keep Unmusique out of Discord streams" now actually runs and your streams stop doubling with nothing to switch.
+Unmusique now checks for updates every 30 minutes instead of every 6 hours, so fixes reach you sooner. You can still check right away with the Check for updates button in Settings.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
@@ -10560,7 +10560,7 @@ $updTimer.Interval = [TimeSpan]::FromSeconds(5)
 $updTimer.Add_Tick({
     $script:UpdTicks++
     if ($UpdTicks -eq 1 -and $JustUpdated) { Show-UpdatePill 'done' }
-    if ($S.AutoUpdate -and ($UpdTicks -eq 3 -or ($UpdTicks % 4320) -eq 0)) { Start-UpdateCheck }      # ~15 s after start, then every 6 h
+    if ($S.AutoUpdate -and ($UpdTicks -eq 3 -or ($UpdTicks % 360) -eq 0)) { Start-UpdateCheck }      # ~15 s after start, then every 30 min
     if ($Upd.Ready -and $Upd.Prompted -ne $Upd.Version) { $Upd.Prompted = $Upd.Version; Show-UpdatePill 'ready' }
 })
 $updTimer.Start()
