@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.28.3",
+  "date": "2026-12-18",
+  "tags": "channels, fixes",
+  "notes": [
+   "Fixed the gap where a song you unpause (or a friend hears) takes a moment to come through on a channel. Unmusique now keeps each channel cable awake with a silent stream, so capture never has to cold-start and sound resumes instantly.",
+   "This helps both normal channel listening and the in-Discord engine."
+  ]
+ },
+ {
   "version": "1.28.2",
   "date": "2026-12-18",
   "tags": "updates",

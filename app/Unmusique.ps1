@@ -5267,6 +5267,58 @@ public static class UmRoute
         string p = pn.ToLowerInvariant();
         return p.StartsWith("discord") || p.StartsWith("medal") || p.StartsWith("obs") || p.StartsWith("streamlabs") || p == "nvcontainer" || p.StartsWith("teams") || p == "ms-teams" || p == "zoom" || p == "slack" || p.StartsWith("skype");
     }
+    // ---- keep-alive: a silent stream held open on each cable so its clock never idles. WASAPI loopback only delivers
+    // audio while something is rendering to the endpoint; without this, when a paused app resumes there's a gap while the
+    // capture wakes up. A whisper-quiet render keeps the cable awake so capture (here or in the engine) flows instantly.
+    static readonly object kaLock = new object();
+    static readonly Dictionary<string, Thread> kaThreads = new Dictionary<string, Thread>();
+    static readonly HashSet<string> kaWant = new HashSet<string>();
+    public static void KeepAlive(string[] cableIds) {
+        lock (kaLock) {
+            kaWant.Clear(); if (cableIds != null) foreach (var id in cableIds) if (!string.IsNullOrEmpty(id)) kaWant.Add(id);
+            foreach (var id in new List<string>(kaWant)) {
+                if (!kaThreads.ContainsKey(id)) {
+                    string cid = id;
+                    var t = new Thread(() => KeepAliveRun(cid)) { IsBackground = true, Name = "Unmusique keep-alive" };
+                    kaThreads[id] = t; t.Start();
+                }
+            }
+        }
+    }
+    static bool KaWanted(string id) { lock (kaLock) return kaWant.Contains(id); }
+    static void KeepAliveRun(string id) {
+        while (KaWanted(id)) {
+            try {
+                var en = Enum();
+                IMMDevice dev; if (en.GetDevice(id, out dev) != 0 || dev == null) { Thread.Sleep(1000); continue; }
+                object o; Guid g = IID_IAudioClient;
+                if (dev.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) { Thread.Sleep(1000); continue; }
+                var ac = (IAudioClient)o;
+                IntPtr fmt; if (ac.GetMixFormat(out fmt) != 0) { Thread.Sleep(1000); continue; }
+                // the buffer is always marked silent, so the format's layout doesn't matter here
+                if (ac.Initialize(SHARED, 0, 2000000, 0, fmt, IntPtr.Zero) != 0) { Marshal.FreeCoTaskMem(fmt); Thread.Sleep(1000); continue; }
+                Marshal.FreeCoTaskMem(fmt);
+                uint frames; ac.GetBufferSize(out frames);
+                g = IID_Render; if (ac.GetService(ref g, out o) != 0) { Thread.Sleep(1000); continue; }
+                var ren = (IAudioRenderClient)o;
+                ac.Start();
+                try {
+                    while (KaWanted(id)) {
+                        uint pad; if (ac.GetCurrentPadding(out pad) != 0) break;
+                        int can = (int)(frames - pad);
+                        if (can > 0) {
+                            IntPtr buf; if (ren.GetBuffer((uint)can, out buf) != 0) break;
+                            // silence; the flag tells WASAPI the data is silent so it costs nothing
+                            ren.ReleaseBuffer((uint)can, 0x2 /* AUDCLNT_BUFFERFLAGS_SILENT */);
+                        }
+                        Thread.Sleep(100);
+                    }
+                } finally { try { ac.Stop(); } catch { } try { Marshal.ReleaseComObject(ren); Marshal.ReleaseComObject(ac); } catch { } }
+            } catch { Thread.Sleep(1000); }
+        }
+        lock (kaLock) { kaThreads.Remove(id); }
+    }
+
     // the level of one output (your speakers), for the visualizer and Master's meter
     static IAudioMeterInformation epMeter; static string epId = ""; static DateTime epAt = DateTime.MinValue;
     public static float OutputPeak(string id) {
@@ -5967,7 +6019,7 @@ function Update-Routes {
     if (-not $S.Channels) {
         if ($RouteOk) { try { [UmR]::StopAll() } catch {} }
         foreach ($k in @($RouteIds.Keys)) { $RouteIds[$k] = '' }
-        Restore-Default; try { Update-SpareMutes -ReleaseAll } catch {}; return
+        Restore-Default; try { Update-SpareMutes -ReleaseAll } catch {}; try { [UmRoute]::KeepAlive(@()) } catch {}; return
     }
     if (-not (Load-Router)) { return }
     $phys = Get-Physical
@@ -6000,6 +6052,10 @@ function Update-Routes {
         Push-ChanEq $cn
     }
     try { Update-SpareMutes } catch {}
+    try {
+        $warm = @(); foreach ($cn in $ChanApp) { $cb2 = [string]$S[('Route' + $cn)]; if ($cb2) { $warm += $cb2 } }
+        [UmRoute]::KeepAlive([string[]]@($warm | Select-Object -Unique))
+    } catch {}
     Ensure-RealDefault
 }
 # Windows' default output must be your real speakers / headphones, never one of the channel cables: if it's a cable,
@@ -10296,10 +10352,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.2'
+$AppVersion = '1.28.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Unmusique now checks for updates every 30 minutes instead of every 6 hours, so fixes reach you sooner. You can still check right away with the Check for updates button in Settings.
+Fixed the gap where a song you unpause (or a friend hears) takes a moment to come through on a channel. Unmusique now keeps each channel cable awake with a silent stream, so capture never has to cold-start and sound resumes instantly.
+This helps both normal channel listening and the in-Discord engine.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

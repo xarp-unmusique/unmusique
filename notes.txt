@@ -1,2 +1,3 @@
-tags: updates
-Unmusique now checks for updates every 30 minutes instead of every 6 hours, so fixes reach you sooner. You can still check right away with the Check for updates button in Settings.
+tags: channels, fixes
+Fixed the gap where a song you unpause (or a friend hears) takes a moment to come through on a channel. Unmusique now keeps each channel cable awake with a silent stream, so capture never has to cold-start and sound resumes instantly.
+This helps both normal channel listening and the in-Discord engine.
