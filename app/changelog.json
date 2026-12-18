@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.28.5",
+  "date": "2026-12-18",
+  "tags": "channels, fixes",
+  "notes": [
+   "Fixed the 3-5 second cutout when you unpause a song on a channel. The audio path was treating the resume as a glitch and waiting 2 seconds before restarting; it now recovers almost instantly, and the silent keep-alive stream is now a true inaudible whisper that reliably keeps the cable awake (a fully silent one was being dropped by the virtual cable, so it idled anyway).",
+   "This should also clear the play button feeling laggy on unpause, since that was the sound not coming back for a few seconds."
+  ]
+ },
+ {
   "version": "1.28.4",
   "date": "2026-12-18",
   "tags": "volume, fixes",

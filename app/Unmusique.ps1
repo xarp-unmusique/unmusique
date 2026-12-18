@@ -5295,7 +5295,8 @@ public static class UmRoute
                 if (dev.Activate(ref g, CLSCTX_ALL, IntPtr.Zero, out o) != 0) { Thread.Sleep(1000); continue; }
                 var ac = (IAudioClient)o;
                 IntPtr fmt; if (ac.GetMixFormat(out fmt) != 0) { Thread.Sleep(1000); continue; }
-                // the buffer is always marked silent, so the format's layout doesn't matter here
+                int kaTag = Marshal.ReadInt16(fmt, 0), kaCh = Marshal.ReadInt16(fmt, 2), kaBits = Marshal.ReadInt16(fmt, 14);
+                bool kaFloat = kaTag == 3 || (kaTag == unchecked((short)0xFFFE) && kaBits == 32 && new Guid(ReadBytes(fmt, 24, 16)) == FLOAT_SUB);
                 if (ac.Initialize(SHARED, 0, 2000000, 0, fmt, IntPtr.Zero) != 0) { Marshal.FreeCoTaskMem(fmt); Thread.Sleep(1000); continue; }
                 Marshal.FreeCoTaskMem(fmt);
                 uint frames; ac.GetBufferSize(out frames);
@@ -5308,8 +5309,14 @@ public static class UmRoute
                         int can = (int)(frames - pad);
                         if (can > 0) {
                             IntPtr buf; if (ren.GetBuffer((uint)can, out buf) != 0) break;
-                            // silence; the flag tells WASAPI the data is silent so it costs nothing
-                            ren.ReleaseBuffer((uint)can, 0x2 /* AUDCLNT_BUFFERFLAGS_SILENT */);
+                            // a whisper (about -90 dB): below hearing, but a real signal so the virtual cable's clock
+                            // keeps running and capture never has to cold-start when the music comes back
+                            int n = can * kaCh;
+                            // ~ -90 dB, alternating sign so it's a tiny inaudible dither, never silent, never DC
+                            if (kaFloat) { int pos = 0x37fba882, neg = unchecked((int)0xb7fba882); for (int i = 0; i < n; i++) Marshal.WriteInt32(buf, i * 4, (i & 1) == 0 ? pos : neg); }
+                            else if (kaBits == 16) for (int i = 0; i < n; i++) Marshal.WriteInt16(buf, i * 2, (short)((i & 1) == 0 ? 1 : -1));
+                            else for (int i = 0; i < n * (kaBits / 8); i++) Marshal.WriteByte(buf, i, 0);
+                            ren.ReleaseBuffer((uint)can, 0);
                         }
                         Thread.Sleep(100);
                     }
@@ -5510,8 +5517,8 @@ public static class UmRoute
         while (!r.Stop) {
             try { Pump(r); }
             catch (Exception ex) { r.Status = "error: " + ex.Message; }
-            // the output changed or something hiccuped: try again shortly
-            for (int i = 0; i < 20 && !r.Stop; i++) Thread.Sleep(100);
+            // a hiccup (device resumed, brief glitch) shouldn't cost seconds of silence: come back almost at once
+            for (int i = 0; i < 3 && !r.Stop; i++) Thread.Sleep(80);
         }
         r.Status = "off";
     }
@@ -10354,10 +10361,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.4'
+$AppVersion = '1.28.5'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the main volume slider turning down your whole PC instead of just your music. Now that a channel puts your music app on a cable, the slider could lose track of the app and fall back to the system volume; it no longer does that on either reading or setting. It only ever changes the current music app, on whatever device it plays to, and does nothing (rather than touching the PC volume) when that app has no sound open.
+Fixed the 3-5 second cutout when you unpause a song on a channel. The audio path was treating the resume as a glitch and waiting 2 seconds before restarting; it now recovers almost instantly, and the silent keep-alive stream is now a true inaudible whisper that reliably keeps the cable awake (a fully silent one was being dropped by the virtual cable, so it idled anyway).
+This should also clear the play button feeling laggy on unpause, since that was the sound not coming back for a few seconds.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
