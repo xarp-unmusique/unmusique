@@ -511,7 +511,6 @@ public static class UmAudio {
         } catch { return false; }
     }
 
-    public static bool HasApp(string proc) { try { return FindApp(proc) != null; } catch { return false; } }
 
     static int ForAll(string proc, Action<IUmSimpleVolume> act) {
         int hits = 0;
@@ -3029,9 +3028,22 @@ function Pick-Session($mgr) {
     return $best
 }
 
-function Poll-Media {
+function Poll-Media([switch]$Quick) {
     if (-not $WinRtAsTask) { return }
     try {
+        # light: right after a play/pause click. Only the cheap synchronous calls, so the UI never stalls (no stutter).
+        if ($Quick) {
+            $sess = $M.Sess; if (-not $sess) { return }
+            $pb = $sess.GetPlaybackInfo(); $tl = $sess.GetTimelineProperties()
+            $M.Playing = ($pb.PlaybackStatus.ToString() -eq 'Playing')
+            if (-not $M.SeekDrag) {
+                $rawPos = $tl.Position.TotalSeconds; $at = $tl.LastUpdatedTime.LocalDateTime; $nowT = [DateTime]::Now
+                if ($at.Year -lt 2000 -or $at -gt $nowT.AddSeconds(1)) { $at = $nowT }
+                $M.RawPos = $rawPos; $M.RawAt = $at; $M.RawPlaying = $M.Playing; $M.PosBase = $rawPos; $M.PosAt = $at
+            }
+            Set-PlayIcon
+            return
+        }
         if (-not $M.Mgr) {
             $M.Mgr = Wait-WinRT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
                                 ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
@@ -3122,7 +3134,7 @@ function Media-Call([scriptblock]$action) {
 }
 $pollSoon = New-Object Windows.Threading.DispatcherTimer
 $pollSoon.Interval = [TimeSpan]::FromMilliseconds(250)
-$pollSoon.Add_Tick({ $pollSoon.Stop(); Poll-Media })
+$pollSoon.Add_Tick({ $pollSoon.Stop(); Poll-Media -Quick })
 
 $UI.PlayBtn.Add_Click({
     $M.Playing = -not $M.Playing; $M.PosBase = Get-Pos; $M.PosAt = [DateTime]::Now; Set-PlayIcon
@@ -7404,14 +7416,7 @@ function Do-PerApp([string]$act) {
         'mic' { $S.MicIn = $pp[1]; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'rename' { Rename-Channel $pp[1] }
         'autosort' { $S.AutoSort = -not $S.AutoSort; Queue-Save; Refresh-PerApp }
-        'spareouts' {
-            $S.SpareOuts = -not $S.SpareOuts
-            # turning it off frees any spare output a channel was using
-            if (-not $S.SpareOuts) { $cab0 = @{}; foreach ($o2 in @(Get-Outputs)) { if ($o2.Cable) { $cab0[$o2.Id] = $true } }; foreach ($cn in $ChanApp) { $id = [string]$S[('Route' + $cn)]; if ($id -and -not $cab0[$id]) { $S[('Route' + $cn)] = '' } } }
-            try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp
-        }
         'url' { Open-Url ($act.Substring(4)) }
-        'auxdefault' { $S.AuxDefault = -not $S.AuxDefault; try { Update-Routes } catch {}; Queue-Save; Refresh-PerApp }
         'app' {
             $key0 = $pp[1].ToLowerInvariant(); if (-not $S.UserPicked) { $S.UserPicked = @{} }; $S.UserPicked[$key0] = $pp[2]; Queue-Save
             $AppPending[$key0] = @{ Chan = $pp[2]; Until = [DateTime]::Now.AddSeconds(3) }
@@ -10362,11 +10367,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.28.6'
+$AppVersion = '1.28.7'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed streaming mode and the in-Discord engine both being active at once and fighting over your audio, which left Spotify stuck on a silent cable until something restarted it (the resume cutout). The engine is now the single source of truth: when it is running, streaming mode switches off and your channels run as proper routes through it.
-Together with the faster restart and the whisper keep-alive, unpausing should come back right away now.
+Fixed the slight stutter when you pause a song. Pausing or playing re-checked the full track info with a blocking Windows call it did not need; it now just confirms play/pause from a quick check, so the widget never hitches.
+Removed more unused code (an obsolete volume helper and two dead settings actions).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

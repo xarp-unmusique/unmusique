@@ -1,3 +1,3 @@
-tags: channels, discord, fixes
-Fixed streaming mode and the in-Discord engine both being active at once and fighting over your audio, which left Spotify stuck on a silent cable until something restarted it (the resume cutout). The engine is now the single source of truth: when it is running, streaming mode switches off and your channels run as proper routes through it.
-Together with the faster restart and the whisper keep-alive, unpausing should come back right away now.
+tags: fixes, cleanup
+Fixed the slight stutter when you pause a song. Pausing or playing re-checked the full track info with a blocking Windows call it did not need; it now just confirms play/pause from a quick check, so the widget never hitches.
+Removed more unused code (an obsolete volume helper and two dead settings actions).

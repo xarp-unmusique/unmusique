@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.28.7",
+  "date": "2026-12-18",
+  "tags": "fixes, cleanup",
+  "notes": [
+   "Fixed the slight stutter when you pause a song. Pausing or playing re-checked the full track info with a blocking Windows call it did not need; it now just confirms play/pause from a quick check, so the widget never hitches.",
+   "Removed more unused code (an obsolete volume helper and two dead settings actions)."
+  ]
+ },
+ {
   "version": "1.28.6",
   "date": "2026-12-18",
   "tags": "channels, discord, fixes",
