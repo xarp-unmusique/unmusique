@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.31.2",
+  "date": "2026-12-18",
+  "tags": "glass, appearance, fixes",
+  "notes": [
+   "Frosted glass now really blurs whatever is behind the widget (tinted with your colour), clipped to the widget shape, instead of a flat tint. Picking Widget look / Widget colour is instant now - it no longer rebuilds the whole settings page on every click."
+  ]
+ },
+ {
   "version": "1.31.1",
   "date": "2026-12-18",
   "tags": "appearance, fixes",

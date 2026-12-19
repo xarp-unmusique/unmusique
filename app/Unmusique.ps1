@@ -2400,13 +2400,23 @@ function Add-SetChoice($panel, [string]$key, [string]$title, [string]$desc, $opt
         $ch.Style = $window.FindResource('Chip'); $ch.Content = [string]$op3[1]; $ch.Tag = $key + '|' + [string]$op3[0]
         $ch.Margin = New-Object Windows.Thickness(0, 0, 6, 6)
         if ([string]$op3[0] -eq $current) { $ch.Background = $window.FindResource('Chrome'); $ch.Foreground = Brush '#0C0B10' }
-        $ch.Add_Click({ param($src, $e) $parts = ([string]$src.Tag).Split('|'); Set-SetChoice $parts[0] $parts[1] })
+        $ch.Add_Click({ param($src, $e)
+            $wrap = $src.Parent
+            if ($wrap -is [Windows.Controls.Panel]) {
+                foreach ($sib in $wrap.Children) {
+                    if (-not ($sib -is [Windows.Controls.Button])) { continue }
+                    if ($sib -eq $src) { $sib.Background = $window.FindResource('Chrome'); $sib.Foreground = (Brush '#0C0B10') }
+                    else { $sib.ClearValue([Windows.Controls.Control]::BackgroundProperty); $sib.ClearValue([Windows.Controls.Control]::ForegroundProperty) }
+                }
+            }
+            $parts = ([string]$src.Tag).Split('|'); Set-SetChoice $parts[0] $parts[1] })
         [void]$wp.Children.Add($ch)
     }
     [void]$sp.Children.Add($wp)
     [void]$panel.Children.Add($sp)
 }
 function Set-SetChoice([string]$key, [string]$val) {
+    $script:SetReflow = $true   # most settings rebuild the page to refresh other controls; pure look chips skip it (no lag)
     switch ($key) {
         'Size' { Set-WinScale ([double]::Parse($val, $inv)) }
         'Fold' { $S.FoldMs = [int]$val; Apply-Setting 'Fold'; Queue-Save }
@@ -2432,16 +2442,22 @@ function Set-SetChoice([string]$key, [string]$val) {
         'LogoGlow' { $S.LogoGlow = $val; Refresh-Logo }
         'PulseMode' { $S.PulseMode = $val; Queue-Save }
         'BtnStyle' { $S.BtnStyle = $val; Apply-ButtonStyle; Queue-Save }
-        'BgStyle' { $S.BgStyle = $val; Apply-BgStyle; Queue-Save }
+        'BgStyle' { $S.BgStyle = $val; Apply-BgStyle; Queue-Save; $script:SetReflow = $false }
         'BgColor' {
-            if ($val -eq 'custom') { Pick-CustomBg } else { $S.BgColor = $val; if ([string]$S.BgStyle -notin 'glass', 'color') { $S.BgStyle = 'color'; Apply-BgStyle } else { Apply-BgStyle }; Queue-Save }
+            if ($val -eq 'custom') { Pick-CustomBg }
+            else {
+                $S.BgColor = $val
+                if ([string]$S.BgStyle -notin 'glass', 'color') { $S.BgStyle = 'color'; Apply-BgStyle }   # a colour pick switches a plain look over to Solid; rebuild so the look chip updates too
+                else { Apply-BgStyle; $script:SetReflow = $false }
+                Queue-Save
+            }
         }
         'BtnStrength' { $S.BtnStrength = $val; Apply-ButtonStyle; Queue-Save }
         'OpenDir' { $S.OpenDir = $val; Queue-Save }
         'EqSide' { $S.EqSide = $val; Queue-Save }
         'LogoLyricSide' { $S.LogoLyricSide = $val; if ($MiniOn) { Update-OrbSide }; Queue-Save }
     }
-    Build-SetMore
+    if ($script:SetReflow) { Build-SetMore }
 }
 function Add-SetButtons($panel, $btns) {
     Add-SetDivider $panel
@@ -2921,29 +2937,36 @@ function Set-AlbumColour($c) {
     $albumTimer.Stop(); $albumTimer.Start()
 }
 # the widget's background look: album art, plain dark, frosted glass, or a solid custom colour.
-# (Mix-Col and With-Alpha are the shared colour helpers defined later in the file.)
+# (Mix-Col is the shared colour helper defined later in the file.)
 function Apply-BgStyle {
     $st = [string]$S.BgStyle; if (-not $st) { $st = 'album' }
     $showArt = ($st -eq 'album'); $S.ArtBg = $showArt
     $vis = $(if ($showArt) { 'Visible' } else { 'Collapsed' })
     foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Shade, $UI.Tint) { $el.Visibility = $vis }
+    $hwnd = [IntPtr]::Zero
+    try { $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle } catch {}
     $bgg = New-Object Windows.Media.LinearGradientBrush
     $bgg.StartPoint = New-Object Windows.Point(0, 0); $bgg.EndPoint = New-Object Windows.Point(0, 1)
-    if ($st -in 'glass', 'color') {
+    if ($st -eq 'glass') {
         $c = [Windows.Media.Color](Col ([string]$S.BgColor))
-        if ($st -eq 'glass') {
-            # a see-through frosted panel tinted with your colour (iOS-style): translucent, lifted a touch at the top,
-            # kept dark enough that the white text and controls stay readable over any desktop
-            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.18 255 255 255 0xA6), 0)))
-            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.30 8 8 12 0xC4), 1)))
-        } else {
+        # turn on the real frosted blur of whatever's behind the widget, tinted with your colour
+        $abgr = (([uint32]0x7A) -shl 24) -bor (([uint32]$c.B) -shl 16) -bor (([uint32]$c.G) -shl 8) -bor ([uint32]$c.R)
+        try { [UmMirror]::Blur($hwnd, $true, $abgr) } catch {}
+        # only a thin sheen on top of the blur: a lift at the top edge, a touch darker at the bottom for readable text,
+        # kept low-alpha so the blurred desktop behind clearly shows through (and so it still looks like glass if the OS can't blur)
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.24 255 255 255 0x4E), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.28 8 8 12 0x6E), 1)))
+    } else {
+        try { [UmMirror]::Blur($hwnd, $false, 0) } catch {}
+        if ($st -eq 'color') {
             # a solid panel in your colour, darkened toward the bottom so the controls stay readable
+            $c = [Windows.Media.Color](Col ([string]$S.BgColor))
             $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.30 8 8 12 0xF2), 0)))
             $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.60 8 8 12 0xF7), 1)))
+        } else {
+            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF2, 0x16, 0x15, 0x19)), 0)))
+            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF7, 0x0B, 0x0B, 0x0E)), 1)))
         }
-    } else {
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF2, 0x16, 0x15, 0x19)), 0)))
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF7, 0x0B, 0x0B, 0x0E)), 1)))
     }
     $bgg.Freeze(); $UI.Shell.Background = $bgg
 }
@@ -3550,6 +3573,32 @@ public static class UmMirror {
             if (!GetMonitorInfo(mon, ref mi)) return false;
             return r.L <= mi.rcMonitor.L + 1 && r.T <= mi.rcMonitor.T + 1 && r.R >= mi.rcMonitor.R - 1 && r.B >= mi.rcMonitor.B - 1;
         } catch { return false; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct AccentPolicy { public int AccentState; public int AccentFlags; public uint GradientColor; public int AnimationId; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct WinCompAttrData { public int Attribute; public IntPtr Data; public int SizeOfData; }
+    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WinCompAttrData data);
+    // Frosted glass: ask the window manager to blur whatever is behind the window. The blur is masked by the
+    // window's own per-pixel alpha, so it fills only where the widget is actually drawn (its rounded shape) and
+    // leaves the transparent margins clear. abgr (0xAABBGGRR) tints the frost; on=false turns it off again.
+    public static void Blur(IntPtr hwnd, bool on, uint abgr) {
+        try {
+            if (hwnd == IntPtr.Zero) return;
+            AccentPolicy ac = new AccentPolicy();
+            ac.AccentState = on ? 4 : 0;   // 4 = acrylic blur-behind, 0 = none
+            ac.AccentFlags = on ? 2 : 0;
+            ac.GradientColor = abgr;
+            int sz = Marshal.SizeOf(typeof(AccentPolicy));
+            IntPtr p = Marshal.AllocHGlobal(sz);
+            Marshal.StructureToPtr(ac, p, false);
+            WinCompAttrData d = new WinCompAttrData();
+            d.Attribute = 19;   // WCA_ACCENT_POLICY
+            d.Data = p; d.SizeOfData = sz;
+            SetWindowCompositionAttribute(hwnd, ref d);
+            Marshal.FreeHGlobal(p);
+        } catch { }
     }
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -9513,7 +9562,7 @@ function Apply-NativeIcon([switch]$Identity) {
         }
     } catch {}
 }
-$window.Add_SourceInitialized({ Apply-NativeIcon -Identity })
+$window.Add_SourceInitialized({ Apply-NativeIcon -Identity; try { Apply-BgStyle } catch {} })
 
 # place the widget: where it was last time, or near the top-right of the screen
 $wa = [Windows.SystemParameters]::WorkArea
@@ -10525,10 +10574,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.31.1'
+$AppVersion = '1.31.2'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the new Widget look options (Frosted glass, Solid colour, Dark glass) not applying and spamming errors, which also made choosing settings laggy. A colour helper I added clashed with an existing one of the same name.
+Frosted glass now really blurs whatever is behind the widget (tinted with your colour), clipped to the widget shape, instead of a flat tint. Picking Widget look / Widget colour is instant now - it no longer rebuilds the whole settings page on every click.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

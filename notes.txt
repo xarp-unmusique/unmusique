@@ -1,2 +1,2 @@
-tags: appearance, fixes
-Fixed the new Widget look options (Frosted glass, Solid colour, Dark glass) not applying and spamming errors, which also made choosing settings laggy. A colour helper I added clashed with an existing one of the same name.
+tags: glass, appearance, fixes
+Frosted glass now really blurs whatever is behind the widget (tinted with your colour), clipped to the widget shape, instead of a flat tint. Picking Widget look / Widget colour is instant now - it no longer rebuilds the whole settings page on every click.
