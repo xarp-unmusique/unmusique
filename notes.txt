@@ -1,2 +1,2 @@
 tags: glass, appearance, fixes
-Frosted glass now really blurs whatever is behind the widget (tinted with your colour), clipped to the widget shape, instead of a flat tint. Picking Widget look / Widget colour is instant now - it no longer rebuilds the whole settings page on every click.
+Reverted the frosted-glass blur that was painting a dark box around the widget on some PCs and could stop it opening from the logo - glass is now a clean see-through tint again. Added a Widget opacity setting (Look). Buttons now go glass too when the widget is on the Frosted glass look.

@@ -556,7 +556,7 @@ $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
-    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldToLogo = $false; HideFullscreen = $false; BgStyle = 'album'; BgColor = '#2A2E3A'; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
+    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldToLogo = $false; HideFullscreen = $false; BgStyle = 'album'; BgColor = '#2A2E3A'; BgOpacity = 1.0; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
     PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LogoHomeX = $null; LogoHomeY = $null; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; EngineInDiscord = $true; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
@@ -620,6 +620,7 @@ try {
             if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
             if ([string]$o.BgStyle -in 'album', 'dark', 'glass', 'color') { $S.BgStyle = [string]$o.BgStyle }
             if ([string]$o.BgColor -match '^#[0-9A-Fa-f]{6}$') { $S.BgColor = [string]$o.BgColor }
+            if ($o.BgOpacity) { $S.BgOpacity = [Math]::Min(1.0, [Math]::Max(0.3, [double]$o.BgOpacity)) }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.Mini) { $S.Mini = $true }
@@ -881,7 +882,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg', 'BgStyle', 'BgColor') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LogoHomeX = $S.LogoHomeX; $st.LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg', 'BgStyle', 'BgColor') { $st[$wk] = [string]$S[$wk] }; $st.BgOpacity = [double]$S.BgOpacity; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LogoHomeX = $S.LogoHomeX; $st.LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -2237,7 +2238,7 @@ function Apply-Setting([string]$key) {
         'Fold'      { $leaveTimer.Interval = [TimeSpan]::FromMilliseconds([int]$S.FoldMs) }
     }
 }
-function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} }; try { Apply-BgStyle } catch {}; try { Resize-Lyrics } catch {} }
+function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} }; try { Apply-BgStyle } catch {}; try { Apply-ButtonStyle } catch {}; try { Resize-Lyrics } catch {} }
 function Set-Startup([bool]$on) {
     if (-not $on) { Remove-ItemProperty -Path $RunKey -Name 'Unmusique' -ErrorAction SilentlyContinue }
     else {
@@ -2442,13 +2443,15 @@ function Set-SetChoice([string]$key, [string]$val) {
         'LogoGlow' { $S.LogoGlow = $val; Refresh-Logo }
         'PulseMode' { $S.PulseMode = $val; Queue-Save }
         'BtnStyle' { $S.BtnStyle = $val; Apply-ButtonStyle; Queue-Save }
-        'BgStyle' { $S.BgStyle = $val; Apply-BgStyle; Queue-Save; $script:SetReflow = $false }
+        'BgStyle' { $S.BgStyle = $val; Apply-BgStyle; try { Apply-ButtonStyle } catch {}; Queue-Save; $script:SetReflow = $false }
+        'BgOpacity' { $S.BgOpacity = [double]::Parse($val, $inv); try { $UI.Shell.Opacity = [double]$S.BgOpacity } catch {}; Queue-Save; $script:SetReflow = $false }
         'BgColor' {
             if ($val -eq 'custom') { Pick-CustomBg }
             else {
                 $S.BgColor = $val
                 if ([string]$S.BgStyle -notin 'glass', 'color') { $S.BgStyle = 'color'; Apply-BgStyle }   # a colour pick switches a plain look over to Solid; rebuild so the look chip updates too
                 else { Apply-BgStyle; $script:SetReflow = $false }
+                try { Apply-ButtonStyle } catch {}
                 Queue-Save
             }
         }
@@ -2489,6 +2492,11 @@ function Get-BtnLook {
             $lk.Fg = $(if ($lum -gt 150) { '#141318' } else { '#FFFFFF' }); $lk.On = $lk.Fg
         }
         default   { $lk.Bg = [Windows.Media.Color]::FromArgb([byte][Math]::Min(200, 31 * $k * $k), 255, 255, 255); $lk.Fg = '#ECECF2'; $lk.On = '#ECECF2' }
+    }
+    if ([string]$S.BgStyle -eq 'glass') {
+        # on the glass look the buttons go glass too: a thin translucent frost with a faint light rim, so the tint behind shows through them
+        $ga = [byte][Math]::Min(125, 44 * $k)
+        $lk.Bg = [Windows.Media.Color]::FromArgb($ga, 255, 255, 255); $lk.Ring = '#45FFFFFF'; $lk.Fg = '#F6F6FB'; $lk.On = '#F6F6FB'
     }
     return $lk
 }
@@ -2686,6 +2694,7 @@ function Build-SetMoreNow {
     Add-SetToggle $sec 'Viz' 'Visualizer' 'Bars that move with the music on the art and the pill'
     Add-SetChoice $sec 'BgStyle' 'Widget look' 'What fills the widget behind everything' @(@('album', 'Album art'), @('dark', 'Dark glass'), @('glass', 'Frosted glass'), @('color', 'Solid colour')) ([string]$S.BgStyle)
     Add-SetChoice $sec 'BgColor' 'Widget colour' 'Your own colour for the Frosted glass and Solid looks (instead of the album''s)' @(@('#2A2E3A', 'Slate'), @('#33304A', 'Indigo'), @('#1E3A38', 'Teal'), @('#3A2A3C', 'Plum'), @('#3A3026', 'Warm'), @('#24262B', 'Graphite'), @('custom', 'Custom...')) ([string]$S.BgColor)
+    Add-SetChoice $sec 'BgOpacity' 'Widget opacity' 'How see-through the whole widget is over your desktop' @(@('1', '100%'), @('0.9', '90%'), @('0.8', '80%'), @('0.65', '65%'), @('0.5', '50%')) ($(@('1', '0.9', '0.8', '0.65', '0.5') | Sort-Object { [Math]::Abs([double]::Parse($_, $inv) - [double]$S.BgOpacity) } | Select-Object -First 1))
     $sec = New-SetSection 'BUTTONS'
     Add-BtnPreview $sec
     Add-SetChoice $sec 'BtnStyle' 'Style' 'If buttons are hard to see on some covers, Dark, Light or Outline make them stand out' @(@('soft', 'Soft'), @('dark', 'Dark'), @('light', 'Light'), @('outline', 'Outline'), @('accent', 'Album colour')) ([string]$S.BtnStyle)
@@ -2943,32 +2952,28 @@ function Apply-BgStyle {
     $showArt = ($st -eq 'album'); $S.ArtBg = $showArt
     $vis = $(if ($showArt) { 'Visible' } else { 'Collapsed' })
     foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Shade, $UI.Tint) { $el.Visibility = $vis }
-    $hwnd = [IntPtr]::Zero
-    try { $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle } catch {}
+    # Never leave the OS acrylic blur on: on some Windows builds it fills the whole window rectangle (a dark box
+    # around the widget) instead of masking to the rounded shape. We always clear it and paint the look ourselves.
+    try { [UmMirror]::Blur((New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle, $false, 0) } catch {}
     $bgg = New-Object Windows.Media.LinearGradientBrush
     $bgg.StartPoint = New-Object Windows.Point(0, 0); $bgg.EndPoint = New-Object Windows.Point(0, 1)
     if ($st -eq 'glass') {
+        # a see-through frosted panel tinted with your colour: translucent so your desktop shows through it, with a
+        # soft lift at the top edge and a touch darker at the bottom so the white text and controls stay readable
         $c = [Windows.Media.Color](Col ([string]$S.BgColor))
-        # turn on the real frosted blur of whatever's behind the widget, tinted with your colour
-        $abgr = (([uint32]0x7A) -shl 24) -bor (([uint32]$c.B) -shl 16) -bor (([uint32]$c.G) -shl 8) -bor ([uint32]$c.R)
-        try { [UmMirror]::Blur($hwnd, $true, $abgr) } catch {}
-        # only a thin sheen on top of the blur: a lift at the top edge, a touch darker at the bottom for readable text,
-        # kept low-alpha so the blurred desktop behind clearly shows through (and so it still looks like glass if the OS can't blur)
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.24 255 255 255 0x4E), 0)))
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.28 8 8 12 0x6E), 1)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.26 255 255 255 0x8A), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.28 8 8 12 0xBA), 1)))
+    } elseif ($st -eq 'color') {
+        # a solid panel in your colour, darkened toward the bottom so the controls stay readable
+        $c = [Windows.Media.Color](Col ([string]$S.BgColor))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.30 8 8 12 0xF2), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.60 8 8 12 0xF7), 1)))
     } else {
-        try { [UmMirror]::Blur($hwnd, $false, 0) } catch {}
-        if ($st -eq 'color') {
-            # a solid panel in your colour, darkened toward the bottom so the controls stay readable
-            $c = [Windows.Media.Color](Col ([string]$S.BgColor))
-            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.30 8 8 12 0xF2), 0)))
-            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.60 8 8 12 0xF7), 1)))
-        } else {
-            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF2, 0x16, 0x15, 0x19)), 0)))
-            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF7, 0x0B, 0x0B, 0x0E)), 1)))
-        }
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF2, 0x16, 0x15, 0x19)), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF7, 0x0B, 0x0B, 0x0E)), 1)))
     }
     $bgg.Freeze(); $UI.Shell.Background = $bgg
+    try { $UI.Shell.Opacity = $(if ($null -ne $S.BgOpacity) { [double]$S.BgOpacity } else { 1.0 }) } catch {}
 }
 function Apply-AlbumColour($light, [bool]$has) {
     $c = $(if ($has) { $light } else { $null })
@@ -10574,10 +10579,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.31.2'
+$AppVersion = '1.31.3'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Frosted glass now really blurs whatever is behind the widget (tinted with your colour), clipped to the widget shape, instead of a flat tint. Picking Widget look / Widget colour is instant now - it no longer rebuilds the whole settings page on every click.
+Reverted the frosted-glass blur that was painting a dark box around the widget on some PCs and could stop it opening from the logo - glass is now a clean see-through tint again. Added a Widget opacity setting (Look). Buttons now go glass too when the widget is on the Frosted glass look.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
