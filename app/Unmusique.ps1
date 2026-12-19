@@ -551,12 +551,12 @@ $BuiltIn = [ordered]@{
 }
 $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
 
-$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'WelcomeRandom', 'HoverOpen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
+$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'WelcomeRandom', 'HoverOpen', 'FoldToLogo', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
-    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
+    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldToLogo = $false; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
     PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LogoHomeX = $null; LogoHomeY = $null; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; EngineInDiscord = $true; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
@@ -1921,7 +1921,9 @@ $leaveTimer.Add_Tick({
     $leaveTimer.Stop()
     # only the main player screen folds by itself; every other page stays open until you go back or fold it yourself
     if ($S.View -ne 'Player') { return }
-    if (-not $DialogOpen -and -not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) { Collapse }
+    if (-not $DialogOpen -and -not $BigEq -and -not $UI.Shell.IsMouseOver -and -not $UI.AccentPopup.IsOpen -and -not $UI.SaveName.IsKeyboardFocused -and $S.DragIdx -lt 0 -and -not $M.SeekDrag -and -not $M.VolDrag -and -not $M.PreDrag) {
+        if ($S.FoldToLogo) { Minimize-ToLogo } else { Collapse }
+    }
 })
 $UI.Shell.Add_MouseEnter({ $leaveTimer.Stop(); if (-not $S.Expanded -and $S.HoverOpen) { $hoverTimer.Start() } })
 $UI.Shell.Add_MouseLeave({ $hoverTimer.Stop(); $leaveTimer.Start() })
@@ -2695,6 +2697,7 @@ function Build-SetMoreNow {
     New-SetCategory 'app' 'Widget & app' 'Where it opens, how it behaves, updates and your data'
     $sec = New-SetSection 'WINDOW'
     Add-SetToggle $sec 'HoverOpen' 'Open on hover' 'Off: click the pill to open the card instead'
+    Add-SetToggle $sec 'FoldToLogo' 'Fold to logo' 'When your cursor leaves, go straight to the minimized logo instead of the pill'
     Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
     Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
     Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
@@ -10013,6 +10016,8 @@ function Restore-FromLogo {
     $k = [double]$S.Scale
     # open the card first (hidden) so the button sits exactly under the logo
     Snap $UI.WinGrid $OP 0
+    # move to the logo first so the card opens the right way (pill ends up by the logo, not flipped to the far edge)
+    $window.Left = $OrbWin.Left; $window.Top = $OrbWin.Top
     Expand-Now
     $spot = Get-LogoSpot
     # the display the logo is on (it used to always use the main display, which pulled the widget over there)
@@ -10427,11 +10432,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.30.0'
+$AppVersion = '1.30.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed frame drops while gaming. When a game is open and the widget is minimized to the logo, the logo now holds still (steady glow, no spin) instead of running its full beat animation, which was a GPU effect your game had to redraw every frame. It springs back to life the moment you open the widget or close the game.
-Fixed the occasional game audio cut: Unmusique no longer rewrites the Equalizer APO config when nothing actually changed (a flat Game EQ turning on and off with a game produced an identical config but still made APO reload, which briefly cut all audio).
+Fixed opening the widget from the logo sometimes flipping it the wrong way, so the pill ended up at the top of the card instead of next to where the logo was. It now opens based on where the logo actually sits.
+New setting "Fold to logo" (Settings > Widget & app): when your cursor leaves the widget, it goes straight to the minimized logo instead of the rectangle pill.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

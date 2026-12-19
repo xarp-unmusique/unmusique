@@ -1,3 +1,3 @@
-tags: performance, fixes
-Fixed frame drops while gaming. When a game is open and the widget is minimized to the logo, the logo now holds still (steady glow, no spin) instead of running its full beat animation, which was a GPU effect your game had to redraw every frame. It springs back to life the moment you open the widget or close the game.
-Fixed the occasional game audio cut: Unmusique no longer rewrites the Equalizer APO config when nothing actually changed (a flat Game EQ turning on and off with a game produced an identical config but still made APO reload, which briefly cut all audio).
+tags: widget, fixes
+Fixed opening the widget from the logo sometimes flipping it the wrong way, so the pill ended up at the top of the card instead of next to where the logo was. It now opens based on where the logo actually sits.
+New setting "Fold to logo" (Settings > Widget & app): when your cursor leaves the widget, it goes straight to the minimized logo instead of the rectangle pill.
