@@ -828,6 +828,7 @@ function Apo-SampleUndo {
     $ApoSample.Lines = $out; $ApoSample.At = [DateTime]::Now
     return $out
 }
+$LastApoText = $null
 function Apply-Eq {
     Sync-Edit
     # with channels: Master shapes the final output. Kept simple: the EQ in use follows what's playing, with Master's
@@ -864,7 +865,12 @@ function Apply-Eq {
         if ($lyr.Bass) { $lines += "Filter: ON LS Fc $BassFc Hz Gain $BassGain dB" }
     }
     if ($devG) { $lines += 'Device: all' }
-    try { [IO.File]::WriteAllText($boostPath, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) } catch {}
+    # only write (and so make Equalizer APO reload, which briefly cuts all audio) when the text actually changes.
+    # e.g. a flat Game EQ turning on/off with a game produces the same config, so it no longer cuts your audio.
+    $apoTxt = ($lines -join "`r`n") + "`r`n"
+    if ($apoTxt -ne $LastApoText) {
+        try { [IO.File]::WriteAllText($boostPath, $apoTxt, [Text.Encoding]::ASCII); $script:LastApoText = $apoTxt } catch {}
+    }
     try { Push-AllEq } catch {}
     if ($gameCompSoon -and $S.Channels) { $gameCompSoon.Stop(); $gameCompSoon.Start() }
 }
@@ -6283,6 +6289,7 @@ function Update-GameLive {
         Write-Log 'eq' $(if ($live) { 'a game is playing: Game''s EQ is on' } else { 'no game playing: Game''s EQ is off' })
         try { Apply-Eq } catch {}
         Apply-GameComp
+        try { Set-LogoCalm ([bool]($GameLive -and $MiniOn)) } catch {}
     }
 }
 # Streaming mode: every channel plays straight to your speakers, because a Discord screen share records each app AND
@@ -10086,8 +10093,27 @@ function Update-OrbLyric([bool]$redo) {
     Keys $outT $TY @(@(0, $outT.Y), @(480, -12, 'Out'))
 }
 $OrbWasPlaying = $null
+# while a game is open and the widget is just the corner logo, freeze the logo's beat animation (static glow, no
+# spin, no pulse). The pulsing glow is a GPU blur the game has to redraw every frame, which was dropping frames.
+# Full animation returns the moment you open the widget or close the game.
+$LogoCalm = $false
+function Set-LogoCalm([bool]$c) {
+    if ($c -eq $script:LogoCalm) { return }
+    $script:LogoCalm = $c
+    try {
+        if ($c) {
+            $beatTimer.Stop(); $ringCoast.Stop()
+            if ($RingSpin.Clock -and $RingSpin.Ratio -ne 0) { $RingSpin.Clock.Controller.Pause(); $RingSpin.Speed = 0; $RingSpin.Ratio = 0 }
+            $OrbUI.OrbGlow.BeginAnimation($OrbGlowP, $null); $OrbUI.OrbGlow.Opacity = $LogoGlowBase
+            $OrbUI.OrbScale.BeginAnimation($OrbSX, $null); $OrbUI.OrbScale.BeginAnimation($OrbSY, $null)
+            $OrbUI.OrbScale.ScaleX = 1; $OrbUI.OrbScale.ScaleY = 1
+            $Beat.Fast = 0
+        } elseif ($MiniOn -and $M.Playing) { $beatTimer.Start() }
+    } catch {}
+}
 function Update-Orb {
     if (-not $MiniOn) { return }
+    Set-LogoCalm ([bool]($GameLive -and $MiniOn))
     try { Set-OrbColour } catch {}
     $tip = $(if ($M.Title) { $M.Title + $(if ($M.Artist) { ' - ' + $M.Artist } else { '' }) } else { 'Unmusique' })
     if ($OrbUI.Orb.ToolTip) { $OrbUI.Orb.ToolTip = $null }   # no hover box on the minimized logo
@@ -10099,7 +10125,7 @@ function Update-Orb {
             $ringCoast.Start()
         }
     }
-    if ($MiniOn -and $M.Playing -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
+    if ($MiniOn -and $M.Playing -and -not $LogoCalm -and -not $beatTimer.IsEnabled) { $beatTimer.Start() }
 }
 
 # ---- the logo as a BPM visualizer: it reads the sound coming out of your speakers, finds the beats and hits on each one
@@ -10401,10 +10427,11 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.29.2'
+$AppVersion = '1.30.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed the play button flickering between play and pause when you pause a song. The button showed what you asked for, but a status check would briefly catch the player before it actually changed and flip the icon back, then forth. The button now holds your intended state until the player confirms the change, so it switches once, cleanly.
+Fixed frame drops while gaming. When a game is open and the widget is minimized to the logo, the logo now holds still (steady glow, no spin) instead of running its full beat animation, which was a GPU effect your game had to redraw every frame. It springs back to life the moment you open the widget or close the game.
+Fixed the occasional game audio cut: Unmusique no longer rewrites the Equalizer APO config when nothing actually changed (a flat Game EQ turning on and off with a game produced an identical config but still made APO reload, which briefly cut all audio).
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

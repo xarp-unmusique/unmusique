@@ -1,2 +1,3 @@
-tags: widget, fixes
-Fixed the play button flickering between play and pause when you pause a song. The button showed what you asked for, but a status check would briefly catch the player before it actually changed and flip the icon back, then forth. The button now holds your intended state until the player confirms the change, so it switches once, cleanly.
+tags: performance, fixes
+Fixed frame drops while gaming. When a game is open and the widget is minimized to the logo, the logo now holds still (steady glow, no spin) instead of running its full beat animation, which was a GPU effect your game had to redraw every frame. It springs back to life the moment you open the widget or close the game.
+Fixed the occasional game audio cut: Unmusique no longer rewrites the Equalizer APO config when nothing actually changed (a flat Game EQ turning on and off with a game produced an identical config but still made APO reload, which briefly cut all audio).

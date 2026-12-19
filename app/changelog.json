@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.30.0",
+  "date": "2026-12-18",
+  "tags": "performance, fixes",
+  "notes": [
+   "Fixed frame drops while gaming. When a game is open and the widget is minimized to the logo, the logo now holds still (steady glow, no spin) instead of running its full beat animation, which was a GPU effect your game had to redraw every frame. It springs back to life the moment you open the widget or close the game.",
+   "Fixed the occasional game audio cut: Unmusique no longer rewrites the Equalizer APO config when nothing actually changed (a flat Game EQ turning on and off with a game produced an identical config but still made APO reload, which briefly cut all audio)."
+  ]
+ },
+ {
   "version": "1.29.2",
   "date": "2026-12-18",
   "tags": "widget, fixes",
