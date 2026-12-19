@@ -2920,12 +2920,8 @@ function Set-AlbumColour($c) {
     $AlbumTw.From = $from; $AlbumTw.To = $light; $AlbumTw.Has = [bool]$c; $AlbumTw.Start = [DateTime]::Now
     $albumTimer.Stop(); $albumTimer.Start()
 }
-# blend two colours; t=0 -> c1, t=1 -> c2
-function Mix-Col([Windows.Media.Color]$c1, [Windows.Media.Color]$c2, [double]$t) {
-    return [Windows.Media.Color]::FromRgb([byte]($c1.R + ($c2.R - $c1.R) * $t), [byte]($c1.G + ($c2.G - $c1.G) * $t), [byte]($c1.B + ($c2.B - $c1.B) * $t))
-}
-function With-A([byte]$a, [Windows.Media.Color]$c) { return [Windows.Media.Color]::FromArgb($a, $c.R, $c.G, $c.B) }
-# the widget's background look: album art, plain dark, frosted glass, or a solid custom colour
+# the widget's background look: album art, plain dark, frosted glass, or a solid custom colour.
+# (Mix-Col and With-Alpha are the shared colour helpers defined later in the file.)
 function Apply-BgStyle {
     $st = [string]$S.BgStyle; if (-not $st) { $st = 'album' }
     $showArt = ($st -eq 'album'); $S.ArtBg = $showArt
@@ -2933,18 +2929,18 @@ function Apply-BgStyle {
     foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Shade, $UI.Tint) { $el.Visibility = $vis }
     $bgg = New-Object Windows.Media.LinearGradientBrush
     $bgg.StartPoint = New-Object Windows.Point(0, 0); $bgg.EndPoint = New-Object Windows.Point(0, 1)
-    $black = [Windows.Media.Color]::FromRgb(8, 8, 12); $white = [Windows.Media.Color]::FromRgb(255, 255, 255)
-    if ($st -eq 'glass') {
+    if ($st -in 'glass', 'color') {
         $c = [Windows.Media.Color](Col ([string]$S.BgColor))
-        # a see-through frosted panel tinted with your colour (iOS-style): translucent, a touch lifted at the top,
-        # kept dark enough that the white text and controls stay readable over any desktop
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xA6 (Mix-Col $c $white 0.18)), 0)))
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xC4 (Mix-Col $c $black 0.30)), 1)))
-    } elseif ($st -eq 'color') {
-        $c = [Windows.Media.Color](Col ([string]$S.BgColor))
-        # a solid panel in your colour, darkened toward the bottom so the controls stay readable
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xF2 (Mix-Col $c $black 0.30)), 0)))
-        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xF7 (Mix-Col $c $black 0.60)), 1)))
+        if ($st -eq 'glass') {
+            # a see-through frosted panel tinted with your colour (iOS-style): translucent, lifted a touch at the top,
+            # kept dark enough that the white text and controls stay readable over any desktop
+            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.18 255 255 255 0xA6), 0)))
+            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.30 8 8 12 0xC4), 1)))
+        } else {
+            # a solid panel in your colour, darkened toward the bottom so the controls stay readable
+            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.30 8 8 12 0xF2), 0)))
+            $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((Mix-Col $c 0.60 8 8 12 0xF7), 1)))
+        }
     } else {
         $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF2, 0x16, 0x15, 0x19)), 0)))
         $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF7, 0x0B, 0x0B, 0x0E)), 1)))
@@ -10529,12 +10525,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.31.0'
+$AppVersion = '1.31.1'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-New "Widget look" setting (Settings > Look): choose how the widget fills behind everything - Album art (the blurred cover, as before), Dark glass, Frosted glass (translucent, iOS-style), or Solid colour.
-New "Widget colour": pick your own colour for the Frosted glass and Solid looks, so the widget isn't forced to match the album cover. Presets plus a full Custom... picker.
-New "Hide in fullscreen" (Settings > Window): tucks the widget away while a game or video runs fullscreen, and brings it back when you leave fullscreen. It ignores merely-maximized windows.
+Fixed the new Widget look options (Frosted glass, Solid colour, Dark glass) not applying and spamming errors, which also made choosing settings laggy. A colour helper I added clashed with an existing one of the same name.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'
