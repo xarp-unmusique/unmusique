@@ -551,12 +551,12 @@ $BuiltIn = [ordered]@{
 }
 $Accents = [ordered]@{ Crimson = '#D2354C'; Chrome = '#E6E6EE'; Ice = '#8FB8FF'; Violet = '#A98BFF'; Rose = '#FF8FC0'; Lime = '#9BE36A'; Amber = '#F2B35B' }
 
-$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'WelcomeRandom', 'HoverOpen', 'FoldToLogo', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
+$SetBools = @('LogoGrad', 'LogoShadow', 'Viz', 'ArtBg', 'Intro', 'WelcomeAvatar', 'WelcomeClock', 'WelcomeRandom', 'HoverOpen', 'FoldToLogo', 'HideFullscreen', 'OnTop', 'MusicFirst', 'TimeLeft', 'PillLyric', 'OrbLyric', 'BeatSway', 'SkipAds', 'AutoUpdate')
 $S = @{
     Preamp = 0.0; Gains = [double[]](0, 0, 0, 0, 0, 0, 0, 0, 0, 0); Bass = $false; Enabled = $true; Preset = 'Flat'
     Accent = '#D2354C'; Lyrics = $true; Left = $null; Top = $null
     Profiles = $null; Edit = 'Master'; Active = 'Master'; AccentMode = 'Fixed'; Scale = 1.0; Mini = $false; Font = 'default'; BeatFx = $false; ShowBpm = $false; LyricColor = 'white'
-    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldToLogo = $false; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
+    Viz = $true; ArtBg = $true; Intro = $true; HoverOpen = $true; FoldToLogo = $false; HideFullscreen = $false; BgStyle = 'album'; BgColor = '#2A2E3A'; FoldMs = 900; OnTop = $true; MusicFirst = $true; TimeLeft = $false
     PillLyric = $true; OrbLyric = $true; BeatSway = $true; SkipAds = $true; AutoUpdate = $true; LyricSize = 1.0; LyricOpacity = 1.0; WelcomeAvatar = $true; WelcomeClock = $true; WelcomeRandom = $true; LastGreet = ''; WelcomeMsg = '{greeting}, {name}'; WelcomeSub = 'Ready when you are.'; WelcomeLayout = 'card'; WelcomeBg = 'accent'; WelcomeSecs = 2.8; Prof = @{}; LogoScale = 1.0; LogoHomeX = $null; LogoHomeY = $null; LyricShift = 0.0; LogoStyle = 'solid'; LogoColor = 'album'; LogoGrad = $false; LogoOpacity = 1.0; LogoGlow = 'soft'; LogoShadow = $true; PulseMode = 'tempo'; LogoDesign = 'unmusique'; LogoColorBy = @{}; CommAuthor = ''; AppEqSeen = $false; CardH = 468; StreamMode = $false; EngineInDiscord = $true; StreamAuto = $true; StreamByAuto = $false; Direct = @{ Game = $true; Chat = $true }; RebootFor = ''; ChannelsDeclined = $false; UserPicked = @{}; CableAsked = $false; ChatFixed = @{}; ChanOff = @{}; NameSkip = ''; RenamePending = $false; BtnStyle = 'soft'; BtnStrength = 'normal'; BtnShadow = $false; Channels = $false; RouteGame = ''; RouteChat = ''; RouteMedia = ''; RouteBrowser = ''; RouteAux = ''; RouteMic = ''; OutGame = ''; OutChat = ''; OutMedia = ''; OutBrowser = ''; OutAux = ''; MicIn = ''; OutId = ''; AuxDefault = $false; AutoSort = $true; SpareOuts = $false; MutedSpares = @{}; AppMap = @{}; OpenDir = 'auto'; EqSide = 'auto'; LogoLyricSide = 'auto'
     Expanded = $false; View = 'Player'; DragIdx = -1; HoverIdx = -1; Tween = $null; Nodes = @(); NodeScales = @()
     IntroGains = $null
@@ -618,6 +618,8 @@ try {
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.AccentMode -eq 'Album') { $S.AccentMode = 'Album' }
+            if ([string]$o.BgStyle -in 'album', 'dark', 'glass', 'color') { $S.BgStyle = [string]$o.BgStyle }
+            if ([string]$o.BgColor -match '^#[0-9A-Fa-f]{6}$') { $S.BgColor = [string]$o.BgColor }
         } catch { $LoadErrs += ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
         try {
             if ($o.Mini) { $S.Mini = $true }
@@ -879,7 +881,7 @@ function Save-State {
         $st = @{ Preamp = $S.Preamp; Gains = $S.Gains; Bass = $S.Bass; Enabled = $S.Enabled; Preset = $S.Preset
            Accent = $S.Accent; Lyrics = $S.Lyrics; Left = $window.Left; Top = (Get-NormTop); Target = $S.Edit; Profiles = $S.Profiles; AccentMode = $S.AccentMode; Scale = $S.Scale; Mini = [bool]$MiniOn; Font = [string]$S.Font; BeatFx = [bool]$S.BeatFx; ShowBpm = [bool]$S.ShowBpm; LyricColor = [string]$S.LyricColor }
         foreach ($sk in $SetBools) { $st[$sk] = [bool]$S[$sk] }
-        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LogoHomeX = $S.LogoHomeX; $st.LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
+        $st.FoldMs = [int]$S.FoldMs; $st.LyricSize = [double]$S.LyricSize; $st.LyricOpacity = [double]$S.LyricOpacity; foreach ($wk in 'WelcomeMsg', 'WelcomeSub', 'WelcomeLayout', 'WelcomeBg', 'BgStyle', 'BgColor') { $st[$wk] = [string]$S[$wk] }; $st.WelcomeSecs = [double]$S.WelcomeSecs; $st.Prof = $S.Prof; $st.LogoScale = [double]$S.LogoScale; $st.LogoHomeX = $S.LogoHomeX; $st.LogoHomeY = $S.LogoHomeY; $st.LyricShift = [double]$S.LyricShift; $st.LogoStyle = $S.LogoStyle; $st.LogoColor = $S.LogoColor; $st.LogoGrad = [bool]$S.LogoGrad; $st.LogoOpacity = [double]$S.LogoOpacity; $st.LogoGlow = $S.LogoGlow; $st.LogoShadow = [bool]$S.LogoShadow; $st.PulseMode = $S.PulseMode; $st.LogoDesign = [string]$S.LogoDesign; $st.LogoColorBy = $S.LogoColorBy; $st.CommAuthor = [string]$S.CommAuthor; $st.AppEqSeen = [bool]$S.AppEqSeen; $st.CableAsked = [bool]$S.CableAsked; $st.StreamMode = [bool]$S.StreamMode; $st.StreamAuto = [bool]$S.StreamAuto; $st.EngineInDiscord = [bool]$S.EngineInDiscord; $st.StreamByAuto = [bool]$S.StreamByAuto; $st.Direct = $S.Direct; $st.RebootFor = [string]$S.RebootFor; $st.ChannelsDeclined = [bool]$S.ChannelsDeclined; $st.UserPicked = $S.UserPicked; $st.CardH = [int]$S.CardH; $st.ChatFixed = $S.ChatFixed; $st.ChanOff = $S.ChanOff; $st.NameSkip = [string]$S.NameSkip; $st.LastGreet = [string]$S.LastGreet; $st.RenamePending = [bool]$S.RenamePending; $st.Channels = [bool]$S.Channels; foreach ($rk in 'RouteGame', 'RouteChat', 'RouteMedia', 'RouteBrowser', 'RouteAux', 'RouteMic', 'MicIn', 'OutId', 'OutGame', 'OutChat', 'OutMedia', 'OutBrowser', 'OutAux') { $st[$rk] = [string]$S[$rk] }; $st.AuxDefault = [bool]$S.AuxDefault; $st.AutoSort = [bool]$S.AutoSort; $st.SpareOuts = [bool]$S.SpareOuts; $st.MutedSpares = $S.MutedSpares; $st.AppMap = $S.AppMap; $st.BtnStyle = [string]$S.BtnStyle; $st.BtnStrength = [string]$S.BtnStrength; $st.BtnShadow = [bool]$S.BtnShadow; $st.OpenDir = $S.OpenDir; $st.EqSide = $S.EqSide; $st.LogoLyricSide = $S.LogoLyricSide
         $st.Schema = 3
         Write-SafeJson $StatePath $StateBak ($st | ConvertTo-Json -Depth 5)
     } catch { try { Write-Log 'settings' ('could not save: ' + $_.Exception.Message) } catch {} }
@@ -2235,7 +2237,7 @@ function Apply-Setting([string]$key) {
         'Fold'      { $leaveTimer.Interval = [TimeSpan]::FromMilliseconds([int]$S.FoldMs) }
     }
 }
-function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} }; try { Resize-Lyrics } catch {} }
+function Apply-AllSettings { foreach ($k in 'Viz', 'ArtBg', 'OnTop', 'ShowBpm', 'Fold') { try { Apply-Setting $k } catch {} }; try { Apply-BgStyle } catch {}; try { Resize-Lyrics } catch {} }
 function Set-Startup([bool]$on) {
     if (-not $on) { Remove-ItemProperty -Path $RunKey -Name 'Unmusique' -ErrorAction SilentlyContinue }
     else {
@@ -2430,6 +2432,10 @@ function Set-SetChoice([string]$key, [string]$val) {
         'LogoGlow' { $S.LogoGlow = $val; Refresh-Logo }
         'PulseMode' { $S.PulseMode = $val; Queue-Save }
         'BtnStyle' { $S.BtnStyle = $val; Apply-ButtonStyle; Queue-Save }
+        'BgStyle' { $S.BgStyle = $val; Apply-BgStyle; Queue-Save }
+        'BgColor' {
+            if ($val -eq 'custom') { Pick-CustomBg } else { $S.BgColor = $val; if ([string]$S.BgStyle -notin 'glass', 'color') { $S.BgStyle = 'color'; Apply-BgStyle } else { Apply-BgStyle }; Queue-Save }
+        }
         'BtnStrength' { $S.BtnStrength = $val; Apply-ButtonStyle; Queue-Save }
         'OpenDir' { $S.OpenDir = $val; Queue-Save }
         'EqSide' { $S.EqSide = $val; Queue-Save }
@@ -2662,7 +2668,8 @@ function Build-SetMoreNow {
     $near = ($sizes | Sort-Object { [Math]::Abs([double]::Parse($_[0], $inv) - [double]$S.Scale) } | Select-Object -First 1)[0]
     Add-SetChoice $sec 'Size' 'Widget size' 'Ctrl + scroll on the widget fine-tunes it' $sizes $near
     Add-SetToggle $sec 'Viz' 'Visualizer' 'Bars that move with the music on the art and the pill'
-    Add-SetToggle $sec 'ArtBg' 'Album art background' 'The blurred cover and its colour behind everything'
+    Add-SetChoice $sec 'BgStyle' 'Widget look' 'What fills the widget behind everything' @(@('album', 'Album art'), @('dark', 'Dark glass'), @('glass', 'Frosted glass'), @('color', 'Solid colour')) ([string]$S.BgStyle)
+    Add-SetChoice $sec 'BgColor' 'Widget colour' 'Your own colour for the Frosted glass and Solid looks (instead of the album''s)' @(@('#2A2E3A', 'Slate'), @('#33304A', 'Indigo'), @('#1E3A38', 'Teal'), @('#3A2A3C', 'Plum'), @('#3A3026', 'Warm'), @('#24262B', 'Graphite'), @('custom', 'Custom...')) ([string]$S.BgColor)
     $sec = New-SetSection 'BUTTONS'
     Add-BtnPreview $sec
     Add-SetChoice $sec 'BtnStyle' 'Style' 'If buttons are hard to see on some covers, Dark, Light or Outline make them stand out' @(@('soft', 'Soft'), @('dark', 'Dark'), @('light', 'Light'), @('outline', 'Outline'), @('accent', 'Album colour')) ([string]$S.BtnStyle)
@@ -2700,6 +2707,7 @@ function Build-SetMoreNow {
     Add-SetToggle $sec 'FoldToLogo' 'Fold to logo' 'When your cursor leaves, go straight to the minimized logo instead of the pill'
     Add-SetChoice $sec 'Fold' 'Fold back' 'How long the card stays open after the mouse leaves' @(@('450', 'Quickly'), @('900', 'Normal'), @('2000', 'Slowly')) ([string]$S.FoldMs)
     Add-SetToggle $sec 'OnTop' 'Always on top' 'Keep Unmusique above other windows'
+    Add-SetToggle $sec 'HideFullscreen' 'Hide in fullscreen' 'Tuck the widget away while a game or video is running fullscreen, and bring it back after'
     Add-SetToggle $sec 'Startup' 'Start with Windows' 'Open Unmusique when you sign in'
     Add-SetChoice $sec 'OpenDir' 'Card opens' 'Auto opens upward when the widget is near the bottom of the screen' @(@('auto', 'Auto'), @('down', 'Down'), @('up', 'Up')) ([string]$S.OpenDir)
     Add-SetChoice $sec 'EqSide' 'Full EQ opens' 'Auto opens toward the side with more room' @(@('auto', 'Auto'), @('left', 'Left'), @('right', 'Right')) ([string]$S.EqSide)
@@ -2911,6 +2919,37 @@ function Set-AlbumColour($c) {
     $from = $(if ($AlbumTw.Now) { $AlbumTw.Now } else { $light })
     $AlbumTw.From = $from; $AlbumTw.To = $light; $AlbumTw.Has = [bool]$c; $AlbumTw.Start = [DateTime]::Now
     $albumTimer.Stop(); $albumTimer.Start()
+}
+# blend two colours; t=0 -> c1, t=1 -> c2
+function Mix-Col([Windows.Media.Color]$c1, [Windows.Media.Color]$c2, [double]$t) {
+    return [Windows.Media.Color]::FromRgb([byte]($c1.R + ($c2.R - $c1.R) * $t), [byte]($c1.G + ($c2.G - $c1.G) * $t), [byte]($c1.B + ($c2.B - $c1.B) * $t))
+}
+function With-A([byte]$a, [Windows.Media.Color]$c) { return [Windows.Media.Color]::FromArgb($a, $c.R, $c.G, $c.B) }
+# the widget's background look: album art, plain dark, frosted glass, or a solid custom colour
+function Apply-BgStyle {
+    $st = [string]$S.BgStyle; if (-not $st) { $st = 'album' }
+    $showArt = ($st -eq 'album'); $S.ArtBg = $showArt
+    $vis = $(if ($showArt) { 'Visible' } else { 'Collapsed' })
+    foreach ($el in $UI.Backdrop, $UI.Backdrop2, $UI.Shade, $UI.Tint) { $el.Visibility = $vis }
+    $bgg = New-Object Windows.Media.LinearGradientBrush
+    $bgg.StartPoint = New-Object Windows.Point(0, 0); $bgg.EndPoint = New-Object Windows.Point(0, 1)
+    $black = [Windows.Media.Color]::FromRgb(8, 8, 12); $white = [Windows.Media.Color]::FromRgb(255, 255, 255)
+    if ($st -eq 'glass') {
+        $c = [Windows.Media.Color](Col ([string]$S.BgColor))
+        # a see-through frosted panel tinted with your colour (iOS-style): translucent, a touch lifted at the top,
+        # kept dark enough that the white text and controls stay readable over any desktop
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xA6 (Mix-Col $c $white 0.18)), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xC4 (Mix-Col $c $black 0.30)), 1)))
+    } elseif ($st -eq 'color') {
+        $c = [Windows.Media.Color](Col ([string]$S.BgColor))
+        # a solid panel in your colour, darkened toward the bottom so the controls stay readable
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xF2 (Mix-Col $c $black 0.30)), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop((With-A 0xF7 (Mix-Col $c $black 0.60)), 1)))
+    } else {
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF2, 0x16, 0x15, 0x19)), 0)))
+        $bgg.GradientStops.Add((New-Object Windows.Media.GradientStop(([Windows.Media.Color]::FromArgb(0xF7, 0x0B, 0x0B, 0x0E)), 1)))
+    }
+    $bgg.Freeze(); $UI.Shell.Background = $bgg
 }
 function Apply-AlbumColour($light, [bool]$has) {
     $c = $(if ($has) { $light } else { $null })
@@ -3494,6 +3533,28 @@ public static class UmMirror {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flag);
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr h, ref MONITORINFO mi);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    // true when a real app is running full-screen in front (borderless or exclusive), so the widget gets out of its
+    // way. A merely maximized window keeps its title bar, so it doesn't count (the widget stays put).
+    public static bool ForegroundFullscreen() {
+        try {
+            IntPtr h = GetForegroundWindow();
+            if (h == IntPtr.Zero || h == GetDesktopWindow() || h == GetShellWindow()) return false;
+            int style = GetWindowLong(h, -16);
+            if ((style & 0x00C00000) == 0x00C00000) return false;   // has a title bar: a normal or maximized window
+            RECT r; if (!GetWindowRect(h, out r)) return false;
+            IntPtr mon = MonitorFromWindow(h, 2);
+            MONITORINFO mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            if (!GetMonitorInfo(mon, ref mi)) return false;
+            return r.L <= mi.rcMonitor.L + 1 && r.T <= mi.rcMonitor.T + 1 && r.R >= mi.rcMonitor.R - 1 && r.B >= mi.rcMonitor.B - 1;
+        } catch { return false; }
+    }
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
@@ -9323,6 +9384,22 @@ function Pick-CustomAccent {
     } finally { try { $owner.ReleaseHandle() } catch {} }
 }
 
+function Pick-CustomBg {
+    Add-Type -AssemblyName System.Windows.Forms
+    $dlg = New-Object System.Windows.Forms.ColorDialog
+    $dlg.FullOpen = $true; $dlg.AnyColor = $true
+    $cur = Col ([string]$S.BgColor)
+    $dlg.Color = [System.Drawing.Color]::FromArgb($cur.R, $cur.G, $cur.B)
+    $owner = New-Object System.Windows.Forms.NativeWindow
+    try {
+        $owner.AssignHandle((New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle)
+        if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+            $S.BgColor = '#{0:X2}{1:X2}{2:X2}' -f $dlg.Color.R, $dlg.Color.G, $dlg.Color.B
+            if ([string]$S.BgStyle -notin 'glass', 'color') { $S.BgStyle = 'color' }
+            Apply-BgStyle; Queue-Save
+        }
+    } finally { try { $owner.ReleaseHandle() } catch {} }
+}
 $UI.PaletteBtn.Add_Click({ Build-Swatches; $UI.AccentPopup.IsOpen = -not $UI.AccentPopup.IsOpen })
 $UI.AlbumAccentBtn.Add_Click({ if ($S.AccentMode -eq 'Album') { Set-Accent $null 'Fixed' } else { Set-Accent $null 'Album' } })
 $UI.CustomAccentBtn.Add_Click({ Pick-CustomAccent })
@@ -10337,6 +10414,26 @@ function Orb-Hit {
     $sh = 1.6 * $Beat.Side
     Keys $OrbUI.OrbShake $TX @(@(0, $sh), @(110, (-$sh * 0.5), 'Soft'), @(260, 0, 'Soft'))
 }
+# auto-hide while a game or video runs fullscreen in front, bring it back after
+$FsHidden = $false
+function Fs-Restore {
+    if (-not $FsHidden) { return }
+    $script:FsHidden = $false
+    try { if ($MiniOn) { if ($OrbWin) { $OrbWin.Show() } } else { $window.Show() } } catch {}
+}
+$fsTimer = New-Object Windows.Threading.DispatcherTimer
+$fsTimer.Interval = [TimeSpan]::FromMilliseconds(700)
+$fsTimer.Add_Tick({ try {
+    if (-not $S.HideFullscreen) { Fs-Restore; return }
+    if ($IntroOn) { return }
+    $fs = $false; try { $fs = [bool][UmMirror]::ForegroundFullscreen() } catch {}
+    if ($fs -and -not $FsHidden) {
+        $script:FsHidden = $true
+        try { $window.Hide() } catch {}
+        try { if ($OrbWin) { $OrbWin.Hide() } } catch {}
+    } elseif (-not $fs) { Fs-Restore }
+} catch {} })
+$fsTimer.Start()
 $orbPulse = New-Object Windows.Threading.DispatcherTimer
 $orbPulse.Interval = [TimeSpan]::FromMilliseconds(500)
 $orbPulse.Add_Tick({ try { Update-Orb } catch {} })
@@ -10432,11 +10529,12 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.30.1'
+$AppVersion = '1.31.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Fixed opening the widget from the logo sometimes flipping it the wrong way, so the pill ended up at the top of the card instead of next to where the logo was. It now opens based on where the logo actually sits.
-New setting "Fold to logo" (Settings > Widget & app): when your cursor leaves the widget, it goes straight to the minimized logo instead of the rectangle pill.
+New "Widget look" setting (Settings > Look): choose how the widget fills behind everything - Album art (the blurred cover, as before), Dark glass, Frosted glass (translucent, iOS-style), or Solid colour.
+New "Widget colour": pick your own colour for the Frosted glass and Solid looks, so the widget isn't forced to match the album cover. Presets plus a full Custom... picker.
+New "Hide in fullscreen" (Settings > Window): tucks the widget away while a game or video runs fullscreen, and brings it back when you leave fullscreen. It ignores merely-maximized windows.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

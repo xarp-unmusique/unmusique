@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.31.0",
+  "date": "2026-12-18",
+  "tags": "widget, appearance",
+  "notes": [
+   "New \"Widget look\" setting (Settings > Look): choose how the widget fills behind everything - Album art (the blurred cover, as before), Dark glass, Frosted glass (translucent, iOS-style), or Solid colour.",
+   "New \"Widget colour\": pick your own colour for the Frosted glass and Solid looks, so the widget isn't forced to match the album cover. Presets plus a full Custom... picker.",
+   "New \"Hide in fullscreen\" (Settings > Window): tucks the widget away while a game or video runs fullscreen, and brings it back when you leave fullscreen. It ignores merely-maximized windows."
+  ]
+ },
+ {
   "version": "1.30.1",
   "date": "2026-12-18",
   "tags": "widget, fixes",

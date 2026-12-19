@@ -1,3 +1,4 @@
-tags: widget, fixes
-Fixed opening the widget from the logo sometimes flipping it the wrong way, so the pill ended up at the top of the card instead of next to where the logo was. It now opens based on where the logo actually sits.
-New setting "Fold to logo" (Settings > Widget & app): when your cursor leaves the widget, it goes straight to the minimized logo instead of the rectangle pill.
+tags: widget, appearance
+New "Widget look" setting (Settings > Look): choose how the widget fills behind everything - Album art (the blurred cover, as before), Dark glass, Frosted glass (translucent, iOS-style), or Solid colour.
+New "Widget colour": pick your own colour for the Frosted glass and Solid looks, so the widget isn't forced to match the album cover. Presets plus a full Custom... picker.
+New "Hide in fullscreen" (Settings > Window): tucks the widget away while a game or video runs fullscreen, and brings it back when you leave fullscreen. It ignores merely-maximized windows.
