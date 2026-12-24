@@ -2316,7 +2316,7 @@ function Add-LogoColours($panel) {
             if ($UI.PillArt.ImageSource -and $UI.PillArt.ImageSource -ne $markBmp) { $ib = New-Object Windows.Media.ImageBrush $UI.PillArt.ImageSource; $ib.Stretch = 'UniformToFill'; $sw.Fill = $ib }
             else { $sw.Fill = Brush ((Get-Vivid (Col $(if ($M.AlbumHex) { $M.AlbumHex } else { Acc }))).ToString()) }
         } elseif ($key -eq 'accent') { $sw.Fill = Brush (Acc) }
-        elseif ($key -eq 'design') { $sw.Fill = New-Grad @(0, 0) @(1, 1) @(@((Col $dzc.Own.C), 0.45), @((Col $(if ($dzc.Own.Line) { $dzc.Own.Line } else { $dzc.Own.Ring })), 0.55)) }
+        elseif ($key -eq 'design') { $c2 = $(if ($dzc.Own.Line) { $dzc.Own.Line } elseif ($dzc.Own.Ring) { $dzc.Own.Ring } elseif ($dzc.Own.Glow) { $dzc.Own.Glow } else { $dzc.Own.C }); $sw.Fill = New-Grad @(0, 0) @(1, 1) @(@((Col $dzc.Own.C), 0.45), @((Col $c2), 0.55)) }
         else { $sw.Fill = Brush $key }
         $on = ([string]$S.LogoColor -eq $key)
         $sw.Stroke = Brush $(if ($on) { '#FFFFFF' } else { '#30FFFFFF' }); $sw.StrokeThickness = $(if ($on) { 2.5 } else { 1 })
@@ -2893,7 +2893,7 @@ function Set-Art($bmp) {
         $UI.ArtFront.Source = $bmp
         $UI.ArtFront.Opacity = 0
         Keys $UI.ArtFront $OP @(@(0, 0), @(520, 1, 'Soft'))
-        Keys $UI.ArtBlur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 22), @(650, 0, 'Out'))
+        Keys $UI.ArtBlur ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 12), @(420, 0, 'Out'))
         Anim $UI.ArtMark $OP 0 300
         $UI.PillArt.ImageSource = $bmp
         # backdrop: the art shrunk to a few pixels and stretched back up = a smooth, cheap blur
@@ -10072,7 +10072,7 @@ $orbHider.Interval = [TimeSpan]::FromMilliseconds(560)
 $orbHider.Add_Tick({ $orbHider.Stop(); if (-not $MiniOn) { $OrbWin.Hide(); $OrbUI.OrbFx.Children.Clear() } })
 $mainFxDone = New-Object Windows.Threading.DispatcherTimer
 $mainFxDone.Interval = [TimeSpan]::FromMilliseconds(520)
-$mainFxDone.Add_Tick({ $mainFxDone.Stop(); if (-not $MiniOn) { $UI.WinGrid.Effect = $null } })
+$mainFxDone.Add_Tick({ $mainFxDone.Stop(); if (-not $MiniOn) { $UI.WinGrid.Effect = $null; $UI.WinGrid.CacheMode = $null } })
 
 function Minimize-ToLogo {
     if ($MiniOn) { return }
@@ -10096,19 +10096,18 @@ function Minimize-ToLogo {
     Set-LogoHome (Logo-Center)
     Update-OrbSide
     if ($window.IsVisible) {
-        # the card gets pulled toward the logo's home: it shrinks, blurs and fades in one quick motion
+        # the card is pulled toward the logo's home: it shrinks and fades as one GPU-cached layer, so every icon on it
+        # moves together in one smooth motion (the old per-frame blur is gone - that re-blurred the whole card each frame)
+        $UI.WinGrid.CacheMode = New-Object Windows.Media.BitmapCache
         Set-ZoomToward ([double]$S.LogoHomeX) ([double]$S.LogoHomeY)
         Zoom-Main 1 0.18 300 'In'
-        $mb = New-Object Windows.Media.Effects.BlurEffect; $mb.Radius = 0; $mb.RenderingBias = 'Performance'
-        $UI.WinGrid.Effect = $mb
-        Tween $mb ([Windows.Media.Effects.BlurEffect]::RadiusProperty) 0 16 300 0 'In'
         $hideMain = New-Object Windows.Media.Animation.DoubleAnimation
         $hideMain.From = 1; $hideMain.To = 0; $hideMain.Duration = New-Object Windows.Duration([TimeSpan]::FromMilliseconds(300))
         $hideMain.EasingFunction = New-Ease 'In'
         $hideMain.Add_Completed({
             if (-not $MiniOn) { return }
             $window.Hide()
-            $UI.WinGrid.Effect = $null
+            $UI.WinGrid.Effect = $null; $UI.WinGrid.CacheMode = $null
             Snap $UI.WinGrid $OP 1; Snap $MainZoom $ZoomSX 1; Snap $MainZoom $ZoomSY 1
             Collapse-Now })
         $UI.WinGrid.BeginAnimation($OP, $hideMain)
@@ -10173,12 +10172,10 @@ function Restore-FromLogo {
     # ...and the card blooms out of that spot: springs up from small, sharpening from a blur
     $window.Show(); [void]$window.Activate()
     Set-ZoomCenter
-    $rb = New-Object Windows.Media.Effects.BlurEffect; $rb.Radius = 14; $rb.RenderingBias = 'Performance'
-    $UI.WinGrid.Effect = $rb
+    $UI.WinGrid.CacheMode = New-Object Windows.Media.BitmapCache
     $MainZoom.BeginAnimation($ZoomSX, $null); $MainZoom.BeginAnimation($ZoomSY, $null)
     Keys $MainZoom $ZoomSX @(@(0, 0.18), @(200, 0.18, 'Linear'), @(680, 1, 'Back'))
     Keys $MainZoom $ZoomSY @(@(0, 0.18), @(200, 0.18, 'Linear'), @(680, 1, 'Back'))
-    Keys $rb ([Windows.Media.Effects.BlurEffect]::RadiusProperty) @(@(0, 14), @(200, 14, 'Linear'), @(560, 0, 'Out'))
     Keys $UI.WinGrid $OP @(@(0, 0), @(200, 0, 'Linear'), @(380, 1, 'Soft'))
     $mainFxDone.Interval = [TimeSpan]::FromMilliseconds(620); $mainFxDone.Start()
     if ($ReopenBig) { $script:ReopenBig = $false; $reopenBigT.Start() }
@@ -10579,10 +10576,10 @@ $window.Add_Closed({
 # ------------------------------------------------------------------ auto-update (github.com/xarp-unmusique/unmusique)
 # Checks shortly after start and every few hours. New files are downloaded, checked against their SHA-256
 # from version.json, copied in, and Unmusique restarts itself.
-$AppVersion = '1.31.3'
+$AppVersion = '1.32.0'
 # <notes> (filled in from notes.txt when a version is published)
 $AppNotes = @'
-Reverted the frosted-glass blur that was painting a dark box around the widget on some PCs and could stop it opening from the logo - glass is now a clean see-through tint again. Added a Widget opacity setting (Look). Buttons now go glass too when the widget is on the Frosted glass look.
+Minimize and restore are smoother: the card now shrinks and fades as one GPU-cached layer (every icon moves together) instead of re-blurring the whole card every frame. Lighter album-art focus-in on each song change. Fixed a stray "bad colour" log from the logo colour swatches.
 '@
 # </notes>
 $UpdBase = 'https://raw.githubusercontent.com/xarp-unmusique/unmusique/main'

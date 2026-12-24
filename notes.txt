@@ -1,2 +1,2 @@
-tags: glass, appearance, fixes
-Reverted the frosted-glass blur that was painting a dark box around the widget on some PCs and could stop it opening from the logo - glass is now a clean see-through tint again. Added a Widget opacity setting (Look). Buttons now go glass too when the widget is on the Frosted glass look.
+tags: performance, animation, fixes
+Minimize and restore are smoother: the card now shrinks and fades as one GPU-cached layer (every icon moves together) instead of re-blurring the whole card every frame. Lighter album-art focus-in on each song change. Fixed a stray "bad colour" log from the logo colour swatches.

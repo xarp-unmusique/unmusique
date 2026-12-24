@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.32.0",
+  "date": "2026-12-24",
+  "tags": "performance, animation, fixes",
+  "notes": [
+   "Minimize and restore are smoother: the card now shrinks and fades as one GPU-cached layer (every icon moves together) instead of re-blurring the whole card every frame. Lighter album-art focus-in on each song change. Fixed a stray \"bad colour\" log from the logo colour swatches."
+  ]
+ },
+ {
   "version": "1.31.3",
   "date": "2026-12-18",
   "tags": "glass, appearance, fixes",
